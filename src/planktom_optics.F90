@@ -9,13 +9,11 @@
 module uea_planktom_optics
 
    use fabm_types
-   use uea_planktom_shared, only: rtrn
+   use uea_shared, only: rtrn, nphy
 
    implicit none
 
    private
-
-   integer, parameter :: nphy = 6  ! DIA, MIX, COC, PIC, PHA, FIX
 
    type, extends(type_base_model), public :: type_uea_planktom_optics
       type (type_dependency_id)          :: id_e3t_n

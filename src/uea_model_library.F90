@@ -4,7 +4,6 @@ module uea_model_library
 
    use uea_planktom
    use uea_planktom_optics
-   use uea_planktom_reduced
    use uea_planktom_turbocline
 
    implicit none
@@ -28,7 +27,6 @@ contains
       select case (name)
          case ('planktom'); allocate(type_uea_planktom::model)
          case ('planktom_optics', 'optics'); allocate(type_uea_planktom_optics::model)
-         case ('planktom_reduced'); allocate(type_uea_planktom_reduced::model)
          case ('planktom_turbocline', 'turbocline'); allocate(type_uea_planktom_turbocline::model)
          case default
             call self%type_base_model_factory%create(name, model)

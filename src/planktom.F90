@@ -3,77 +3,23 @@
 module uea_planktom
 
    use fabm_types
-   use uea_planktom_shared, only: total_chlorophyll
+   use uea_shared, only: total_chlorophyll, ntracer, nzoo, nphy, npft, nfood, &
+      jptal, jpoxy, jpdic, jpdin, jpsil, jppo4, jpfer, jpdoc, jpdsi, jpcal, jpara, jpgon, &
+      jpsfe, jpbfe, jpufe, jppoc, jpgoc, jphoc, jpbac, jppro, jppte, jpmes, jpgel, jpcru, &
+      jpdia, jpmix, jpcoc, jppic, jppha, jpfix, jpdfe, jpnfe, jpcfe, jppfe, jphfe, jpffe, &
+      jpdch, jpnch, jpcch, jppch, jphch, jpfch, jpbsi, &
+      rday, rtrn, deg_kelvin, redfield_nc, redfield_pc, rato2c, alknut, temzer
+   use uea_bacteria, only: bacterial_remineralisation
+   use uea_carbonate, only: carbonate_speciation, co2_solubility, o2_solubility, gas_transfer_velocity
+   use uea_growth, only: phytoplankton_growth
+   use uea_grazing, only: zooplankton_grazing
+   use uea_particles, only: particle_aggregation, iron_scavenging
+   use uea_sediment, only: sediment_sinking, sediment_remineralisation, limit_sediment_remineralisation, &
+      sediment_water_fluxes
 
    implicit none
 
    private
-
-   integer, parameter :: ntracer = 43
-   integer, parameter :: nzoo = 5, nphy = 6, npft = 12, nfood = 15
-
-   integer, parameter :: jptal = 1, jpoxy = 2, jpdic = 3
-   integer, parameter :: jpdin = 4, jpsil = 5, jppo4 = 6, jpfer = 7
-   integer, parameter :: jpdoc = 8, jpdsi = 9, jpcal = 10, jpara = 11, jpgon = 12
-   integer, parameter :: jpsfe = 13, jpbfe = 14, jpufe = 15
-   integer, parameter :: jppoc = 16, jpgoc = 17, jphoc = 18
-   integer, parameter :: jpbac = 19
-   integer, parameter :: jppro = 20, jppte = 21, jpmes = 22, jpgel = 23, jpcru = 24
-   integer, parameter :: jpdia = 25, jpmix = 26, jpcoc = 27, jppic = 28, jppha = 29, jpfix = 30
-   integer, parameter :: jpdfe = 31, jpnfe = 32, jpcfe = 33, jppfe = 34, jphfe = 35, jpffe = 36
-   integer, parameter :: jpdch = 37, jpnch = 38, jpcch = 39, jppch = 40, jphch = 41, jpfch = 42
-   integer, parameter :: jpbsi = 43
-
-   real(rk), parameter :: rday = 86400.0_rk
-   real(rk), parameter :: rtrn = 1.0e-15_rk
-   real(rk), parameter :: minfer = 1.0e-15_rk
-   real(rk), parameter :: deg_kelvin = 273.15_rk
-   real(rk), parameter :: redfield_nc = 16.0_rk / 122.0_rk
-   real(rk), parameter :: redfield_pc = 1.0_rk / 122.0_rk
-   real(rk), parameter :: rato2c = 172.0_rk / 122.0_rk
-   real(rk), parameter :: alknut = 23.0_rk / 122.0_rk
-   real(rk), parameter :: temzer = 273.16_rk
-   real(rk), parameter :: third = 1.0_rk / 3.0_rk
-   real(rk), parameter :: salchl = 1.0_rk / 1.80655_rk
-   real(rk), parameter :: calcon = 1.03e-2_rk
-   real(rk), parameter :: rgas = 83.143_rk
-   real(rk), parameter :: co2_solubility_scale = 1.0e-6_rk
-   real(rk), parameter :: o2_solubility_scale = 1.0_rk / 22.4144_rk
-
-   real(rk), parameter :: c00 = -58.0931_rk, c01 = 90.5069_rk
-   real(rk), parameter :: c02 = 22.2940_rk, c03 = 0.027766_rk
-   real(rk), parameter :: c04 = -0.025888_rk, c05 = 0.0050578_rk
-   real(rk), parameter :: akcc1 = -34.452_rk, akcc2 = -39.866_rk
-   real(rk), parameter :: akcc3 = 110.21_rk, akcc4 = -7.5752e-6_rk
-   real(rk), parameter :: devk1 = 24.2_rk, devk2 = 16.4_rk, devkb = 27.5_rk
-   real(rk), parameter :: devk1t = 0.085_rk, devk2t = 0.04_rk, devkbt = 0.095_rk
-   real(rk), parameter :: devks = 35.4_rk, devkst = 0.23_rk
-   real(rk), parameter :: bor1 = 0.00023_rk, bor2 = 1.0_rk / 10.82_rk
-
-   real(rk), parameter :: c10 = -2307.1266_rk, c11 = 2.83655_rk
-   real(rk), parameter :: c12 = -1.5529413_rk, c13 = -4.0484_rk
-   real(rk), parameter :: c14 = -0.20760841_rk, c15 = 0.08468345_rk
-   real(rk), parameter :: c16 = -0.00654208_rk, c17 = -0.001005_rk
-   real(rk), parameter :: c20 = -3351.6106_rk, c21 = -9.226508_rk
-   real(rk), parameter :: c22 = -0.2005743_rk, c23 = -23.9722_rk
-   real(rk), parameter :: c24 = -0.106901773_rk, c25 = 0.1130822_rk
-   real(rk), parameter :: c26 = -0.00846934_rk, c27 = -0.001005_rk
-
-   real(rk), parameter :: cb0 = -8966.90_rk, cb1 = -2890.53_rk
-   real(rk), parameter :: cb2 = -77.942_rk, cb3 = 1.728_rk
-   real(rk), parameter :: cb4 = -0.0996_rk, cb5 = 148.0248_rk
-   real(rk), parameter :: cb6 = 137.1942_rk, cb7 = 1.62142_rk
-   real(rk), parameter :: cb8 = -24.4344_rk, cb9 = -25.085_rk
-   real(rk), parameter :: cb10 = -0.2474_rk, cb11 = 0.053105_rk
-   real(rk), parameter :: cw0 = -13847.26_rk, cw1 = 148.9652_rk
-   real(rk), parameter :: cw2 = -23.6521_rk, cw3 = 118.67_rk
-   real(rk), parameter :: cw4 = -5.977_rk, cw5 = 1.0495_rk, cw6 = -0.01615_rk
-   real(rk), parameter :: ox0 = -58.3877_rk, ox1 = 85.8079_rk
-   real(rk), parameter :: ox2 = 23.8439_rk, ox3 = -0.034892_rk
-   real(rk), parameter :: ox4 = 0.015568_rk, ox5 = -0.0019387_rk
-
-   real(rk), parameter :: moworg = 240.0_rk, mowco3 = 100.0_rk, mwsio2 = 60.1_rk
-   real(rk), parameter :: rhoorg = 1.08_rk, rhoco3 = 1.335_rk, rhsio2 = 1.2_rk
 
    type, extends(type_base_model), public :: type_uea_planktom
       character(len=16) :: regime
@@ -322,25 +268,21 @@ contains
       class (type_uea_planktom), intent(in) :: self
       _DECLARE_ARGUMENTS_DO_
 
-      integer :: i, iz, ifood
+      integer :: i, iz
       real(rk) :: tr(ntracer), dy(ntracer)
       real(rk) :: zoo(nzoo), phy(nphy), phy_fe(nphy), phy_chl(nphy)
       real(rk) :: temp, par, sal, pres, dens, total_phyto, total_zoo, total_chl, gpp
-      real(rk) :: tgf(npft), xlim4(nphy), xlim5(nphy), xlim6(nphy), xlim3(nphy)
-      real(rk) :: xlim2(nphy), xlim1(nphy), xlimpft(nphy), quota_fe(nphy), quota_chl(nphy)
-      real(rk) :: pcmax(nphy), pctnut(nphy), pcphot(nphy), perfrm(nphy), xlim8(nphy), rhochl(nphy)
-      real(rk) :: growth_c(nphy), growth_fe(nphy), growth_chl(nphy), docpro(nphy), docphy(nphy)
+      real(rk) :: tgf(npft), xlim6(nphy), quota_chl(nphy)
+      real(rk) :: growth_c(nphy), growth_fe(nphy), growth_chl(nphy), docphy(nphy)
       real(rk) :: resphy_c(nphy), resphy_fe(nphy), resphy_chl(nphy)
-      real(rk) :: food(nfood), cmp_food(nfood), graze(nfood, nzoo), fec_food(nfood), n_food(nfood)
-      real(rk) :: denom, zprozoo, grazoc(nzoo), grazof(nzoo), grazon(nzoo)
+      real(rk) :: graze(nfood, nzoo), grazoc(nzoo), grazof(nzoo), grazon(nzoo)
       real(rk) :: reszoo_c(nzoo), mgezoo(nzoo), grapoc(nzoo), grarem(nzoo), grafer(nzoo)
-      real(rk) :: compabio, cmp_gel, cmp_cru, torgel, torcru
-      real(rk) :: o2fac, remik_doc, remik_part, denom_bac, remdoc, rempoc, remgoc, remhoc
-      real(rk) :: remsfe, rembfe, remufe, remgon, bactge, demand_fe, avail_fe, resbac, ubafer, rbafer
+      real(rk) :: torgel, torcru
+      real(rk) :: remdoc, rempoc, remgoc, remhoc, remsfe, rembfe, remufe, remgon
+      real(rk) :: bactge, resbac, ubafer, rbafer
       real(rk) :: consum_total, organic_respiration, consump, bac_growth, si_uptake, si_remin, dsi_remin_rate
-      real(rk) :: zsi_eq, zsi_sat, xagg, xagg_turb, xaggfe, xaggdoc, xaggdoc2
-      real(rk) :: xkeq, xfeequi, xlam1b, xscave, totprt, lig_b
-      real(rk) :: silpot1, silpot2, ysopt, din_uptake, din_regen, po4_uptake, po4_regen
+      real(rk) :: zsi_eq, zsi_sat, xagg, xaggfe, xaggdoc, xaggdoc2, xscave
+      real(rk) :: din_uptake, din_regen, po4_uptake, po4_regen
       real(rk) :: fe_uptake, fe_regen, grarem_doc, phy_grazed, fe_grazed, chl_grazed
       real(rk) :: poc_grazed, goc_grazed, hoc_grazed, sfe_grazed, bfe_grazed, ufe_grazed
       real(rk) :: grapoc_to_poc, grapoc_to_goc, grapoc_to_hoc
@@ -407,142 +349,26 @@ contains
          carbonate_diss = 0.0_rk
 
          if (self%active_biology) then
-            do i = 1, npft
-               tgf(i) = exp(-((temp - self%rn_mutpft(i)) ** 2) / max(self%rn_mudpft(i) ** 2, rtrn))
-            end do
+            call phytoplankton_growth(tr, phy, phy_fe, phy_chl, temp, par, self%rn_mutpft, self%rn_mudpft, &
+               self%rn_kmpphy, self%rn_kmnphy, self%rn_sildia, self%rn_munfix, self%rn_qmiphy, &
+               self%rn_qmaphy, self%rn_qopphy, self%rn_rhfphy, self%rn_kmfphy, self%rn_mumpft, &
+               self%rn_resphy, self%rn_alpphy, self%rn_thmphy, self%rn_docphy, self%rn_domphy, &
+               self%rn_ferbsi, self%rn_silbsi, self%rn_kmsbsi, self%rn_bsidia, tgf, xlim6, quota_chl, &
+               growth_c, growth_fe, growth_chl, docphy, resphy_c, resphy_fe, resphy_chl, si_uptake)
 
-            do i = 1, nphy
-               xlim4(i) = tr(jppo4) / (tr(jppo4) + self%rn_kmpphy(i) + rtrn)
-               xlim6(i) = tr(jpdin) / (tr(jpdin) + self%rn_kmnphy(i) + rtrn)
-               xlim5(i) = 1.0_rk
-            end do
-            xlim6(6) = xlim6(6) + self%rn_munfix * (1.0_rk - xlim6(6))
-            xlim5(1) = tr(jpsil) / (tr(jpsil) + self%rn_sildia + rtrn)
+            call zooplankton_grazing(tr(jppoc), tr(jpgoc), tr(jphoc), tr(jpbac), tr(jpsfe), tr(jpbfe), &
+               tr(jpufe), tr(jpgon), zoo, phy, phy_fe, temp, tgf, self%ferat3, self%nn_morsqu, &
+               self%rn_prfzoo, self%rn_ggezoo, self%rn_unazoo, self%rn_grazoo, self%rn_grkzoo, &
+               self%rn_reszoo, self%rn_retzoo, self%rn_morgel, self%rn_morcru, self%rn_motgel, &
+               self%rn_motcru, self%rn_gramin, self%rn_holexp, graze, grazoc, grazof, reszoo_c, &
+               mgezoo, grapoc, grarem, grafer, torgel, torcru, grazon=grazon)
 
-            do i = 1, nphy
-               quota_fe(i) = min(max(phy_fe(i) / (phy(i) + rtrn), self%rn_qmiphy(i)), self%rn_qmaphy(i))
-               quota_chl(i) = max(phy_chl(i) / (phy(i) + rtrn), rtrn)
-               xlim3(i) = min((quota_fe(i) - self%rn_qmiphy(i)) / (self%rn_qopphy(i) - self%rn_qmiphy(i) + rtrn), 1.0_rk)
-               xlim1(i) = ((self%rn_rhfphy(i) * self%rn_qmaphy(i) - self%rn_qmaphy(i)) &
-                  * (self%rn_qmaphy(i) - quota_fe(i)) / (self%rn_qmaphy(i) - self%rn_qmiphy(i) + rtrn) + self%rn_qmaphy(i))
-               xlim2(i) = tr(jpfer) / (tr(jpfer) + self%rn_kmfphy(i) + rtrn)
-               xlimpft(i) = min(min(xlim4(i), xlim5(i)), min(xlim6(i), xlim3(i)))
-               pcmax(i) = self%rn_mumpft(i) * (1.0_rk + self%rn_resphy(i))
-               pctnut(i) = pcmax(i) * xlimpft(i) * tgf(6 + i)
-               perfrm(i) = self%rn_alpphy(i) * quota_chl(i) * 4.6_rk * par * rday
-               xlim8(i) = 1.0_rk - exp(-perfrm(i) / (pctnut(i) + rtrn))
-               pcphot(i) = pctnut(i) * xlim8(i)
-               rhochl(i) = self%rn_thmphy(i) * pcphot(i) / (perfrm(i) + rtrn)
-               growth_c(i) = pcphot(i) * phy(i)
-               growth_fe(i) = self%rn_mumpft(i) * (1.0_rk + self%rn_resphy(i)) * xlim1(i) &
-                  * min(min(xlim4(i), xlim5(i)), min(xlim6(i), xlim2(i))) * xlim8(i) * tgf(6 + i) * phy(i)
-               growth_chl(i) = rhochl(i) * growth_c(i)
-               docpro(i) = self%rn_docphy(i) + (1.0_rk - xlimpft(i)) * self%rn_domphy(i)
-               docphy(i) = growth_c(i) * docpro(i)
-               resphy_c(i) = self%rn_resphy(i) * self%rn_mumpft(i) * tgf(6 + i) * phy(i)
-               resphy_fe(i) = resphy_c(i) * phy_fe(i) / (phy(i) + rtrn)
-               resphy_chl(i) = resphy_c(i) * phy_chl(i) / (phy(i) + rtrn)
-            end do
-
-            silpot1 = self%rn_ferbsi * min(1.0_rk, tr(jpsil) / (self%rn_sildia + rtrn)) &
-               * (1.0_rk - min(tr(jpfer) / (self%rn_kmfphy(1) + rtrn), 1.0_rk))
-            silpot2 = self%rn_silbsi * tr(jpsil) / (tr(jpsil) + self%rn_kmsbsi + rtrn)
-            ysopt = min(self%rn_bsidia * max(silpot1, silpot2), 0.5_rk)
-            si_uptake = growth_c(1) * ysopt
-
-            food = 0.0_rk
-            food(1) = tr(jppoc)
-            food(2) = tr(jpgoc)
-            food(3) = tr(jphoc)
-            food(4) = tr(jpbac)
-            do iz = 1, nzoo
-               food(4 + iz) = zoo(iz)
-            end do
-            do i = 1, nphy
-               food(9 + i) = phy(i)
-            end do
-            cmp_food = max(food - self%rn_gramin, 0.0_rk)
-
-            graze = 0.0_rk
-            do iz = 1, nzoo
-               if (self%rn_holexp == 0.0_rk) then
-                  denom = 1.0_rk
-               else
-                  denom = self%rn_grkzoo(iz) ** self%rn_holexp
-                  do ifood = 1, nfood
-                     denom = denom + (self%rn_prfzoo(ifood, iz) * food(ifood)) ** self%rn_holexp
-                  end do
-               end if
-               zprozoo = self%rn_grazoo(iz) * tgf(1 + iz) * zoo(iz) / (denom + rtrn)
-               do ifood = 1, nfood
-                  if (ifood /= 9) then
-                     if (self%rn_holexp > 1.0_rk) then
-                        graze(ifood, iz) = zprozoo * (self%rn_prfzoo(ifood, iz) * cmp_food(ifood)) ** self%rn_holexp
-                     else
-                        graze(ifood, iz) = zprozoo * self%rn_prfzoo(ifood, iz) * cmp_food(ifood)
-                     end if
-                  end if
-               end do
-            end do
-
-            fec_food = 0.0_rk
-            fec_food(1) = tr(jpsfe) / (tr(jppoc) + rtrn)
-            fec_food(2) = tr(jpbfe) / (tr(jpgoc) + rtrn)
-            fec_food(3) = tr(jpufe) / (tr(jphoc) + rtrn)
-            fec_food(4:9) = self%ferat3
-            do i = 1, nphy
-               fec_food(9 + i) = phy_fe(i) / (phy(i) + rtrn)
-            end do
-
-            n_food = redfield_nc
-            n_food(2) = tr(jpgon) / (tr(jpgoc) + rtrn)
-
-            do iz = 1, nzoo
-               grazoc(iz) = sum(graze(:, iz))
-               grazof(iz) = sum(graze(:, iz) * fec_food(:))
-               grazon(iz) = sum(graze(:, iz) * n_food(:))
-               reszoo_c(iz) = self%rn_reszoo(iz) * (self%rn_retzoo(iz) ** temp) * max(zoo(iz) - self%rn_gramin, 0.0_rk)
-               mgezoo(iz) = min(1.0_rk - self%rn_unazoo(iz), self%rn_ggezoo(iz) + reszoo_c(iz) / (grazoc(iz) + rtrn))
-               mgezoo(iz) = min(mgezoo(iz), grazof(iz) * (1.0_rk - self%rn_unazoo(iz)) / max(grazoc(iz) * self%ferat3, minfer))
-               mgezoo(iz) = max(mgezoo(iz), 0.0_rk)
-               grapoc(iz) = grazoc(iz) * self%rn_unazoo(iz)
-               grarem(iz) = grazoc(iz) * (1.0_rk - mgezoo(iz) - self%rn_unazoo(iz))
-               grafer(iz) = grazof(iz) * (1.0_rk - self%rn_unazoo(iz)) - self%ferat3 * mgezoo(iz) * grazoc(iz)
-            end do
-
-            compabio = sum(phy) + sum(zoo)
-            cmp_gel = max(zoo(4) - self%rn_gramin, 0.0_rk)
-            cmp_cru = max(zoo(5) - self%rn_gramin, 0.0_rk)
-            if (self%nn_morsqu == 1) then
-               torgel = self%rn_morgel * (self%rn_motgel ** temp) * cmp_gel ** 2
-               torcru = self%rn_morcru * (self%rn_motcru ** temp) * cmp_cru ** 2
-            else
-               torgel = self%rn_morgel * (self%rn_motgel ** temp) * cmp_gel / (20.0e-6_rk + cmp_gel + rtrn) * compabio
-               torcru = self%rn_morcru * (self%rn_motcru ** temp) * cmp_cru / (20.0e-6_rk + cmp_cru + rtrn) * compabio
-            end if
-
-            o2fac = (tr(jpoxy) + 3.0e-6_rk) / (10.0e-6_rk + tr(jpoxy) + rtrn)
-            remik_doc = self%rn_grabac * tgf(1) * o2fac * tr(jpbac)
-            remik_part = self%rn_grabac * tgf(1) * o2fac * max(tr(jpbac), self%rn_rembac)
-            denom_bac = self%rn_kmobac + self%rn_gbadoc * tr(jpdoc) + self%rn_gbapoc * tr(jppoc) &
-               + self%rn_gbagoc * tr(jpgoc) + self%rn_gbahoc * tr(jphoc)
-            remdoc = remik_doc * self%rn_gbadoc * tr(jpdoc) / (denom_bac + rtrn)
-            rempoc = remik_part * self%rn_gbapoc * tr(jppoc) / (denom_bac + rtrn)
-            remgoc = remik_part * self%rn_gbagoc * tr(jpgoc) / (denom_bac + rtrn)
-            remhoc = remik_part * self%rn_gbahoc * tr(jphoc) / (denom_bac + rtrn)
-            remsfe = remik_part * self%rn_gbapoc * tr(jpsfe) / (denom_bac + rtrn)
-            rembfe = remik_part * self%rn_gbagoc * tr(jpbfe) / (denom_bac + rtrn)
-            remufe = remik_part * self%rn_gbahoc * tr(jpufe) / (denom_bac + rtrn)
-            remgon = remik_part * self%rn_gbagon * tr(jpgon) / (denom_bac + rtrn)
-            bactge = max(0.0_rk, self%rn_ggebac - self%rn_ggtbac * temp)
-            demand_fe = bactge * self%ferat3 * (remdoc + rempoc + remgoc + remhoc)
-            avail_fe = remsfe + rembfe + remufe + tr(jpfer) / (tr(jpfer) + self%rn_kmfbac + rtrn) * demand_fe
-            if (demand_fe > minfer) bactge = min(bactge, avail_fe / max(demand_fe, minfer))
-            bactge = max(bactge, 0.0_rk)
-            resbac = self%rn_resbac * (self%rn_retbac ** temp) * max(tr(jpbac) - 1.0e-10_rk, 0.0_rk)
-            ubafer = max(demand_fe - (remsfe + rembfe + remufe), 0.0_rk) * tr(jpfer) / (tr(jpfer) + self%rn_kmfbac + rtrn)
-            rbafer = max(-(demand_fe - (remsfe + rembfe + remufe)), 0.0_rk)
-            consum_total = (1.0_rk - bactge) * (remdoc + rempoc + remgoc + remhoc) + resbac / 3.0_rk
+            call bacterial_remineralisation(tr(jpdoc), tr(jppoc), tr(jpgoc), tr(jphoc), tr(jpsfe), tr(jpbfe), &
+               tr(jpufe), tr(jpgon), tr(jpfer), tr(jpoxy), tr(jpbac), temp, tgf(1), self%ferat3, &
+               self%rn_grabac, self%rn_rembac, self%rn_kmobac, self%rn_gbadoc, self%rn_gbapoc, &
+               self%rn_gbagoc, self%rn_gbahoc, self%rn_gbagon, self%rn_ggebac, self%rn_ggtbac, &
+               self%rn_kmfbac, self%rn_resbac, self%rn_retbac, remdoc, rempoc, remgoc, remhoc, &
+               remsfe, rembfe, remufe, bactge, resbac, ubafer, rbafer, consum_total, remgon=remgon)
             organic_respiration = consum_total + sum(resphy_c) + sum(reszoo_c) + sum(grarem * self%rn_sigzoo)
             ! consump matches bgcbio.F90:212: PFT respiration + DOC/POC/HOC bacterial uptake,
             ! with the bulk GOC carbon contribution replaced by the variable-N:C remgon flux
@@ -574,26 +400,9 @@ contains
             dy(jpbsi) = dy(jpbsi) + si_uptake - bsi_loss
             dy(jpdsi) = dy(jpdsi) + bsi_loss - si_remin
 
-            ! Particle aggregation / disaggregation (bgcsnk.F90:118-153).
-            ! rn_turbf approximates min(avt/5e-4, 1) — host-supplied avt is not
-            ! available in the FABM port, so we expose a constant factor (default 1).
-            xagg_turb = self%rn_turbf
-            xagg = (self%rn_ag1poc * xagg_turb + self%rn_ag4poc) * tr(jppoc) ** 2 &
-                 + (self%rn_ag2poc * xagg_turb + self%rn_ag3poc) * tr(jppoc) * tr(jpgoc)
-            xaggfe = xagg * tr(jpsfe) / (tr(jppoc) + rtrn)
-            xaggdoc = (self%rn_ag5doc * tr(jpdoc) + self%rn_ag7doc * tr(jppoc)) &
-                    * xagg_turb * tr(jpdoc)
-            xaggdoc2 = self%rn_ag6doc * tr(jpgoc) * xagg_turb * tr(jpdoc)
-
-            ! Iron scavenging (Parekh 2005 / Aumont-Bopp 2006, bgcsnk.F90:246-256).
-            ! Constant ligand: rn_ligfer (3-D ligfer(j,k) field not available).
-            xkeq = 10.0_rk ** (17.27_rk - 1565.7_rk / (temp + deg_kelvin))
-            lig_b = 1.0_rk + self%rn_ligfer * xkeq - xkeq * tr(jpfer)
-            xfeequi = (-lig_b + sqrt(lig_b ** 2 + 4.0_rk * tr(jpfer) * xkeq)) &
-                    / (2.0_rk * xkeq)
-            totprt = tr(jppoc) + tr(jpgoc) + tr(jphoc) + tr(jpcal) + tr(jpdsi)
-            xlam1b = self%rn_scmfer + self%rn_scofer * totprt * 1.0e6_rk
-            xscave = xfeequi * xlam1b
+            call particle_aggregation(tr, self%rn_turbf, self%rn_ag1poc, self%rn_ag2poc, self%rn_ag3poc, &
+               self%rn_ag4poc, self%rn_ag5doc, self%rn_ag6doc, self%rn_ag7doc, xagg, xaggfe, xaggdoc, xaggdoc2)
+            call iron_scavenging(tr, temp, self%rn_ligfer, self%rn_scmfer, self%rn_scofer, xscave)
 
             fe_uptake = sum(growth_fe)
             fe_regen = remsfe + rembfe + remufe + sum(grafer) + sum(resphy_fe) + sum(reszoo_c) * self%ferat3 + rbafer
@@ -831,13 +640,9 @@ contains
 
       integer :: i
       real(rk) :: tr(ntracer), sed(ntracer), sed_conc(ntracer), rem(ntracer)
-      real(rk) :: sink_speed(ntracer), dep_area(ntracer)
-      real(rk) :: temp, sal, pres, dens, h, max_dt, tgf_bac, o2fac, remik, zdenom
-      real(rk) :: zsi_eq, zsi_sat, si_remin_rate, xdens_num, xdens_den, xdens, dnsmin, xvsink
-      real(rk) :: hi, ph, co3, hco3, omega_cal, omega_ara
-      real(rk) :: ak13, ak23, akb3, akw3, aksp, aksara, borat
-      real(rk) :: rem_area, max_rem_area, sediment_floor
-      real(rk) :: rem_c, rem_caco3, o2_sink, max_o2_sink, po4_flux, din_flux
+      real(rk) :: sink_speed(ntracer), dep_area(ntracer), sediment_source(ntracer)
+      real(rk) :: temp, sal, pres, dens, h, max_dt
+      real(rk) :: sil_flux, po4_flux, oxy_flux, din_flux, fer_flux, dic_flux, tal_flux
 
       if (.not. self%active_sediment) return
 
@@ -884,187 +689,34 @@ contains
             sed_conc(i) = sed(i) / (1000.0_rk * h)
          end do
 
-         sink_speed = 0.0_rk
-         dep_area = 0.0_rk
-         xdens_num = (tr(jpgoc) * moworg + tr(jpcal) * mowco3 + tr(jpara) * mowco3 + tr(jpdsi) * mwsio2) * 1.0e6_rk
-         xdens_den = tr(jpgoc) * moworg / rhoorg + tr(jpcal) * mowco3 / rhoco3 &
-                   + tr(jpara) * mowco3 / rhoco3 + tr(jpdsi) * mwsio2 / rhsio2
-         if (xdens_den > rtrn) then
-            xdens = xdens_num / xdens_den - max(dens, rtrn)
-         else
-            xdens = 0.0_rk
-         end if
-         dnsmin = (self%rn_snkpoc / max(self%rn_sisgoc, rtrn)) ** (1.0_rk / max(self%rn_siegoc, rtrn))
-         xvsink = min(self%rn_sisgoc * max(xdens, dnsmin) ** self%rn_siegoc, self%rn_snkmax)
-         sink_speed(jpdsi:jphoc) = xvsink / rday
-         sink_speed(jppoc) = self%rn_snkpoc / rday
-         sink_speed(jpsfe) = self%rn_snkpoc / rday
-         sink_speed(jphoc) = self%rn_snkhoc / rday
-         sink_speed(jpufe) = self%rn_snkhoc / rday
-
+         call sediment_sinking(tr, dens, self%rn_snkpoc, self%rn_snkhoc, self%rn_sisgoc, self%rn_siegoc, &
+            self%rn_snkmax, sink_speed, dep_area)
          do i = jpdsi, jphoc
-            dep_area(i) = sink_speed(i) * tr(i) * 1000.0_rk
             _ADD_BOTTOM_FLUX_(self%id(i), -sink_speed(i) * tr(i))
          end do
 
-         rem = 0.0_rk
-         tgf_bac = exp(-((temp - self%rn_mutpft(1)) ** 2) / max(self%rn_mudpft(1) ** 2, rtrn))
-         o2fac = (tr(jpoxy) + 3.0e-6_rk) / (10.0e-6_rk + tr(jpoxy) + rtrn)
-         remik = self%rn_grabac * tgf_bac * o2fac * max(tr(jpbac), self%rn_rembac)
-         zdenom = self%rn_kmobac + self%rn_gbapoc * sed_conc(jppoc) + self%rn_gbagoc * sed_conc(jpgoc) &
-                + self%rn_gbahoc * sed_conc(jphoc) + rtrn
-         rem(jppoc) = remik * self%rn_gbapoc * sed_conc(jppoc) / zdenom
-         rem(jpgoc) = remik * self%rn_gbagoc * sed_conc(jpgoc) / zdenom
-         rem(jpgon) = remik * self%rn_gbagon * sed_conc(jpgon) / zdenom
-         rem(jphoc) = remik * self%rn_gbahoc * sed_conc(jphoc) / zdenom
-         rem(jpsfe) = remik * self%rn_gbapoc * sed_conc(jpsfe) / zdenom
-         rem(jpbfe) = remik * self%rn_gbagoc * sed_conc(jpbfe) / zdenom
-         rem(jpufe) = remik * self%rn_gbahoc * sed_conc(jpufe) / zdenom
+         call sediment_remineralisation(tr, sed_conc, temp, sal, pres, dens, self%rn_mutpft(1), self%rn_mudpft(1), &
+            self%rn_grabac, self%rn_rembac, self%rn_kmobac, self%rn_gbapoc, self%rn_gbagoc, self%rn_gbagon, &
+            self%rn_gbahoc, self%rn_remdsi, self%rn_lyscal, self%rn_lysara, self%rn_lyoco3, rem)
 
-         zsi_eq = 10.0_rk ** (6.44_rk - 968.0_rk / (temp + deg_kelvin))
-         zsi_sat = max(0.0_rk, (zsi_eq - tr(jpsil) * 1.0e6_rk) / zsi_eq)
-         si_remin_rate = self%rn_remdsi * ( &
-            0.225_rk * (1.0_rk + temp / 15.0_rk) * zsi_sat &
-            + 0.775_rk * ((1.0_rk + temp / 400.0_rk) ** 4 * zsi_sat) ** 9)
-         rem(jpdsi) = si_remin_rate * sed_conc(jpdsi)
-
-         call carbonate_speciation(tr(jptal), tr(jpdic), temp, max(sal, 0.0_rk), max(pres, 0.0_rk), &
-            max(dens, rtrn), hi, ph, co3, hco3, omega_cal, omega_ara, ak13, ak23, akb3, akw3, aksp, aksara, borat)
-         rem(jpcal) = max(sed_conc(jpcal) * self%rn_lyscal * max(1.0_rk - omega_cal, 0.0_rk), 0.0_rk) ** self%rn_lyoco3
-         rem(jpara) = max(sed_conc(jpara) * self%rn_lysara * max(1.0_rk - omega_ara, 0.0_rk), 0.0_rk) ** self%rn_lyoco3
-
-         sediment_floor = self%rn_gramin * 1000.0_rk * h
+         call limit_sediment_remineralisation(sed, dep_area, h, max_dt, self%rn_gramin, rem, sediment_source)
          do i = jpdsi, jphoc
-            rem_area = rem(i) / rday * 1000.0_rk * h
-            max_rem_area = max(sed(i) - sediment_floor, 0.0_rk) / max_dt + dep_area(i)
-            rem_area = min(max(rem_area, 0.0_rk), max_rem_area)
-            rem(i) = rem_area * rday / (1000.0_rk * h)
-            _ADD_BOTTOM_SOURCE_(self%id_sed(i), dep_area(i) - rem_area)
+            _ADD_BOTTOM_SOURCE_(self%id_sed(i), sediment_source(i))
          end do
 
-         rem_c = rem(jppoc) + rem(jpgoc) + rem(jphoc)
-         rem_caco3 = rem(jpcal) + rem(jpara)
-         max_o2_sink = tr(jpoxy) * rday / max_dt
-         o2_sink = min(rem_c * rato2c, max_o2_sink)
-         po4_flux = (rem(jppoc) + rem(jphoc)) * redfield_pc + rem(jpgon) * (redfield_pc / redfield_nc)
-         din_flux = 0.8_rk * (o2_sink - rem_c * rato2c) + (rem(jppoc) + rem(jphoc)) * redfield_nc + rem(jpgon)
+         call sediment_water_fluxes(tr, max_dt, rem, sil_flux, po4_flux, oxy_flux, din_flux, &
+            fer_flux, dic_flux, tal_flux)
 
-         _ADD_BOTTOM_FLUX_(self%id(jpsil), rem(jpdsi) * h / rday)
+         _ADD_BOTTOM_FLUX_(self%id(jpsil), sil_flux * h / rday)
          _ADD_BOTTOM_FLUX_(self%id(jppo4), po4_flux * h / rday)
-         _ADD_BOTTOM_FLUX_(self%id(jpoxy), -o2_sink * h / rday)
+         _ADD_BOTTOM_FLUX_(self%id(jpoxy), oxy_flux * h / rday)
          _ADD_BOTTOM_FLUX_(self%id(jpdin), din_flux * h / rday)
-         _ADD_BOTTOM_FLUX_(self%id(jpfer), (rem(jpsfe) + rem(jpbfe) + rem(jpufe)) * h / rday)
-         _ADD_BOTTOM_FLUX_(self%id(jpdic), (rem_c + rem_caco3) * h / rday)
-         _ADD_BOTTOM_FLUX_(self%id(jptal), (-alknut * rem_c + 2.0_rk * rem_caco3) * h / rday)
+         _ADD_BOTTOM_FLUX_(self%id(jpfer), fer_flux * h / rday)
+         _ADD_BOTTOM_FLUX_(self%id(jpdic), dic_flux * h / rday)
+         _ADD_BOTTOM_FLUX_(self%id(jptal), tal_flux * h / rday)
 
       _BOTTOM_LOOP_END_
    end subroutine do_bottom
-
-   subroutine carbonate_speciation(tal, dic, temp, sal, pres, dens, hi, ph, co3, hco3, &
-      omega_cal, omega_ara, ak13, ak23, akb3, akw3, aksp, aksara, borat)
-      real(rk), intent(in) :: tal, dic, temp, sal, pres, dens
-      real(rk), intent(out) :: hi, ph, co3, hco3, omega_cal, omega_ara
-      real(rk), intent(out) :: ak13, ak23, akb3, akw3, aksp, aksara, borat
-
-      integer :: iter
-      real(rk) :: salt, tkel, zsqrt, sal15, zlogt, ztr, cl, tc, pres_bar
-      real(rk) :: ckb, ck1, ck2, ckw, ak1, ak2, akb, aksp0, cpexp
-      real(rk) :: h, carbonate_alkalinity, discriminant, h_next
-
-      salt = max(sal, 1.0e-6_rk)
-      tkel = max(temp + temzer, 250.0_rk)
-      zsqrt = sqrt(salt)
-      sal15 = salt ** 1.5_rk
-      zlogt = log(tkel)
-      ztr = 1.0_rk / tkel
-      cl = salt * salchl
-      tc = temp
-      pres_bar = max(pres, 0.0_rk) / 10.0_rk
-
-      ckb = (cb0 + cb1 * zsqrt + cb2 * salt + cb3 * sal15 + cb4 * salt ** 2) * ztr &
-         + (cb5 + cb6 * zsqrt + cb7 * salt) &
-         + (cb8 + cb9 * zsqrt + cb10 * salt) * zlogt + cb11 * zsqrt * tkel
-      ck1 = c10 * ztr + c11 + c12 * zlogt + (c13 * ztr + c14) * zsqrt &
-         + c15 * salt + c16 * sal15 + log(max(1.0_rk + c17 * salt, rtrn))
-      ck2 = c20 * ztr + c21 + c22 * zlogt + (c23 * ztr + c24) * zsqrt &
-         + c25 * salt + c26 * sal15 + log(max(1.0_rk + c27 * salt, rtrn))
-      ckw = cw0 * ztr + cw1 + cw2 * zlogt + (cw3 * ztr + cw4 + cw5 * zlogt) * zsqrt + cw6 * salt
-
-      ak1 = exp(ck1)
-      ak2 = exp(ck2)
-      akb = exp(ckb)
-      akw3 = exp(ckw)
-
-      aksp0 = 1.0e-7_rk * (akcc1 + akcc2 * salt ** third + akcc3 * log10(salt) + akcc4 * tkel ** 2)
-      cpexp = pres_bar / (rgas * tkel)
-      akb3 = akb * exp(cpexp * (devkb - devkbt * tc))
-      ak13 = ak1 * exp(cpexp * (devk1 - devk1t * tc))
-      ak23 = ak2 * exp(cpexp * (devk2 - devk2t * tc))
-      aksp = aksp0 * exp(cpexp * (devks - devkst * tc))
-      aksara = 1.45_rk * aksp0 * exp(cpexp * (32.8_rk - devkst * tc))
-      borat = bor1 * max(dens, rtrn) * 1.0e-3_rk * cl * bor2
-
-      h = 1.0e-8_rk
-      do iter = 1, 10
-         carbonate_alkalinity = tal - (akw3 / h - h + borat / (1.0_rk + h / akb3))
-         carbonate_alkalinity = max(carbonate_alkalinity, rtrn)
-         discriminant = (dic - carbonate_alkalinity) ** 2 &
-            + 4.0_rk * (carbonate_alkalinity * ak23 / ak13) * (2.0_rk * dic - carbonate_alkalinity)
-         discriminant = max(discriminant, 0.0_rk)
-         h_next = 0.5_rk * ak13 / carbonate_alkalinity * ((dic - carbonate_alkalinity) + sqrt(discriminant))
-         if (h_next > 0.0_rk) h = min(max(h_next, 1.0e-12_rk), 1.0e-3_rk)
-      end do
-
-      hi = h
-      carbonate_alkalinity = tal - (akw3 / hi - hi + borat / (1.0_rk + hi / akb3))
-      carbonate_alkalinity = max(carbonate_alkalinity, 0.0_rk)
-      co3 = max(carbonate_alkalinity / (2.0_rk + hi / ak23), 0.0_rk)
-      hco3 = max(carbonate_alkalinity / (1.0_rk + 2.0_rk * ak23 / hi), 0.0_rk)
-      omega_cal = co3 * calcon / max(aksp, rtrn)
-      omega_ara = co3 * calcon / max(aksara, rtrn)
-      ph = -log10(max(hi, rtrn))
-   end subroutine carbonate_speciation
-
-   elemental real(rk) function co2_solubility(temp, sal)
-      real(rk), intent(in) :: temp, sal
-
-      real(rk) :: tkel, qtt, qtt2
-
-      tkel = max(temp + temzer, 250.0_rk)
-      qtt = 0.01_rk * tkel
-      qtt2 = qtt ** 2
-      co2_solubility = exp(c00 + c01 / qtt + c02 * log(qtt) &
-         + max(sal, 0.0_rk) * (c03 + c04 * qtt + c05 * qtt2)) * co2_solubility_scale
-   end function co2_solubility
-
-   elemental real(rk) function o2_solubility(temp, sal)
-      real(rk), intent(in) :: temp, sal
-
-      real(rk) :: tkel, qtt, qtt2
-
-      tkel = max(temp + temzer, 250.0_rk)
-      qtt = 0.01_rk * tkel
-      qtt2 = qtt ** 2
-      o2_solubility = exp(ox0 + ox1 / qtt + ox2 * log(qtt) &
-         + max(sal, 0.0_rk) * (ox3 + ox4 * qtt + ox5 * qtt2)) * o2_solubility_scale
-   end function o2_solubility
-
-   elemental subroutine gas_transfer_velocity(temp, wind, ice, kgco2, kgo2)
-      real(rk), intent(in)  :: temp, wind, ice
-      real(rk), intent(out) :: kgco2, kgo2
-
-      real(rk) :: ttc, ttc2, ttc3, ttc4, kgwan, schmico2, schmio2
-
-      ttc = min(39.0_rk, temp)
-      ttc2 = ttc ** 2
-      ttc3 = ttc ** 3
-      ttc4 = ttc ** 4
-      kgwan = 0.251_rk * wind * wind / 100.0_rk / 3600.0_rk * (1.0_rk - ice)
-      schmico2 = 2116.8_rk - 136.25_rk * ttc + 4.7353_rk * ttc2 - 0.092307_rk * ttc3 + 0.0007555_rk * ttc4
-      schmio2 = 1920.4_rk - 135.6_rk * ttc + 5.2122_rk * ttc2 - 0.10939_rk * ttc3 + 0.00093777_rk * ttc4
-      kgco2 = kgwan * sqrt(660.0_rk / max(schmico2, rtrn))
-      kgo2 = kgwan * sqrt(660.0_rk / max(schmio2, rtrn))
-   end subroutine gas_transfer_velocity
 
    real(rk) function initial_value(self, index)
       class (type_uea_planktom), intent(in) :: self

@@ -5,7 +5,7 @@
 module uea_planktom_turbocline
 
    use fabm_types
-   use uea_planktom_shared, only: mixed_layer_thickness_defined_by_vertical_tracer_diffusivity
+   use uea_shared, only: mixed_layer_thickness_defined_by_vertical_tracer_diffusivity
 
    implicit none
 

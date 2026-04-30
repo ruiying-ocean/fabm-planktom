@@ -28,8 +28,7 @@ saturation, aragonite saturation, CaCO3 dissolution, surface pCO2, dpCO2, CO2
 and O2 air-sea fluxes, and gas-transfer velocities.
 Optional PlankTOM tracers are intentionally out of scope for this port.
 
-The ported source terms are derived from the local `~/PlankTOM` routines and the
-reduced PlankTOM box translation in that tree. The NEMO/TOP-specific parts are
+The ported source terms are derived from the local `~/PlankTOM` routines. The NEMO/TOP-specific parts are
 not yet a line-for-line FABM port: river/atmospheric deposition forcing fields,
 the global `bgcsed` external-input balancing correction, optional greenhouse-gas
 tracers, and the original IOM diagnostics remain to be ported or mapped to
@@ -44,17 +43,6 @@ coupling:
   etot: optics/etot
 ```
 
-The earlier working biological core is still available as:
-
-```yaml
-model: uea/planktom_reduced
-```
-
-That reduced model is based on the local `~/PlankTOM` sources and the reduced
-PlankTOM box translation in that tree. It includes the main nutrient, detritus,
-bacteria, zooplankton, phytoplankton carbon, and phytoplankton iron dynamics,
-but not the full carbonate/gas/sediment machinery.
-
 ## Build With FABM
 
 Configure FABM with this repository as the UEA institute:
@@ -68,8 +56,7 @@ cmake --build build-uea-planktom --target fabm
 
 To keep the default FABM institutes and add UEA, use `-DFABM_EXTRA_INSTITUTES=uea` instead of replacing `FABM_INSTITUTES`.
 
-Example FABM configurations are provided in `testcases/fabm.yaml` and
-`testcases/fabm-reduced.yaml`.
+An example FABM configuration is provided in `testcases/fabm.yaml`.
 
 The full-state smoke test is:
 
