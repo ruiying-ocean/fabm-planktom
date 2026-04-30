@@ -405,7 +405,9 @@ contains
             call iron_scavenging(tr, temp, self%rn_ligfer, self%rn_scmfer, self%rn_scofer, xscave)
 
             fe_uptake = sum(growth_fe)
-            fe_regen = remsfe + rembfe + remufe + sum(grafer) + sum(resphy_fe) + sum(reszoo_c) * self%ferat3 + rbafer
+            ! rbafer already nets bacterial uptake against the remsfe/rembfe/remufe particulate-Fe release;
+            ! adding the raw particulate flux as well would double-count remineralised iron.
+            fe_regen = sum(grafer) + sum(resphy_fe) + sum(reszoo_c) * self%ferat3 + rbafer
             dy(jpfer) = dy(jpfer) - fe_uptake + fe_regen - ubafer - xscave
 
             grarem_doc = sum(grarem * (1.0_rk - self%rn_sigzoo))
