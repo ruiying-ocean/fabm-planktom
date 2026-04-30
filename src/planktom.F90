@@ -39,7 +39,7 @@ module uea_planktom
 
       logical :: active_biology, active_carbonate_chemistry
       logical :: active_air_sea_exchange, active_sediment
-      real(rk) :: default_temperature, default_par, immigration, iron_source
+      real(rk) :: default_temperature, default_par, iron_source
       real(rk) :: default_salinity, default_pressure, default_density
       real(rk) :: default_wind_speed, default_ice_fraction, default_bottom_cell_thickness
       real(rk) :: atmospheric_pco2, atmospheric_o2_fraction, default_maximum_time_step
@@ -172,8 +172,6 @@ contains
       call self%get_parameter(self%default_maximum_time_step, 'default_maximum_time_step', 's', &
          'time scale used to cap sediment remineralisation when FABM does not provide maximum_time_step', &
          default=86400.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%immigration, 'immigration', 'mol C L-1 d-1', &
-         'small biological source that prevents permanent numerical extinction', default=1.0e-13_rk, minimum=0.0_rk)
       call self%get_parameter(self%iron_source, 'iron_source', 'mol Fe m-2 d-1', &
          'prescribed dissolved iron deposition flux at the surface (e.g. atmospheric dust)', default=0.0_rk)
       call self%get_parameter(self%rn_holexp, 'rn_holexp', '', &
@@ -457,12 +455,12 @@ contains
             dy(jpufe) = dy(jpufe) + ufe_in + (torgel + torcru) * self%ferat3 - remufe - ufe_grazed
 
             bac_growth = bactge * (remdoc + rempoc + remgoc + remhoc)
-            dy(jpbac) = dy(jpbac) + bac_growth - resbac - sum(graze(4, :)) + self%immigration
+            dy(jpbac) = dy(jpbac) + bac_growth - resbac - sum(graze(4, :))
 
             dy_zoo = 0.0_rk
             do iz = 1, nzoo
                z_grazed = sum(graze(4 + iz, :))
-               dy_zoo(iz) = dy_zoo(iz) + mgezoo(iz) * grazoc(iz) - reszoo_c(iz) - z_grazed + self%immigration
+               dy_zoo(iz) = dy_zoo(iz) + mgezoo(iz) * grazoc(iz) - reszoo_c(iz) - z_grazed
             end do
             dy_zoo(4) = dy_zoo(4) - torgel
             dy_zoo(5) = dy_zoo(5) - torcru
@@ -475,12 +473,11 @@ contains
             dy_phy_chl = 0.0_rk
             do i = 1, nphy
                phy_grazed = sum(graze(9 + i, :))
-               dy_phy(i) = dy_phy(i) + growth_c(i) - resphy_c(i) - docphy(i) - phy_grazed + self%immigration
+               dy_phy(i) = dy_phy(i) + growth_c(i) - resphy_c(i) - docphy(i) - phy_grazed
                fe_grazed = phy_grazed * phy_fe(i) / (phy(i) + rtrn)
                chl_grazed = phy_grazed * phy_chl(i) / (phy(i) + rtrn)
-               dy_phy_fe(i) = dy_phy_fe(i) + growth_fe(i) - resphy_fe(i) - fe_grazed + self%immigration * self%rn_qopphy(i)
-               dy_phy_chl(i) = dy_phy_chl(i) + growth_chl(i) - resphy_chl(i) - chl_grazed &
-                  + self%immigration * max(quota_chl(i), rtrn)
+               dy_phy_fe(i) = dy_phy_fe(i) + growth_fe(i) - resphy_fe(i) - fe_grazed
+               dy_phy_chl(i) = dy_phy_chl(i) + growth_chl(i) - resphy_chl(i) - chl_grazed
             end do
             do i = 1, nphy
                dy(jpdia + i - 1) = dy(jpdia + i - 1) + dy_phy(i)
