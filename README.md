@@ -29,10 +29,17 @@ and O2 air-sea fluxes, and gas-transfer velocities.
 Optional PlankTOM tracers are intentionally out of scope for this port.
 
 The ported source terms are derived from the local `~/PlankTOM` routines. The NEMO/TOP-specific parts are
-not yet a line-for-line FABM port: river/atmospheric deposition forcing fields,
+not yet a line-for-line FABM port: river forcing fields,
 the global `bgcsed` external-input balancing correction, optional greenhouse-gas
 tracers, and the original IOM diagnostics remain to be ported or mapped to
 host/FABM equivalents.
+
+Atmospheric dust input can be coupled through optional surface dependencies on
+`uea/planktom`: `dust_deposition_flux` in `kg m-2 s-1` supplies dissolved Fe and
+silicate using the PlankTOM dust fractions and `rn_fersol`/`rn_silsol`, while
+`iron_deposition_flux` in `mol Fe m-2 s-1` supplies dissolved Fe directly. The
+scalar `iron_source` parameter remains available as a constant dissolved Fe
+fallback in `mol Fe m-2 d-1`.
 
 `uea/planktom_optics` follows the FABM-PISCES optics pattern. It consumes total
 chlorophyll, surface shortwave radiation, ice fraction, and turbocline depth,
@@ -135,6 +142,14 @@ Kz = fabmos.transport.tmm._wrap_ongrid_array(
 sim.fabm.get_dependency("vertical_tracer_diffusivity").set(
     Kz, on_grid=fabmos.input.OnGrid.ALL, climatology=True)
 sim.fabm.get_dependency("surface_air_pressure").set(101325.0)
+
+# Optional atmospheric dust/Fe deposition. Use one of these if the TM config
+# provides a gridded field; `iron_source` in the FABM YAML remains a constant
+# fallback/additional Fe source.
+# sim.fabm.get_dependency("dust_deposition_flux").set(
+#     dust, on_grid=fabmos.input.OnGrid.ALL, climatology=True)
+# sim.fabm.get_dependency("iron_deposition_flux").set(
+#     Fe_adep, on_grid=fabmos.input.OnGrid.ALL, climatology=True)
 
 out = sim.output_manager.add_netcdf_file(
     "output.nc", interval=30, interval_units=fabmos.TimeUnit.DAYS, save_initial=False)

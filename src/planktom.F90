@@ -29,6 +29,7 @@ module uea_planktom
 
       type (type_dependency_id) :: id_temp, id_par, id_etot, id_salt, id_pres, id_dens, id_cell_thickness
       type (type_surface_dependency_id) :: id_wind, id_ice, id_atm_pco2, id_patm
+      type (type_surface_dependency_id) :: id_dust_deposition, id_iron_deposition
       type (type_diagnostic_variable_id) :: id_total_phyto, id_total_zoo, id_total_chl
       type (type_diagnostic_variable_id) :: id_gpp, id_diag_par, id_diag_temp
       type (type_diagnostic_variable_id) :: id_ph, id_hi, id_co3, id_hco3
@@ -47,7 +48,7 @@ module uea_planktom
       real(rk) :: ferat3
 
       integer  :: nn_morsqu, nn_sizzoo(nzoo)
-      real(rk) :: rn_prfzoo(nfood, nzoo)
+      real(rk) :: rn_bmsdet(4), rn_bmspft(nfood), rn_prfzoo(nfood, nzoo)
       real(rk) :: rn_ggezoo(nzoo), rn_sigzoo(nzoo), rn_unazoo(nzoo)
       real(rk) :: rn_grazoo(nzoo), rn_grkzoo(nzoo)
       real(rk) :: rn_reszoo(nzoo), rn_retzoo(nzoo)
@@ -68,7 +69,7 @@ module uea_planktom
       real(rk) :: rn_lyscal, rn_lysara, rn_lyoco3
       real(rk) :: rn_ag1poc, rn_ag2poc, rn_ag3poc, rn_ag4poc
       real(rk) :: rn_ag5doc, rn_ag6doc, rn_ag7doc, rn_turbf
-      real(rk) :: rn_scofer, rn_scmfer, rn_ligfer
+      real(rk) :: rn_fersol, rn_silsol, rn_scofer, rn_scmfer, rn_ligfer
       real(rk) :: rn_snkpoc, rn_snkhoc, rn_sisgoc, rn_siegoc, rn_snkmax
    contains
       procedure :: initialize
@@ -174,6 +175,10 @@ contains
          default=86400.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%iron_source, 'iron_source', 'mol Fe m-2 d-1', &
          'prescribed dissolved iron deposition flux at the surface (e.g. atmospheric dust)', default=0.0_rk)
+      call self%get_parameter(self%rn_fersol, 'rn_fersol', '', &
+         'solubility of iron in atmospheric dust', default=self%rn_fersol, minimum=0.0_rk)
+      call self%get_parameter(self%rn_silsol, 'rn_silsol', '', &
+         'solubility of silicon in atmospheric dust', default=self%rn_silsol, minimum=0.0_rk)
       call self%get_parameter(self%rn_holexp, 'rn_holexp', '', &
          'Holling exponent for zooplankton grazing', default=self%rn_holexp, minimum=0.0_rk)
       call self%get_parameter(self%nn_morsqu, 'nn_morsqu', '', &
@@ -241,6 +246,10 @@ contains
       call self%register_dependency(self%id_atm_pco2, standard_variables%mole_fraction_of_carbon_dioxide_in_air, &
          required=.false.)
       call self%register_dependency(self%id_patm, standard_variables%surface_air_pressure, required=.false.)
+      call self%register_dependency(self%id_dust_deposition, 'dust_deposition_flux', 'kg m-2 s-1', &
+         'atmospheric dust deposition flux supplying dissolved iron and silicate', required=.false.)
+      call self%register_dependency(self%id_iron_deposition, 'iron_deposition_flux', 'mol Fe m-2 s-1', &
+         'dissolved iron deposition flux from atmospheric dust', required=.false.)
 
       call self%register_diagnostic_variable(self%id_total_phyto, 'total_phyto', 'mol C L-1', 'total phytoplankton carbon')
       call self%register_diagnostic_variable(self%id_total_zoo, 'total_zoo', 'mol C L-1', 'total zooplankton carbon')
@@ -544,10 +553,12 @@ contains
       class (type_uea_planktom), intent(in) :: self
       _DECLARE_ARGUMENTS_DO_SURFACE_
 
-      ! Surface deposition flux (e.g. atmospheric dust) for dissolved iron.
-      ! Parameter is mol Fe m-2 d-1; FABM expects [conc · m / s] for _ADD_SURFACE_FLUX_.
-      ! id_fer is in mol Fe L-1, so convert: (mol/m2/d) -> (mol/L · m/s) = * 1e-3 / 86400.
-      real(rk), parameter :: flux_conv = 1.0e-3_rk / 86400.0_rk
+      ! FABM surface fluxes use [state-unit * m s-1]; PlankTOM tracers are mol L-1,
+      ! so mol m-2 s-1 fluxes are multiplied by 1e-3 m3 L-1.
+      real(rk), parameter :: surface_flux_conv = 1.0e-3_rk
+      real(rk), parameter :: kg_to_g = 1000.0_rk
+      real(rk), parameter :: dust_fe_fraction = 0.035_rk, dust_si_fraction = 0.308_rk
+      real(rk), parameter :: molar_mass_fe = 55.85_rk, molar_mass_si = 28.01_rk
 
       real(rk) :: tal, dic, oxy, temp, sal, pres, dens, wind, ice, atm_pco2, patm
       real(rk) :: hi, ph, co3, hco3, omega_cal, omega_ara
@@ -555,9 +566,25 @@ contains
       real(rk) :: carbonate_alkalinity, h2co3, ztkel, vapor
       real(rk) :: kgco2, kgo2, pco2_air, pco2_water, dpco2
       real(rk) :: co2_flux, o2_flux, chemc_co2, chemc_o2
+      real(rk) :: dust_flux, fe_deposition_flux, si_deposition_flux
 
       _SURFACE_LOOP_BEGIN_
-         _ADD_SURFACE_FLUX_(self%id(jpfer), self%iron_source * flux_conv)
+         fe_deposition_flux = self%iron_source / rday
+         si_deposition_flux = 0.0_rk
+         if (_AVAILABLE_HORIZONTAL_(self%id_dust_deposition)) then
+            _GET_SURFACE_(self%id_dust_deposition, dust_flux)
+            dust_flux = max(dust_flux, 0.0_rk)
+            fe_deposition_flux = fe_deposition_flux &
+               + dust_flux * kg_to_g * dust_fe_fraction * self%rn_fersol / molar_mass_fe
+            si_deposition_flux = si_deposition_flux &
+               + dust_flux * kg_to_g * dust_si_fraction * self%rn_silsol / molar_mass_si
+         end if
+         if (_AVAILABLE_HORIZONTAL_(self%id_iron_deposition)) then
+            _GET_SURFACE_(self%id_iron_deposition, dust_flux)
+            fe_deposition_flux = fe_deposition_flux + max(dust_flux, 0.0_rk)
+         end if
+         _ADD_SURFACE_FLUX_(self%id(jpfer), fe_deposition_flux * surface_flux_conv)
+         _ADD_SURFACE_FLUX_(self%id(jpsil), si_deposition_flux * surface_flux_conv)
 
          pco2_water = 0.0_rk
          dpco2 = 0.0_rk
@@ -932,6 +959,10 @@ contains
       self%rn_gramin = 1.0e-10_rk
       self%rn_holexp = 1.0_rk
 
+      self%rn_bmsdet = [5.1_rk, 0.2_rk, 0.2_rk, 0.2_rk]
+      self%rn_bmspft = [0.30_rk, 0.30_rk, 0.03_rk, 0.30_rk, 0.24_rk, &
+                        0.049_rk, 0.16_rk, 0.15_rk, 0.22_rk, 0.11_rk, &
+                        0.13_rk, 0.13_rk, 0.25_rk, 0.13_rk, 0.03_rk]
       self%rn_prfzoo = transpose(reshape([ &
          0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
          0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
@@ -956,7 +987,7 @@ contains
                         24.60_rk, 24.20_rk, 20.30_rk, 27.70_rk, 15.00_rk, 27.80_rk]
       self%rn_mudpft = [30.5_rk, 14.1_rk, 15.05_rk, 22.7_rk, 20.0_rk, 15.8_rk, &
                         26.1_rk, 16.9_rk, 15.0_rk, 23.2_rk, 20.0_rk, 8.0_rk]
-      call rescale_prfzoo(self)
+      call rescale_preferences(self)
    end subroutine set_jt02
 
    subroutine set_jt03(self)
@@ -992,6 +1023,10 @@ contains
       self%rn_gramin = 1.0e-10_rk
       self%rn_holexp = 2.0_rk
 
+      self%rn_bmsdet = [5.1_rk, 0.2_rk, 0.2_rk, 0.2_rk]
+      self%rn_bmspft = [1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
+                        1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
+                        1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk]
       self%rn_prfzoo = transpose(reshape([ &
          0.15_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
          0.15_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
@@ -1017,15 +1052,17 @@ contains
                         24.60_rk, 24.20_rk, 20.30_rk, 27.70_rk, 15.00_rk, 27.80_rk]
       self%rn_mudpft = [30.5_rk, 14.1_rk, 15.05_rk, 22.7_rk, 20.0_rk, 15.8_rk, &
                         26.1_rk, 16.9_rk, 10.7_rk, 23.2_rk, 20.0_rk, 8.0_rk]
-      call rescale_prfzoo(self)
+      call rescale_preferences(self)
    end subroutine set_jt03
 
-   ! PlankTOM trcini_planktom.F90:497-520: rescale rn_prfzoo by totbio/biowprf so
-   ! that the predator's effective grazing distributes across its prey set with
-   ! biomass-weighted preferences. Without this step the raw namelist values
-   ! under-state grazing by ~2-3x and zoo with narrow diets (pte/mes/gel/cru)
-   ! cannot clear basal respiration. Uniform rn_bmspft = 1 matches the JT03
-   ! namelist; non-uniform weights would need an explicit rn_bmspft array.
+   subroutine rescale_preferences(self)
+      class (type_uea_planktom), intent(inout) :: self
+
+      call rescale_prfzoo(self)
+      call rescale_bacterial_preferences(self)
+   end subroutine rescale_preferences
+
+   ! PlankTOM trcini_planktom.F90:497-520.
    subroutine rescale_prfzoo(self)
       class (type_uea_planktom), intent(inout) :: self
       integer  :: iz, ifood
@@ -1036,8 +1073,8 @@ contains
          biowprf = 0.0_rk
          do ifood = 1, nfood
             if (self%rn_prfzoo(ifood, iz) > rtrn) then
-               totbio  = totbio  + 1.0_rk
-               biowprf = biowprf + self%rn_prfzoo(ifood, iz)
+               totbio  = totbio  + self%rn_bmspft(ifood)
+               biowprf = biowprf + self%rn_bmspft(ifood) * self%rn_prfzoo(ifood, iz)
             end if
          end do
          if (biowprf > rtrn) then
@@ -1047,6 +1084,25 @@ contains
          end if
       end do
    end subroutine rescale_prfzoo
+
+   ! PlankTOM trcini_planktom.F90:522-534.
+   subroutine rescale_bacterial_preferences(self)
+      class (type_uea_planktom), intent(inout) :: self
+      real(rk) :: totbio, biowprf
+
+      totbio = sum(self%rn_bmsdet)
+      biowprf = self%rn_bmsdet(1) * self%rn_gbadoc &
+              + self%rn_bmsdet(2) * self%rn_gbapoc &
+              + self%rn_bmsdet(3) * self%rn_gbagoc &
+              + self%rn_bmsdet(4) * self%rn_gbahoc
+      if (biowprf > rtrn) then
+         self%rn_gbadoc = totbio / biowprf * self%rn_gbadoc
+         self%rn_gbapoc = totbio / biowprf * self%rn_gbapoc
+         self%rn_gbagoc = totbio / biowprf * self%rn_gbagoc
+         self%rn_gbahoc = totbio / biowprf * self%rn_gbahoc
+         self%rn_gbagon = totbio / biowprf * self%rn_gbagon
+      end if
+   end subroutine rescale_bacterial_preferences
 
    subroutine set_shared_phyto(self)
       class (type_uea_planktom), intent(inout) :: self
@@ -1076,7 +1132,9 @@ contains
       self%rn_siegoc = 0.6923_rk
       self%rn_snkmax = 150.0_rk
 
-      ! Iron scavenging (constant ligand approximating ligfer).
+      ! Dust solubility and iron scavenging (constant ligand approximating ligfer).
+      self%rn_fersol = 0.01_rk
+      self%rn_silsol = 0.075_rk
       self%rn_scofer = 3.0e-3_rk
       self%rn_scmfer = 0.0_rk
       self%rn_ligfer = 0.8e-9_rk
