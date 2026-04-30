@@ -28,7 +28,7 @@ module uea_planktom
       type (type_bottom_state_variable_id) :: id_sed(ntracer)
 
       type (type_dependency_id) :: id_temp, id_par, id_etot, id_salt, id_pres, id_dens, id_cell_thickness
-      type (type_surface_dependency_id) :: id_wind, id_ice, id_atm_pco2
+      type (type_surface_dependency_id) :: id_wind, id_ice, id_atm_pco2, id_patm
       type (type_diagnostic_variable_id) :: id_total_phyto, id_total_zoo, id_total_chl
       type (type_diagnostic_variable_id) :: id_gpp, id_diag_par, id_diag_temp
       type (type_diagnostic_variable_id) :: id_ph, id_hi, id_co3, id_hco3
@@ -43,6 +43,7 @@ module uea_planktom
       real(rk) :: default_salinity, default_pressure, default_density
       real(rk) :: default_wind_speed, default_ice_fraction, default_bottom_cell_thickness
       real(rk) :: atmospheric_pco2, atmospheric_o2_fraction, default_maximum_time_step
+      real(rk) :: default_atm_pressure
       real(rk) :: ferat3
 
       integer  :: nn_morsqu, nn_sizzoo(nzoo)
@@ -166,6 +167,8 @@ contains
          default=278.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%atmospheric_o2_fraction, 'atmospheric_o2_fraction', '1', &
          'dry atmospheric O2 mole fraction for air-sea exchange', default=0.20946_rk, minimum=0.0_rk)
+      call self%get_parameter(self%default_atm_pressure, 'default_atm_pressure', 'Pa', &
+         'surface air pressure used when no surface forcing is coupled', default=101325.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%default_maximum_time_step, 'default_maximum_time_step', 's', &
          'time scale used to cap sediment remineralisation when FABM does not provide maximum_time_step', &
          default=86400.0_rk, minimum=0.0_rk)
@@ -239,6 +242,7 @@ contains
       call self%register_dependency(self%id_ice, standard_variables%ice_area_fraction, required=.false.)
       call self%register_dependency(self%id_atm_pco2, standard_variables%mole_fraction_of_carbon_dioxide_in_air, &
          required=.false.)
+      call self%register_dependency(self%id_patm, standard_variables%surface_air_pressure, required=.false.)
 
       call self%register_diagnostic_variable(self%id_total_phyto, 'total_phyto', 'mol C L-1', 'total phytoplankton carbon')
       call self%register_diagnostic_variable(self%id_total_zoo, 'total_zoo', 'mol C L-1', 'total zooplankton carbon')
@@ -548,7 +552,7 @@ contains
       ! id_fer is in mol Fe L-1, so convert: (mol/m2/d) -> (mol/L · m/s) = * 1e-3 / 86400.
       real(rk), parameter :: flux_conv = 1.0e-3_rk / 86400.0_rk
 
-      real(rk) :: tal, dic, oxy, temp, sal, pres, dens, wind, ice, atm_pco2
+      real(rk) :: tal, dic, oxy, temp, sal, pres, dens, wind, ice, atm_pco2, patm
       real(rk) :: hi, ph, co3, hco3, omega_cal, omega_ara
       real(rk) :: ak13, ak23, akb3, akw3, aksp, aksara, borat
       real(rk) :: carbonate_alkalinity, h2co3, ztkel, vapor
@@ -604,6 +608,12 @@ contains
             else
                atm_pco2 = self%atmospheric_pco2
             end if
+            if (_AVAILABLE_HORIZONTAL_(self%id_patm)) then
+               _GET_SURFACE_(self%id_patm, patm)
+            else
+               patm = self%default_atm_pressure
+            end if
+            patm = max(patm, 0.0_rk) / 101325.0_rk    ! Pa -> atm
 
             call carbonate_speciation(max(tal, 0.0_rk), max(dic, 0.0_rk), temp, max(sal, 0.0_rk), &
                max(pres, 0.0_rk), max(dens, rtrn), hi, ph, co3, hco3, omega_cal, omega_ara, &
@@ -613,13 +623,13 @@ contains
 
             ztkel = max(temp + temzer, 250.0_rk)
             vapor = min(max(exp(20.1050_rk - 0.0097982_rk * ztkel - 6163.10_rk / ztkel), 0.0_rk), 0.99_rk)
-            pco2_air = max(atm_pco2, 0.0_rk) * (1.0_rk - vapor)
+            pco2_air = max(atm_pco2, 0.0_rk) * (patm - vapor)
             chemc_co2 = co2_solubility(temp, max(sal, 0.0_rk))
             chemc_o2 = o2_solubility(temp, max(sal, 0.0_rk))
             call gas_transfer_velocity(temp, max(wind, 0.0_rk), min(max(ice, 0.0_rk), 1.0_rk), kgco2, kgo2)
 
             co2_flux = kgco2 * (pco2_air * chemc_co2 - h2co3)
-            o2_flux = kgo2 * (self%atmospheric_o2_fraction * chemc_o2 * (1.0_rk - vapor) - oxy)
+            o2_flux = kgo2 * (self%atmospheric_o2_fraction * chemc_o2 * (patm - vapor) - oxy)
             pco2_water = h2co3 / max(chemc_co2, rtrn)
             dpco2 = min(pco2_water - pco2_air, 4000.0_rk)
 
