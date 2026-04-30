@@ -22,8 +22,6 @@ module uea_planktom
    private
 
    type, extends(type_base_model), public :: type_uea_planktom
-      character(len=16) :: regime
-
       type (type_state_variable_id) :: id(ntracer)
       type (type_bottom_state_variable_id) :: id_sed(ntracer)
 
@@ -134,16 +132,6 @@ contains
          'activate PlankTOM bgcflx CO2 and O2 air-sea exchange at the surface', default=.true.)
       call self%get_parameter(self%active_sediment, 'active_sediment', '', &
          'activate PlankTOM bottom sediment pools and remineralisation', default=.true.)
-      call self%get_parameter(self%regime, 'regime', '', 'PlankTOM parameter preset: JT02 or JT03', default='JT03')
-
-      select case (trim(self%regime))
-      case ('JT02', 'jt02', 'Jt02')
-         call set_jt02(self)
-      case ('JT03', 'jt03', 'Jt03')
-         call set_jt03(self)
-      case default
-         call self%fatal_error('initialize', 'Parameter regime must be JT02 or JT03.')
-      end select
 
       call self%get_parameter(self%default_temperature, 'default_temperature', 'degree_Celsius', &
          'temperature used when the host does not provide one', default=14.0_rk)
@@ -175,38 +163,9 @@ contains
          default=86400.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%iron_source, 'iron_source', 'mol Fe m-2 d-1', &
          'prescribed dissolved iron deposition flux at the surface (e.g. atmospheric dust)', default=0.0_rk)
-      call self%get_parameter(self%rn_fersol, 'rn_fersol', '', &
-         'solubility of iron in atmospheric dust', default=self%rn_fersol, minimum=0.0_rk)
-      call self%get_parameter(self%rn_silsol, 'rn_silsol', '', &
-         'solubility of silicon in atmospheric dust', default=self%rn_silsol, minimum=0.0_rk)
-      call self%get_parameter(self%rn_holexp, 'rn_holexp', '', &
-         'Holling exponent for zooplankton grazing', default=self%rn_holexp, minimum=0.0_rk)
-      call self%get_parameter(self%nn_morsqu, 'nn_morsqu', '', &
-         'closure switch for gelatinous and crustacean zooplankton mortality', default=self%nn_morsqu, minimum=0, maximum=1)
-      call self%get_parameter(self%rn_coccal, 'rn_coccal', 'mol CaCO3 mol C-1', &
-         'calcification to photosynthesis ratio for coccolithophores', default=self%rn_coccal, minimum=0.0_rk)
-      call self%get_parameter(self%rn_discal, 'rn_discal', '', &
-         'fraction of calcite dissolved during coccolithophore losses', default=self%rn_discal, minimum=0.0_rk, maximum=1.0_rk)
-      call self%get_parameter(self%rn_pteara, 'rn_pteara', 'mol CaCO3 mol C-1', &
-         'aragonite production to pteropod organic carbon ratio', default=self%rn_pteara, minimum=0.0_rk)
-      call self%get_parameter(self%rn_disara, 'rn_disara', '', &
-         'fraction of aragonite dissolved during pteropod losses', default=self%rn_disara, minimum=0.0_rk, maximum=1.0_rk)
-      call self%get_parameter(self%rn_lyscal, 'rn_lyscal', 'd-1 (mol L-1)^(1-rn_lyoco3)', &
-         'subsaturated calcite dissolution rate', default=self%rn_lyscal, minimum=0.0_rk)
-      call self%get_parameter(self%rn_lysara, 'rn_lysara', 'd-1 (mol L-1)^(1-rn_lyoco3)', &
-         'subsaturated aragonite dissolution rate', default=self%rn_lysara, minimum=0.0_rk)
-      call self%get_parameter(self%rn_lyoco3, 'rn_lyoco3', '', &
-         'exponent for carbonate dissolution rate', default=self%rn_lyoco3, minimum=0.0_rk)
-      call self%get_parameter(self%rn_snkpoc, 'rn_snkpoc', 'm d-1', &
-         'small particle sinking speed used by the sediment module', default=self%rn_snkpoc, minimum=0.0_rk)
-      call self%get_parameter(self%rn_snkhoc, 'rn_snkhoc', 'm d-1', &
-         'huge particle sinking speed used by the sediment module', default=self%rn_snkhoc, minimum=0.0_rk)
-      call self%get_parameter(self%rn_sisgoc, 'rn_sisgoc', 'm2 kg-1 d-1', &
-         'ballasted large-particle sinking slope used by the sediment module', default=self%rn_sisgoc, minimum=0.0_rk)
-      call self%get_parameter(self%rn_siegoc, 'rn_siegoc', '1', &
-         'ballasted large-particle sinking exponent used by the sediment module', default=self%rn_siegoc, minimum=0.0_rk)
-      call self%get_parameter(self%rn_snkmax, 'rn_snkmax', 'm d-1', &
-         'maximum large-particle sinking speed used by the sediment module', default=self%rn_snkmax, minimum=0.0_rk)
+
+      call load_parameters(self)
+      call rescale_preferences(self)
 
       do i = 1, ntracer
          select case (i)
@@ -926,134 +885,293 @@ contains
       call self%add_to_aggregate_variable(standard_variables%total_iron, self%id(index), scale_factor=1.0e9_rk)
    end subroutine add_fe
 
-   subroutine set_jt02(self)
+   ! Reads every PlankTOM parameter from fabm.yaml. Defaults match the JT03 regime;
+   ! see testcases/fabm_jt02.yaml for the JT02 preset.
+   subroutine load_parameters(self)
       class (type_uea_planktom), intent(inout) :: self
 
-      self%ferat3 = 5.0e-6_rk
-      self%nn_morsqu = 0
-      self%nn_sizzoo = [0, 1, 1, 2, 2]
-      self%rn_ggezoo = [0.29_rk, 0.25_rk, 0.25_rk, 0.30_rk, 0.30_rk]
-      self%rn_sigzoo = [0.66_rk, 0.68_rk, 0.68_rk, 0.70_rk, 0.70_rk]
-      self%rn_unazoo = [0.50_rk, 0.50_rk, 0.50_rk, 0.50_rk, 0.50_rk]
-      self%rn_grazoo = [3.86_rk, 1.20_rk, 2.84_rk, 1.20_rk, 0.53_rk]
-      self%rn_grkzoo = [8.0e-6_rk, 8.0e-6_rk, 18.0e-6_rk, 15.0e-6_rk, 15.0e-6_rk]
-      self%rn_reszoo = [0.008_rk, 0.015_rk, 0.008_rk, 0.0293_rk, 0.0121_rk]
-      self%rn_retzoo = [1.0897_rk, 1.0748_rk, 1.0887_rk, 1.0654_rk, 1.0942_rk]
-      self%rn_morgel = 0.03_rk
-      self%rn_morcru = 0.015_rk
-      self%rn_motgel = 1.0184_rk
-      self%rn_motcru = 1.1161_rk
-      self%rn_grabac = 4.76_rk
-      self%rn_ggebac = 0.21_rk
-      self%rn_ggtbac = 0.0_rk
-      self%rn_kmobac = 75.0e-6_rk
-      self%rn_kmfbac = 2.5e-9_rk
-      self%rn_resbac = 0.008_rk
-      self%rn_retbac = 1.1_rk
-      self%rn_rembac = 0.65e-6_rk
-      self%rn_gbadoc = 0.088_rk
-      self%rn_gbapoc = 8.76_rk
-      self%rn_gbagoc = 8.76_rk
-      self%rn_gbahoc = 8.76_rk
-      self%rn_gbagon = 11.42_rk
-      self%rn_gramin = 1.0e-10_rk
-      self%rn_holexp = 1.0_rk
+      character(len=3), parameter :: phy_codes(nphy) = [character(len=3) :: &
+         'dia', 'mix', 'coc', 'pic', 'pha', 'fix']
+      character(len=3), parameter :: zoo_codes(nzoo) = [character(len=3) :: &
+         'pro', 'pte', 'mes', 'gel', 'cru']
+      character(len=3), parameter :: pft_codes(npft) = [character(len=3) :: &
+         'bac', 'pro', 'pte', 'mes', 'gel', 'cru', 'dia', 'mix', 'coc', 'pic', 'pha', 'fix']
+      character(len=3), parameter :: food_codes(nfood) = [character(len=3) :: &
+         'poc', 'goc', 'hoc', 'bac', 'pro', 'pte', 'mes', 'gel', 'cru', &
+         'dia', 'mix', 'coc', 'pic', 'pha', 'fix']
+      character(len=3), parameter :: det_codes(4) = [character(len=3) :: &
+         'doc', 'poc', 'goc', 'hoc']
 
-      self%rn_bmsdet = [5.1_rk, 0.2_rk, 0.2_rk, 0.2_rk]
-      self%rn_bmspft = [0.30_rk, 0.30_rk, 0.03_rk, 0.30_rk, 0.24_rk, &
-                        0.049_rk, 0.16_rk, 0.15_rk, 0.22_rk, 0.11_rk, &
-                        0.13_rk, 0.13_rk, 0.25_rk, 0.13_rk, 0.03_rk]
-      self%rn_prfzoo = transpose(reshape([ &
-         0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
-         0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
-         0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
-         3.0_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
-         0.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 0.2_rk, &
-         0.0_rk, 0.0_rk, 0.0_rk, 1.0_rk, 0.2_rk, &
-         0.0_rk, 0.1_rk, 0.0_rk, 3.0_rk, 0.2_rk, &
-         0.0_rk, 0.0_rk, 0.0_rk, 0.0_rk, 0.0_rk, &
-         0.0_rk, 0.0_rk, 0.0_rk, 0.0_rk, 0.0_rk, &
-         1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
-         0.7_rk, 0.7_rk, 0.7_rk, 0.7_rk, 0.7_rk, &
-         2.5_rk, 0.3_rk, 0.3_rk, 0.1_rk, 0.1_rk, &
-         3.0_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
-         1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
-         1.0_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk], [nzoo, nfood]))
-
-      self%rn_kmnphy = [0.2e-6_rk, 0.2e-6_rk, 0.2e-6_rk, 0.15e-6_rk, 0.2e-6_rk, 1.3e-6_rk]
-      self%rn_kmpphy = [6.0e-8_rk, 12.0e-8_rk, 9.0e-8_rk, 6.0e-8_rk, 40.0e-8_rk, 25.0e-8_rk]
-      call set_shared_phyto(self)
-      self%rn_mutpft = [15.20_rk, 16.70_rk, 25.00_rk, 28.40_rk, 26.60_rk, 16.90_rk, &
-                        24.60_rk, 24.20_rk, 20.30_rk, 27.70_rk, 15.00_rk, 27.80_rk]
-      self%rn_mudpft = [30.5_rk, 14.1_rk, 15.05_rk, 22.7_rk, 20.0_rk, 15.8_rk, &
-                        26.1_rk, 16.9_rk, 15.0_rk, 23.2_rk, 20.0_rk, 8.0_rk]
-      call rescale_preferences(self)
-   end subroutine set_jt02
-
-   subroutine set_jt03(self)
-      class (type_uea_planktom), intent(inout) :: self
-
-      self%ferat3 = 5.0e-6_rk
-      self%nn_morsqu = 1
-      self%nn_sizzoo = [0, 1, 1, 2, 2]
-      self%rn_ggezoo = [0.35_rk, 0.20_rk, 0.25_rk, 0.35_rk, 0.30_rk]
-      self%rn_sigzoo = [0.66_rk, 0.68_rk, 0.68_rk, 0.70_rk, 0.70_rk]
-      self%rn_unazoo = [0.20_rk, 0.30_rk, 0.30_rk, 0.30_rk, 0.30_rk]
-      self%rn_grazoo = [3.86_rk, 1.20_rk, 2.84_rk, 1.20_rk, 0.53_rk]
-      self%rn_grkzoo = [8.9e-6_rk, 10.0e-6_rk, 18.0e-6_rk, 16.5e-6_rk, 20.0e-6_rk]
-      self%rn_reszoo = [0.008_rk, 0.015_rk, 0.008_rk, 0.0293_rk, 0.0121_rk]
-      self%rn_retzoo = [1.0897_rk, 1.0748_rk, 1.0887_rk, 1.0654_rk, 1.0942_rk]
-      self%rn_morgel = 0.01_rk
-      self%rn_morcru = 0.01_rk
-      self%rn_motgel = 1.0184_rk
-      self%rn_motcru = 1.1161_rk
-      self%rn_grabac = 4.76_rk
-      self%rn_ggebac = 0.21_rk
-      self%rn_ggtbac = 0.0_rk
-      self%rn_kmobac = 75.0e-6_rk
-      self%rn_kmfbac = 2.5e-9_rk
-      self%rn_resbac = 0.01_rk
-      self%rn_retbac = 1.1_rk
-      self%rn_rembac = 0.1e-6_rk
-      self%rn_gbadoc = 0.088_rk
-      self%rn_gbapoc = 8.76_rk
-      self%rn_gbagoc = 8.76_rk
-      self%rn_gbahoc = 8.76_rk
-      self%rn_gbagon = 11.42_rk
-      self%rn_gramin = 1.0e-10_rk
-      self%rn_holexp = 2.0_rk
-
-      self%rn_bmsdet = [5.1_rk, 0.2_rk, 0.2_rk, 0.2_rk]
-      self%rn_bmspft = [1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
-                        1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
-                        1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk]
-      self%rn_prfzoo = transpose(reshape([ &
+      integer,  parameter :: def_sizzoo(nzoo) = [0, 1, 1, 2, 2]
+      real(rk), parameter :: def_ggezoo(nzoo) = [0.35_rk, 0.20_rk, 0.25_rk, 0.35_rk, 0.30_rk]
+      real(rk), parameter :: def_sigzoo(nzoo) = [0.66_rk, 0.68_rk, 0.68_rk, 0.70_rk, 0.70_rk]
+      real(rk), parameter :: def_unazoo(nzoo) = [0.20_rk, 0.30_rk, 0.30_rk, 0.30_rk, 0.30_rk]
+      real(rk), parameter :: def_grazoo(nzoo) = [3.86_rk, 1.20_rk, 2.84_rk, 1.20_rk, 0.53_rk]
+      real(rk), parameter :: def_grkzoo(nzoo) = [8.9e-6_rk, 10.0e-6_rk, 18.0e-6_rk, 16.5e-6_rk, 20.0e-6_rk]
+      real(rk), parameter :: def_reszoo(nzoo) = [0.008_rk, 0.015_rk, 0.008_rk, 0.0293_rk, 0.0121_rk]
+      real(rk), parameter :: def_retzoo(nzoo) = [1.0897_rk, 1.0748_rk, 1.0887_rk, 1.0654_rk, 1.0942_rk]
+      real(rk), parameter :: def_bmsdet(4) = [5.1_rk, 0.2_rk, 0.2_rk, 0.2_rk]
+      real(rk), parameter :: def_bmspft(nfood) = [1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
+                                                  1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
+                                                  1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk]
+      real(rk), parameter :: def_prfzoo(nfood, nzoo) = transpose(reshape([ &
          0.15_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
          0.15_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
          0.15_rk, 0.1_rk, 0.1_rk, 0.0_rk, 0.1_rk, &
-         1.0_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
-         0.0_rk, 0.5_rk, 0.5_rk, 0.5_rk, 0.5_rk, &
-         0.0_rk, 0.0_rk, 0.0_rk, 0.7_rk, 0.5_rk, &
-         0.0_rk, 0.2_rk, 0.0_rk, 1.0_rk, 0.4_rk, &
-         0.0_rk, 0.0_rk, 0.0_rk, 0.0_rk, 0.1_rk, &
-         0.0_rk, 0.0_rk, 0.0_rk, 0.1_rk, 0.0_rk, &
-         0.1_rk, 0.6_rk, 1.0_rk, 0.2_rk, 1.0_rk, &
-         0.1_rk, 0.7_rk, 0.5_rk, 0.2_rk, 1.0_rk, &
-         0.5_rk, 0.7_rk, 0.1_rk, 0.2_rk, 0.3_rk, &
-         0.3_rk, 0.5_rk, 0.0_rk, 0.1_rk, 0.1_rk, &
-         0.1_rk, 1.0_rk, 1.0_rk, 0.2_rk, 1.0_rk, &
-         1.0_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk], [nzoo, nfood]))
+         1.0_rk,  0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
+         0.0_rk,  0.5_rk, 0.5_rk, 0.5_rk, 0.5_rk, &
+         0.0_rk,  0.0_rk, 0.0_rk, 0.7_rk, 0.5_rk, &
+         0.0_rk,  0.2_rk, 0.0_rk, 1.0_rk, 0.4_rk, &
+         0.0_rk,  0.0_rk, 0.0_rk, 0.0_rk, 0.1_rk, &
+         0.0_rk,  0.0_rk, 0.0_rk, 0.1_rk, 0.0_rk, &
+         0.1_rk,  0.6_rk, 1.0_rk, 0.2_rk, 1.0_rk, &
+         0.1_rk,  0.7_rk, 0.5_rk, 0.2_rk, 1.0_rk, &
+         0.5_rk,  0.7_rk, 0.1_rk, 0.2_rk, 0.3_rk, &
+         0.3_rk,  0.5_rk, 0.0_rk, 0.1_rk, 0.1_rk, &
+         0.1_rk,  1.0_rk, 1.0_rk, 0.2_rk, 1.0_rk, &
+         1.0_rk,  0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk], [nzoo, nfood]))
 
-      self%rn_kmnphy = [0.5e-6_rk, 0.4e-6_rk, 0.3e-6_rk, 0.1e-6_rk, 0.5e-6_rk, 1.0e-6_rk]
-      self%rn_kmpphy = [6.0e-8_rk, 6.0e-8_rk, 3.5e-8_rk, 1.0e-8_rk, 6.0e-8_rk, 2.0e-8_rk]
-      call set_shared_phyto(self)
-      self%rn_alpphy = [1.2e-6_rk, 1.0e-6_rk, 1.0e-6_rk, 1.0e-6_rk, 1.2e-6_rk, 1.0e-6_rk]
-      self%rn_mutpft = [15.20_rk, 16.70_rk, 25.00_rk, 28.40_rk, 26.60_rk, 16.90_rk, &
-                        24.60_rk, 24.20_rk, 20.30_rk, 27.70_rk, 15.00_rk, 27.80_rk]
-      self%rn_mudpft = [30.5_rk, 14.1_rk, 15.05_rk, 22.7_rk, 20.0_rk, 15.8_rk, &
-                        26.1_rk, 16.9_rk, 10.7_rk, 23.2_rk, 20.0_rk, 8.0_rk]
-      call rescale_preferences(self)
-   end subroutine set_jt03
+      real(rk), parameter :: def_kmnphy(nphy) = [0.5e-6_rk, 0.4e-6_rk, 0.3e-6_rk, 0.1e-6_rk, 0.5e-6_rk, 1.0e-6_rk]
+      real(rk), parameter :: def_kmpphy(nphy) = [6.0e-8_rk, 6.0e-8_rk, 3.5e-8_rk, 1.0e-8_rk, 6.0e-8_rk, 2.0e-8_rk]
+      real(rk), parameter :: def_resphy(nphy) = [0.12_rk, 0.15_rk, 0.15_rk, 0.15_rk, 0.15_rk, 0.15_rk]
+      real(rk), parameter :: def_docphy(nphy) = [0.05_rk, 0.05_rk, 0.05_rk, 0.05_rk, 0.05_rk, 0.05_rk]
+      real(rk), parameter :: def_domphy(nphy) = [0.45_rk, 0.45_rk, 0.45_rk, 0.45_rk, 0.45_rk, 0.45_rk]
+      real(rk), parameter :: def_mumpft(nphy) = [1.67_rk, 1.27_rk, 1.27_rk, 1.43_rk, 1.81_rk, 0.26_rk]
+      real(rk), parameter :: def_kmfphy(nphy) = [10.0e-9_rk, 10.0e-9_rk, 5.0e-9_rk, 5.0e-9_rk, 15.0e-9_rk, 15.0e-9_rk]
+      real(rk), parameter :: def_rhfphy(nphy) = [29.0_rk, 29.0_rk, 29.0_rk, 29.0_rk, 29.0_rk, 29.0_rk]
+      real(rk), parameter :: def_qmaphy(nphy) = [20.0e-6_rk, 20.0e-6_rk, 20.0e-6_rk, 20.0e-6_rk, 20.0e-6_rk, 20.0e-6_rk]
+      real(rk), parameter :: def_qmiphy(nphy) = [4.0e-6_rk, 4.0e-6_rk, 4.0e-6_rk, 4.0e-6_rk, 4.0e-6_rk, 4.0e-6_rk]
+      real(rk), parameter :: def_qopphy(nphy) = [8.6e-6_rk, 8.6e-6_rk, 8.6e-6_rk, 8.6e-6_rk, 8.6e-6_rk, 8.6e-6_rk]
+      real(rk), parameter :: def_alpphy(nphy) = [1.2e-6_rk, 1.0e-6_rk, 1.0e-6_rk, 1.0e-6_rk, 1.2e-6_rk, 1.0e-6_rk]
+      real(rk), parameter :: def_thmphy(nphy) = [0.60_rk, 0.45_rk, 0.35_rk, 0.20_rk, 0.60_rk, 0.20_rk]
+      real(rk), parameter :: def_mutpft(npft) = [15.20_rk, 16.70_rk, 25.00_rk, 28.40_rk, 26.60_rk, 16.90_rk, &
+                                                 24.60_rk, 24.20_rk, 20.30_rk, 27.70_rk, 15.00_rk, 27.80_rk]
+      real(rk), parameter :: def_mudpft(npft) = [30.5_rk, 14.1_rk, 15.05_rk, 22.7_rk, 20.0_rk, 15.8_rk, &
+                                                 26.1_rk, 16.9_rk, 10.7_rk, 23.2_rk, 20.0_rk, 8.0_rk]
+
+      integer :: i, iz, ifood
+
+      call self%get_parameter(self%ferat3, 'ferat3', 'mol Fe mol C-1', &
+         'iron-to-carbon ratio for zooplankton, bacteria, and detrital reference', &
+         default=5.0e-6_rk, minimum=0.0_rk)
+      call self%get_parameter(self%nn_morsqu, 'nn_morsqu', '', &
+         'closure switch for gelatinous and crustacean zooplankton mortality (0=linear, 1=quadratic)', &
+         default=1, minimum=0, maximum=1)
+      call self%get_parameter(self%rn_holexp, 'rn_holexp', '', &
+         'Holling exponent for zooplankton grazing', default=2.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_gramin, 'rn_gramin', 'mol C L-1', &
+         'minimum food concentration for grazing', default=1.0e-10_rk, minimum=0.0_rk)
+
+      do iz = 1, nzoo
+         call self%get_parameter(self%nn_sizzoo(iz), 'nn_sizzoo_' // trim(zoo_codes(iz)), '', &
+            'fecal pellet size class for ' // trim(zoo_codes(iz)) // ' (0=POC, 1=GOC, 2=HOC)', &
+            default=def_sizzoo(iz), minimum=0, maximum=2)
+         call self%get_parameter(self%rn_ggezoo(iz), 'rn_ggezoo_' // trim(zoo_codes(iz)), '', &
+            'gross growth efficiency for ' // trim(zoo_codes(iz)), &
+            default=def_ggezoo(iz), minimum=0.0_rk, maximum=1.0_rk)
+         call self%get_parameter(self%rn_sigzoo(iz), 'rn_sigzoo_' // trim(zoo_codes(iz)), '', &
+            'fraction of unassimilated grazing returned to inorganic pools by ' // trim(zoo_codes(iz)), &
+            default=def_sigzoo(iz), minimum=0.0_rk, maximum=1.0_rk)
+         call self%get_parameter(self%rn_unazoo(iz), 'rn_unazoo_' // trim(zoo_codes(iz)), '', &
+            'unassimilated grazing fraction for ' // trim(zoo_codes(iz)), &
+            default=def_unazoo(iz), minimum=0.0_rk, maximum=1.0_rk)
+         call self%get_parameter(self%rn_grazoo(iz), 'rn_grazoo_' // trim(zoo_codes(iz)), 'd-1', &
+            'maximum specific grazing rate for ' // trim(zoo_codes(iz)), &
+            default=def_grazoo(iz), minimum=0.0_rk)
+         call self%get_parameter(self%rn_grkzoo(iz), 'rn_grkzoo_' // trim(zoo_codes(iz)), 'mol C L-1', &
+            'half-saturation for grazing by ' // trim(zoo_codes(iz)), &
+            default=def_grkzoo(iz), minimum=0.0_rk)
+         call self%get_parameter(self%rn_reszoo(iz), 'rn_reszoo_' // trim(zoo_codes(iz)), 'd-1', &
+            'specific basal respiration for ' // trim(zoo_codes(iz)), &
+            default=def_reszoo(iz), minimum=0.0_rk)
+         call self%get_parameter(self%rn_retzoo(iz), 'rn_retzoo_' // trim(zoo_codes(iz)), '', &
+            'temperature factor for ' // trim(zoo_codes(iz)) // ' respiration', &
+            default=def_retzoo(iz), minimum=0.0_rk)
+      end do
+
+      call self%get_parameter(self%rn_morgel, 'rn_morgel', 'd-1 (mol C L-1)^(nn_morsqu-1)', &
+         'gelatinous zooplankton mortality rate constant', default=0.01_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_morcru, 'rn_morcru', 'd-1 (mol C L-1)^(nn_morsqu-1)', &
+         'crustacean zooplankton mortality rate constant', default=0.01_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_motgel, 'rn_motgel', '', &
+         'gelatinous zooplankton mortality temperature factor', default=1.0184_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_motcru, 'rn_motcru', '', &
+         'crustacean zooplankton mortality temperature factor', default=1.1161_rk, minimum=0.0_rk)
+
+      call self%get_parameter(self%rn_grabac, 'rn_grabac', 'd-1', &
+         'maximum specific bacterial uptake rate', default=4.76_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_ggebac, 'rn_ggebac', '', &
+         'bacterial gross growth efficiency at 0 degC', default=0.21_rk, minimum=0.0_rk, maximum=1.0_rk)
+      call self%get_parameter(self%rn_ggtbac, 'rn_ggtbac', 'degree_Celsius-1', &
+         'bacterial gross growth efficiency temperature dependence', default=0.0_rk)
+      call self%get_parameter(self%rn_kmobac, 'rn_kmobac', 'mol O2 L-1', &
+         'bacterial half-saturation for oxygen', default=75.0e-6_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_kmfbac, 'rn_kmfbac', 'mol Fe L-1', &
+         'bacterial half-saturation for iron', default=2.5e-9_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_resbac, 'rn_resbac', 'd-1', &
+         'bacterial specific basal respiration', default=0.01_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_retbac, 'rn_retbac', '', &
+         'bacterial respiration temperature factor', default=1.1_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_rembac, 'rn_rembac', 'mol C L-1', &
+         'half-saturation of bacterial substrate uptake', default=0.1e-6_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_gbadoc, 'rn_gbadoc', '', &
+         'bacterial uptake preference for DOC (rescaled by rn_bmsdet)', default=0.088_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_gbapoc, 'rn_gbapoc', '', &
+         'bacterial uptake preference for POC (rescaled by rn_bmsdet)', default=8.76_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_gbagoc, 'rn_gbagoc', '', &
+         'bacterial uptake preference for GOC (rescaled by rn_bmsdet)', default=8.76_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_gbahoc, 'rn_gbahoc', '', &
+         'bacterial uptake preference for HOC (rescaled by rn_bmsdet)', default=8.76_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_gbagon, 'rn_gbagon', '', &
+         'bacterial uptake preference for GON (rescaled by rn_bmsdet)', default=11.42_rk, minimum=0.0_rk)
+      do i = 1, 4
+         call self%get_parameter(self%rn_bmsdet(i), 'rn_bmsdet_' // trim(det_codes(i)), '', &
+            'biomass weight applied to ' // trim(det_codes(i)) // ' bacterial uptake preference', &
+            default=def_bmsdet(i), minimum=0.0_rk)
+      end do
+
+      do ifood = 1, nfood
+         call self%get_parameter(self%rn_bmspft(ifood), 'rn_bmspft_' // trim(food_codes(ifood)), '', &
+            'biomass weight for ' // trim(food_codes(ifood)) // ' prey rescaling', &
+            default=def_bmspft(ifood), minimum=0.0_rk)
+      end do
+
+      do iz = 1, nzoo
+         do ifood = 1, nfood
+            call self%get_parameter(self%rn_prfzoo(ifood, iz), &
+               'rn_prfzoo_' // trim(zoo_codes(iz)) // '_' // trim(food_codes(ifood)), '', &
+               trim(zoo_codes(iz)) // ' grazing preference for ' // trim(food_codes(ifood)), &
+               default=def_prfzoo(ifood, iz), minimum=0.0_rk)
+         end do
+      end do
+
+      do i = 1, nphy
+         call self%get_parameter(self%rn_kmnphy(i), 'rn_kmnphy_' // trim(phy_codes(i)), 'mol N L-1', &
+            'half-saturation for DIN uptake (' // trim(phy_codes(i)) // ')', &
+            default=def_kmnphy(i), minimum=0.0_rk)
+         call self%get_parameter(self%rn_kmpphy(i), 'rn_kmpphy_' // trim(phy_codes(i)), 'mol P L-1', &
+            'half-saturation for phosphate uptake (' // trim(phy_codes(i)) // ')', &
+            default=def_kmpphy(i), minimum=0.0_rk)
+         call self%get_parameter(self%rn_resphy(i), 'rn_resphy_' // trim(phy_codes(i)), '', &
+            'respiration fraction for ' // trim(phy_codes(i)), &
+            default=def_resphy(i), minimum=0.0_rk)
+         call self%get_parameter(self%rn_docphy(i), 'rn_docphy_' // trim(phy_codes(i)), '', &
+            'baseline DOC exudation fraction for ' // trim(phy_codes(i)), &
+            default=def_docphy(i), minimum=0.0_rk)
+         call self%get_parameter(self%rn_domphy(i), 'rn_domphy_' // trim(phy_codes(i)), '', &
+            'limitation-driven DOC exudation fraction for ' // trim(phy_codes(i)), &
+            default=def_domphy(i), minimum=0.0_rk)
+         call self%get_parameter(self%rn_mumpft(i), 'rn_mumpft_' // trim(phy_codes(i)), 'd-1', &
+            'maximum specific growth rate for ' // trim(phy_codes(i)), &
+            default=def_mumpft(i), minimum=0.0_rk)
+         call self%get_parameter(self%rn_kmfphy(i), 'rn_kmfphy_' // trim(phy_codes(i)), 'mol Fe L-1', &
+            'half-saturation for iron uptake (' // trim(phy_codes(i)) // ')', &
+            default=def_kmfphy(i), minimum=0.0_rk)
+         call self%get_parameter(self%rn_rhfphy(i), 'rn_rhfphy_' // trim(phy_codes(i)), '', &
+            'iron luxury uptake factor for ' // trim(phy_codes(i)), &
+            default=def_rhfphy(i), minimum=0.0_rk)
+         call self%get_parameter(self%rn_qmaphy(i), 'rn_qmaphy_' // trim(phy_codes(i)), 'mol Fe mol C-1', &
+            'maximum Fe quota for ' // trim(phy_codes(i)), &
+            default=def_qmaphy(i), minimum=0.0_rk)
+         call self%get_parameter(self%rn_qmiphy(i), 'rn_qmiphy_' // trim(phy_codes(i)), 'mol Fe mol C-1', &
+            'minimum Fe quota for ' // trim(phy_codes(i)), &
+            default=def_qmiphy(i), minimum=0.0_rk)
+         call self%get_parameter(self%rn_qopphy(i), 'rn_qopphy_' // trim(phy_codes(i)), 'mol Fe mol C-1', &
+            'optimal Fe quota for ' // trim(phy_codes(i)), &
+            default=def_qopphy(i), minimum=0.0_rk)
+         call self%get_parameter(self%rn_alpphy(i), 'rn_alpphy_' // trim(phy_codes(i)), &
+            '(W m-2)-1 (g Chl g C-1)-1 d-1', &
+            'photosynthetic efficiency at low light for ' // trim(phy_codes(i)), &
+            default=def_alpphy(i), minimum=0.0_rk)
+         call self%get_parameter(self%rn_thmphy(i), 'rn_thmphy_' // trim(phy_codes(i)), 'g Chl g C-1', &
+            'maximum chlorophyll-to-carbon ratio for ' // trim(phy_codes(i)), &
+            default=def_thmphy(i), minimum=0.0_rk)
+      end do
+
+      do i = 1, npft
+         call self%get_parameter(self%rn_mutpft(i), 'rn_mutpft_' // trim(pft_codes(i)), 'degree_Celsius', &
+            'optimum growth temperature for ' // trim(pft_codes(i)), &
+            default=def_mutpft(i))
+         call self%get_parameter(self%rn_mudpft(i), 'rn_mudpft_' // trim(pft_codes(i)), 'degree_Celsius', &
+            'temperature growth window width for ' // trim(pft_codes(i)), &
+            default=def_mudpft(i), minimum=0.0_rk)
+      end do
+
+      call self%get_parameter(self%rn_bsidia, 'rn_bsidia', 'mol Si mol C-1', &
+         'reference Si:C ratio for diatom biogenic silica', default=0.13_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_sildia, 'rn_sildia', 'mol Si L-1', &
+         'half-saturation for diatom silicate uptake', default=2.0e-6_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_munfix, 'rn_munfix', '', &
+         'diazotroph nitrogen fixation efficiency', default=0.56_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_ferbsi, 'rn_ferbsi', '', &
+         'iron-stress factor in diatom Si:C', default=1.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_silbsi, 'rn_silbsi', '', &
+         'silicate-availability factor in diatom Si:C', default=4.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_kmsbsi, 'rn_kmsbsi', 'mol Si L-1', &
+         'half-saturation for diatom Si:C silicate response', default=100.0e-6_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_remdsi, 'rn_remdsi', 'd-1', &
+         'reference biogenic silica dissolution rate', default=0.03_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_retdsi, 'rn_retdsi', 'K', &
+         'biogenic silica dissolution temperature exponent', default=-11200.0_rk)
+      call self%get_parameter(self%rn_readsi, 'rn_readsi', '', &
+         'biogenic silica dissolution rate floor', default=0.1_rk, minimum=0.0_rk)
+
+      call self%get_parameter(self%rn_ag1poc, 'rn_ag1poc', 'L mol C-1 d-1', &
+         'POC-POC aggregation kernel coefficient', default=1.2e4_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_ag2poc, 'rn_ag2poc', 'L mol C-1 d-1', &
+         'POC-GOC aggregation kernel coefficient', default=1.0e4_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_ag3poc, 'rn_ag3poc', 'L mol C-1 d-1', &
+         'POC shear-driven aggregation coefficient', default=140.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_ag4poc, 'rn_ag4poc', 'L mol C-1 d-1', &
+         'GOC shear-driven aggregation coefficient', default=150.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_ag5doc, 'rn_ag5doc', 'L mol C-1 d-1', &
+         'DOC-POC aggregation coefficient', default=180.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_ag6doc, 'rn_ag6doc', 'L mol C-1 d-1', &
+         'DOC-DOC aggregation coefficient', default=3.9e3_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_ag7doc, 'rn_ag7doc', 'L mol C-1 d-1', &
+         'DOC-GOC aggregation coefficient', default=1.0e3_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_turbf, 'rn_turbf', 's-1', &
+         'aggregation turbulent shear scaling', default=1.0_rk, minimum=0.0_rk)
+
+      call self%get_parameter(self%rn_snkpoc, 'rn_snkpoc', 'm d-1', &
+         'small particle sinking speed used by the sediment module', default=10.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_snkhoc, 'rn_snkhoc', 'm d-1', &
+         'huge particle sinking speed used by the sediment module', default=150.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_sisgoc, 'rn_sisgoc', 'm2 kg-1 d-1', &
+         'ballasted large-particle sinking slope used by the sediment module', default=0.0303_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_siegoc, 'rn_siegoc', '1', &
+         'ballasted large-particle sinking exponent used by the sediment module', default=0.6923_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_snkmax, 'rn_snkmax', 'm d-1', &
+         'maximum large-particle sinking speed used by the sediment module', default=150.0_rk, minimum=0.0_rk)
+
+      call self%get_parameter(self%rn_fersol, 'rn_fersol', '', &
+         'solubility of iron in atmospheric dust', default=0.01_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_silsol, 'rn_silsol', '', &
+         'solubility of silicon in atmospheric dust', default=0.075_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_scofer, 'rn_scofer', 'd-1', &
+         'iron scavenging rate constant on organic particles', default=3.0e-3_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_scmfer, 'rn_scmfer', 'd-1', &
+         'iron scavenging rate constant on minerals', default=0.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_ligfer, 'rn_ligfer', 'mol L-1', &
+         'background iron-binding ligand concentration', default=0.8e-9_rk, minimum=0.0_rk)
+
+      call self%get_parameter(self%rn_coccal, 'rn_coccal', 'mol CaCO3 mol C-1', &
+         'calcification to photosynthesis ratio for coccolithophores', default=0.6_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_discal, 'rn_discal', '', &
+         'fraction of calcite dissolved during coccolithophore losses', &
+         default=0.75_rk, minimum=0.0_rk, maximum=1.0_rk)
+      call self%get_parameter(self%rn_pteara, 'rn_pteara', 'mol CaCO3 mol C-1', &
+         'aragonite production to pteropod organic carbon ratio', default=0.52_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_disara, 'rn_disara', '', &
+         'fraction of aragonite dissolved during pteropod losses', &
+         default=0.75_rk, minimum=0.0_rk, maximum=1.0_rk)
+      call self%get_parameter(self%rn_lyoco3, 'rn_lyoco3', '', &
+         'exponent for carbonate dissolution rate', default=2.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_lyscal, 'rn_lyscal', 'd-1 (mol L-1)^(1-rn_lyoco3)', &
+         'subsaturated calcite dissolution rate', default=0.253_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_lysara, 'rn_lysara', 'd-1 (mol L-1)^(1-rn_lyoco3)', &
+         'subsaturated aragonite dissolution rate', default=0.253_rk, minimum=0.0_rk)
+   end subroutine load_parameters
 
    subroutine rescale_preferences(self)
       class (type_uea_planktom), intent(inout) :: self
@@ -1103,60 +1221,5 @@ contains
          self%rn_gbagon = totbio / biowprf * self%rn_gbagon
       end if
    end subroutine rescale_bacterial_preferences
-
-   subroutine set_shared_phyto(self)
-      class (type_uea_planktom), intent(inout) :: self
-
-      self%rn_bsidia = 0.13_rk
-      self%rn_sildia = 2.0e-6_rk
-      self%rn_munfix = 0.56_rk
-      self%rn_ferbsi = 1.0_rk
-      self%rn_silbsi = 4.0_rk
-      self%rn_kmsbsi = 100.0e-6_rk
-      self%rn_remdsi = 0.03_rk
-      self%rn_retdsi = -11200.0_rk
-      self%rn_readsi = 0.1_rk
-
-      ! Aggregation (namelist.trc.sms; identical in JT02/JT03).
-      self%rn_ag1poc = 1.2e4_rk
-      self%rn_ag2poc = 1.0e4_rk
-      self%rn_ag3poc = 140.0_rk
-      self%rn_ag4poc = 150.0_rk
-      self%rn_ag5doc = 180.0_rk
-      self%rn_ag6doc = 3.9e3_rk
-      self%rn_ag7doc = 1.0e3_rk
-      self%rn_turbf = 1.0_rk
-      self%rn_snkpoc = 10.0_rk
-      self%rn_snkhoc = 150.0_rk
-      self%rn_sisgoc = 0.0303_rk
-      self%rn_siegoc = 0.6923_rk
-      self%rn_snkmax = 150.0_rk
-
-      ! Dust solubility and iron scavenging (constant ligand approximating ligfer).
-      self%rn_fersol = 0.01_rk
-      self%rn_silsol = 0.075_rk
-      self%rn_scofer = 3.0e-3_rk
-      self%rn_scmfer = 0.0_rk
-      self%rn_ligfer = 0.8e-9_rk
-      self%rn_coccal = 0.6_rk
-      self%rn_discal = 0.75_rk
-      self%rn_pteara = 0.52_rk
-      self%rn_disara = 0.75_rk
-      self%rn_lyoco3 = 2.0_rk
-      self%rn_lyscal = 0.253_rk
-      self%rn_lysara = 0.253_rk
-
-      self%rn_resphy = [0.12_rk, 0.15_rk, 0.15_rk, 0.15_rk, 0.15_rk, 0.15_rk]
-      self%rn_docphy = [0.05_rk, 0.05_rk, 0.05_rk, 0.05_rk, 0.05_rk, 0.05_rk]
-      self%rn_domphy = [0.45_rk, 0.45_rk, 0.45_rk, 0.45_rk, 0.45_rk, 0.45_rk]
-      self%rn_mumpft = [1.67_rk, 1.27_rk, 1.27_rk, 1.43_rk, 1.81_rk, 0.26_rk]
-      self%rn_kmfphy = [10.0e-9_rk, 10.0e-9_rk, 5.0e-9_rk, 5.0e-9_rk, 15.0e-9_rk, 15.0e-9_rk]
-      self%rn_rhfphy = [29.0_rk, 29.0_rk, 29.0_rk, 29.0_rk, 29.0_rk, 29.0_rk]
-      self%rn_qmaphy = [20.0e-6_rk, 20.0e-6_rk, 20.0e-6_rk, 20.0e-6_rk, 20.0e-6_rk, 20.0e-6_rk]
-      self%rn_qmiphy = [4.0e-6_rk, 4.0e-6_rk, 4.0e-6_rk, 4.0e-6_rk, 4.0e-6_rk, 4.0e-6_rk]
-      self%rn_qopphy = [8.6e-6_rk, 8.6e-6_rk, 8.6e-6_rk, 8.6e-6_rk, 8.6e-6_rk, 8.6e-6_rk]
-      self%rn_alpphy = [1.2e-6_rk, 1.0e-6_rk, 1.0e-6_rk, 1.0e-6_rk, 1.0e-6_rk, 1.0e-6_rk]
-      self%rn_thmphy = [0.60_rk, 0.45_rk, 0.35_rk, 0.20_rk, 0.60_rk, 0.20_rk]
-   end subroutine set_shared_phyto
 
 end module uea_planktom

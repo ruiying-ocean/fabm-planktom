@@ -37,7 +37,6 @@ instances:
       active_carbonate_chemistry: true
       active_air_sea_exchange: true
       active_sediment: true
-      regime: JT03
       default_temperature: 14.0
       default_par: 35.0
       default_salinity: 35.0

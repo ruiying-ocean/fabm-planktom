@@ -63,7 +63,11 @@ cmake --build build-uea-planktom --target fabm
 
 To keep the default FABM institutes and add UEA, use `-DFABM_EXTRA_INSTITUTES=uea` instead of replacing `FABM_INSTITUTES`.
 
-An example FABM configuration is provided in `testcases/fabm.yaml`.
+An example FABM configuration is provided in `testcases/fabm.yaml`. Every PlankTOM
+parameter (zoo grazing, phyto growth, prey preferences, etc.) is configured through
+this YAML; `testcases/fabm_jt02.yaml` and `testcases/fabm_jt03.yaml` ship the JT02
+and JT03 namelist regimes as full presets. `fabm.yaml` itself omits the regime block,
+so its built-in defaults reproduce JT03.
 
 The full-state smoke test is:
 
