@@ -1,0 +1,80 @@
+instances:
+  turbocline:
+    model: uea/turbocline
+  optics:
+    model: uea/planktom_optics
+    coupling:
+      chl_dia: planktom/dch
+      chl_mix: planktom/nch
+      chl_coc: planktom/cch
+      chl_pic: planktom/pch
+      chl_pha: planktom/hch
+      chl_fix: planktom/fch
+  avt:
+    model: interior_constant
+    parameters:
+      standard_name: vertical_tracer_diffusivity
+      value: 1.0e-5
+  ice:
+    model: surface_constant
+    parameters:
+      standard_name: ice_area_fraction
+      value: 0.0
+  wind:
+    model: surface_constant
+    parameters:
+      standard_name: wind_speed
+      value: 5.0
+  atmospheric_co2:
+    model: surface_constant
+    parameters:
+      standard_name: mole_fraction_of_carbon_dioxide_in_air
+      value: 278.0
+  planktom:
+    model: uea/planktom
+    parameters:
+      active_biology: true
+      active_carbonate_chemistry: true
+      active_air_sea_exchange: true
+      active_sediment: true
+      regime: JT03
+      default_temperature: 14.0
+      default_par: 35.0
+      default_salinity: 35.0
+      default_pressure: 0.0
+      default_density: 1025.0
+      iron_source: 5.0e-13
+    coupling:
+      etot: optics/etot
+    initialization:
+      tal: 2.4e-3
+      oxy: 200.0e-6
+      dic: 2.3e-3
+      din: 5.0e-6
+      po4: 0.4e-6
+      sil: 5.0e-6
+      fer: 0.5e-9
+      doc: 50.0e-6
+      poc: 0.5e-6
+      goc: 0.1e-6
+      hoc: 0.05e-6
+      dsi: 0.5e-6
+      bac: 0.5e-6
+      pro: 0.05e-6
+      pte: 0.05e-6
+      mes: 0.05e-6
+      gel: 0.05e-6
+      cru: 0.05e-6
+      dia: 0.05e-6
+      mix: 0.05e-6
+      coc: 0.05e-6
+      pic: 0.05e-6
+      pha: 0.05e-6
+      fix: 0.05e-6
+      dfe: 0.43e-12
+      nfe: 0.43e-12
+      cfe: 0.43e-12
+      pfe: 0.43e-12
+      hfe: 0.43e-12
+      ffe: 0.43e-12
+      bsi: 6.5e-9

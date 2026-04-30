@@ -1,0 +1,38 @@
+module uea_model_library
+
+   use fabm_types, only: type_base_model_factory, type_base_model
+
+   use uea_planktom
+   use uea_planktom_optics
+   use uea_planktom_reduced
+   use uea_planktom_turbocline
+
+   implicit none
+
+   private
+
+   type, extends(type_base_model_factory) :: type_factory
+   contains
+      procedure :: create
+   end type
+
+   type (type_factory), save, target, public :: uea_model_factory
+
+contains
+
+   subroutine create(self, name, model)
+      class (type_factory), intent(in) :: self
+      character(*),         intent(in) :: name
+      class (type_base_model), pointer :: model
+
+      select case (name)
+         case ('planktom'); allocate(type_uea_planktom::model)
+         case ('planktom_optics', 'optics'); allocate(type_uea_planktom_optics::model)
+         case ('planktom_reduced'); allocate(type_uea_planktom_reduced::model)
+         case ('planktom_turbocline', 'turbocline'); allocate(type_uea_planktom_turbocline::model)
+         case default
+            call self%type_base_model_factory%create(name, model)
+      end select
+   end subroutine create
+
+end module uea_model_library

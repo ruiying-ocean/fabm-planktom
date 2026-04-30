@@ -1,0 +1,6 @@
+build-uea-planktom/
+build*/
+*.mod
+*.o
+*.a
+.DS_Store
