@@ -9,7 +9,7 @@ module uea_grazing
 
    private
 
-   public :: zooplankton_grazing
+   public :: zooplankton_grazing, update_grazing_fluxes
 
 contains
 
@@ -67,6 +67,38 @@ contains
          end do
       end do
 
+      do iz = 1, nzoo
+         reszoo_c(iz) = rn_reszoo(iz) * (rn_retzoo(iz) ** temp) * max(zoo(iz) - rn_gramin, 0.0_rk)
+      end do
+      call update_grazing_fluxes(poc, goc, hoc, sfe, bfe, ufe, gon, phy, phy_fe, ferat3, &
+         rn_ggezoo, rn_unazoo, reszoo_c, graze, grazoc, grazof, mgezoo, grapoc, grarem, &
+         grafer, grazon=grazon)
+
+      compabio = sum(phy) + sum(zoo)
+      cmp_gel = max(zoo(4) - rn_gramin, 0.0_rk)
+      cmp_cru = max(zoo(5) - rn_gramin, 0.0_rk)
+      if (nn_morsqu == 1) then
+         torgel = rn_morgel * (rn_motgel ** temp) * cmp_gel ** 2
+         torcru = rn_morcru * (rn_motcru ** temp) * cmp_cru ** 2
+      else
+         torgel = rn_morgel * (rn_motgel ** temp) * cmp_gel / (20.0e-6_rk + cmp_gel + rtrn) * compabio
+         torcru = rn_morcru * (rn_motcru ** temp) * cmp_cru / (20.0e-6_rk + cmp_cru + rtrn) * compabio
+      end if
+   end subroutine zooplankton_grazing
+
+   subroutine update_grazing_fluxes(poc, goc, hoc, sfe, bfe, ufe, gon, phy, phy_fe, ferat3, &
+      rn_ggezoo, rn_unazoo, reszoo_c, graze, grazoc, grazof, mgezoo, grapoc, grarem, grafer, grazon)
+      real(rk), intent(in)  :: poc, goc, hoc, sfe, bfe, ufe, gon
+      real(rk), intent(in)  :: phy(nphy), phy_fe(nphy), ferat3
+      real(rk), intent(in)  :: rn_ggezoo(nzoo), rn_unazoo(nzoo), reszoo_c(nzoo)
+      real(rk), intent(in)  :: graze(nfood, nzoo)
+      real(rk), intent(out) :: grazoc(nzoo), grazof(nzoo)
+      real(rk), intent(out) :: mgezoo(nzoo), grapoc(nzoo), grarem(nzoo), grafer(nzoo)
+      real(rk), intent(out), optional :: grazon(nzoo)
+
+      integer :: iz, ifood
+      real(rk) :: fec_food(nfood), n_food(nfood)
+
       fec_food = 0.0_rk
       fec_food(1) = sfe / (poc + rtrn)
       fec_food(2) = bfe / (goc + rtrn)
@@ -85,7 +117,6 @@ contains
          grazoc(iz) = sum(graze(:, iz))
          grazof(iz) = sum(graze(:, iz) * fec_food(:))
          if (present(grazon)) grazon(iz) = sum(graze(:, iz) * n_food(:))
-         reszoo_c(iz) = rn_reszoo(iz) * (rn_retzoo(iz) ** temp) * max(zoo(iz) - rn_gramin, 0.0_rk)
          mgezoo(iz) = min(1.0_rk - rn_unazoo(iz), rn_ggezoo(iz) + reszoo_c(iz) / (grazoc(iz) + rtrn))
          mgezoo(iz) = min(mgezoo(iz), grazof(iz) * (1.0_rk - rn_unazoo(iz)) / max(grazoc(iz) * ferat3, minfer))
          mgezoo(iz) = max(mgezoo(iz), 0.0_rk)
@@ -93,17 +124,6 @@ contains
          grarem(iz) = grazoc(iz) * (1.0_rk - mgezoo(iz) - rn_unazoo(iz))
          grafer(iz) = grazof(iz) * (1.0_rk - rn_unazoo(iz)) - ferat3 * mgezoo(iz) * grazoc(iz)
       end do
-
-      compabio = sum(phy) + sum(zoo)
-      cmp_gel = max(zoo(4) - rn_gramin, 0.0_rk)
-      cmp_cru = max(zoo(5) - rn_gramin, 0.0_rk)
-      if (nn_morsqu == 1) then
-         torgel = rn_morgel * (rn_motgel ** temp) * cmp_gel ** 2
-         torcru = rn_morcru * (rn_motcru ** temp) * cmp_cru ** 2
-      else
-         torgel = rn_morgel * (rn_motgel ** temp) * cmp_gel / (20.0e-6_rk + cmp_gel + rtrn) * compabio
-         torcru = rn_morcru * (rn_motcru ** temp) * cmp_cru / (20.0e-6_rk + cmp_cru + rtrn) * compabio
-      end if
-   end subroutine zooplankton_grazing
+   end subroutine update_grazing_fluxes
 
 end module uea_grazing

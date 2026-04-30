@@ -33,15 +33,14 @@ contains
       xaggdoc2 = rn_ag6doc * tr(jpgoc) * xagg_turb * tr(jpdoc)
    end subroutine particle_aggregation
 
-   subroutine iron_scavenging(tr, temp, rn_ligfer, rn_scmfer, rn_scofer, xscave)
-      real(rk), intent(in)  :: tr(ntracer), temp, rn_ligfer, rn_scmfer, rn_scofer
+   subroutine iron_scavenging(tr, temp, ligand, rn_scmfer, rn_scofer, xscave)
+      real(rk), intent(in)  :: tr(ntracer), temp, ligand, rn_scmfer, rn_scofer
       real(rk), intent(out) :: xscave
 
       real(rk) :: xkeq, xfeequi, xlam1b, totprt, lig_b
 
-      ! Constant ligand: rn_ligfer substitutes for the 3-D ligfer field in NEMO.
       xkeq = 10.0_rk ** (17.27_rk - 1565.7_rk / (temp + deg_kelvin))
-      lig_b = 1.0_rk + rn_ligfer * xkeq - xkeq * tr(jpfer)
+      lig_b = 1.0_rk + ligand * xkeq - xkeq * tr(jpfer)
       xfeequi = (-lig_b + sqrt(lig_b ** 2 + 4.0_rk * tr(jpfer) * xkeq)) / (2.0_rk * xkeq)
       totprt = tr(jppoc) + tr(jpgoc) + tr(jphoc) + tr(jpcal) + tr(jpdsi)
       xlam1b = rn_scmfer + rn_scofer * totprt * 1.0e6_rk

@@ -44,7 +44,7 @@ instances:
       default_density: 1025.0
       iron_source: 5.0e-13
       # ----- stoichiometry & global switches -----
-      ferat3: 5.0e-6
+      ferat3: 2.0e-6
       nn_morsqu: 1
       rn_holexp: 2.0
       rn_gramin: 1.0e-10
@@ -338,7 +338,11 @@ instances:
       rn_silsol: 0.075
       rn_scofer: 3.0e-3
       rn_scmfer: 0.0
-      rn_ligfer: 0.8e-9
+      rn_ligfrn: 0.8e-9
+      rn_ligfrs: 0.5e-9
+      rn_ligdpn: 100.0
+      rn_ligdps: 300.0
+      rn_liglat: 40.0
       # ----- calcium carbonate -----
       rn_coccal: 0.6
       rn_discal: 0.75

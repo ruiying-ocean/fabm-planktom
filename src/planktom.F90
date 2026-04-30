@@ -8,11 +8,12 @@ module uea_planktom
       jpsfe, jpbfe, jpufe, jppoc, jpgoc, jphoc, jpbac, jppro, jppte, jpmes, jpgel, jpcru, &
       jpdia, jpmix, jpcoc, jppic, jppha, jpfix, jpdfe, jpnfe, jpcfe, jppfe, jphfe, jpffe, &
       jpdch, jpnch, jpcch, jppch, jphch, jpfch, jpbsi, &
-      rday, rtrn, deg_kelvin, redfield_nc, redfield_pc, rato2c, alknut, temzer
+      rday, rtrn, deg_kelvin, redfield_nc, redfield_pc, rato2c, alknut, temzer, &
+      moworg, mowco3, mwsio2, rhoorg, rhoco3, rhsio2
    use uea_bacteria, only: bacterial_remineralisation
    use uea_carbonate, only: carbonate_speciation, co2_solubility, o2_solubility, gas_transfer_velocity
    use uea_growth, only: phytoplankton_growth
-   use uea_grazing, only: zooplankton_grazing
+   use uea_grazing, only: zooplankton_grazing, update_grazing_fluxes
    use uea_particles, only: particle_aggregation, iron_scavenging
    use uea_sediment, only: sediment_sinking, sediment_remineralisation, limit_sediment_remineralisation, &
       sediment_water_fluxes
@@ -25,7 +26,8 @@ module uea_planktom
       type (type_state_variable_id) :: id(ntracer)
       type (type_bottom_state_variable_id) :: id_sed(ntracer)
 
-      type (type_dependency_id) :: id_temp, id_par, id_etot, id_salt, id_pres, id_dens, id_cell_thickness
+      type (type_dependency_id) :: id_temp, id_par, id_etot, id_salt, id_pres, id_dens, id_cell_thickness, id_depth
+      type (type_horizontal_dependency_id) :: id_lat
       type (type_surface_dependency_id) :: id_wind, id_ice, id_atm_pco2, id_patm
       type (type_surface_dependency_id) :: id_dust_deposition, id_iron_deposition
       type (type_diagnostic_variable_id) :: id_total_phyto, id_total_zoo, id_total_chl
@@ -67,13 +69,15 @@ module uea_planktom
       real(rk) :: rn_lyscal, rn_lysara, rn_lyoco3
       real(rk) :: rn_ag1poc, rn_ag2poc, rn_ag3poc, rn_ag4poc
       real(rk) :: rn_ag5doc, rn_ag6doc, rn_ag7doc, rn_turbf
-      real(rk) :: rn_fersol, rn_silsol, rn_scofer, rn_scmfer, rn_ligfer
+      real(rk) :: rn_fersol, rn_silsol, rn_scofer, rn_scmfer
+      real(rk) :: rn_ligfrn, rn_ligfrs, rn_ligdpn, rn_ligdps, rn_liglat
       real(rk) :: rn_snkpoc, rn_snkhoc, rn_sisgoc, rn_siegoc, rn_snkmax
    contains
       procedure :: initialize
       procedure :: do
       procedure :: do_surface
       procedure :: do_bottom
+      procedure :: get_vertical_movement
    end type
 
 contains
@@ -194,6 +198,8 @@ contains
 
       call self%register_dependency(self%id_temp, standard_variables%temperature, required=.false.)
       call self%register_dependency(self%id_par, standard_variables%downwelling_photosynthetic_radiative_flux, required=.false.)
+      call self%register_dependency(self%id_depth, standard_variables%depth)
+      call self%register_horizontal_dependency(self%id_lat, standard_variables%latitude)
       call self%register_dependency(self%id_etot, 'etot', 'W m-2', &
          'photosynthetically active radiation computed by PlankTOM optics', required=.false.)
       call self%register_dependency(self%id_salt, standard_variables%practical_salinity, required=.false.)
@@ -243,7 +249,7 @@ contains
       real(rk) :: zoo(nzoo), phy(nphy), phy_fe(nphy), phy_chl(nphy)
       real(rk) :: temp, par, sal, pres, dens, total_phyto, total_zoo, total_chl, gpp
       real(rk) :: tgf(npft), xlim6(nphy), quota_chl(nphy)
-      real(rk) :: growth_c(nphy), growth_fe(nphy), growth_chl(nphy), docphy(nphy)
+      real(rk) :: growth_c(nphy), growth_fe(nphy), growth_chl(nphy), docphy(nphy), phy_prod(nphy)
       real(rk) :: resphy_c(nphy), resphy_fe(nphy), resphy_chl(nphy)
       real(rk) :: graze(nfood, nzoo), grazoc(nzoo), grazof(nzoo), grazon(nzoo)
       real(rk) :: reszoo_c(nzoo), mgezoo(nzoo), grapoc(nzoo), grarem(nzoo), grafer(nzoo)
@@ -252,7 +258,9 @@ contains
       real(rk) :: bactge, resbac, ubafer, rbafer
       real(rk) :: consum_total, organic_respiration, consump, bac_growth, si_uptake, si_remin, dsi_remin_rate
       real(rk) :: zsi_eq, zsi_sat, xagg, xaggfe, xaggdoc, xaggdoc2, xscave
+      real(rk) :: cell_lat, cell_depth, ligfer, maxlig, ligz
       real(rk) :: din_uptake, din_regen, po4_uptake, po4_regen
+      real(rk) :: limiter_dt_days, nutrient_demand, nutrient_available, limiter_scale
       real(rk) :: fe_uptake, fe_regen, grarem_doc, phy_grazed, fe_grazed, chl_grazed
       real(rk) :: poc_grazed, goc_grazed, hoc_grazed, sfe_grazed, bfe_grazed, ufe_grazed
       real(rk) :: grapoc_to_poc, grapoc_to_goc, grapoc_to_hoc
@@ -339,20 +347,66 @@ contains
                self%rn_gbagoc, self%rn_gbahoc, self%rn_gbagon, self%rn_ggebac, self%rn_ggtbac, &
                self%rn_kmfbac, self%rn_resbac, self%rn_retbac, remdoc, rempoc, remgoc, remhoc, &
                remsfe, rembfe, remufe, bactge, resbac, ubafer, rbafer, consum_total, remgon=remgon)
+            bac_growth = bactge * (remdoc + rempoc + remgoc + remhoc)
             organic_respiration = consum_total + sum(resphy_c) + sum(reszoo_c) + sum(grarem * self%rn_sigzoo)
             ! consump matches bgcbio.F90:212: PFT respiration + DOC/POC/HOC bacterial uptake,
             ! with the bulk GOC carbon contribution replaced by the variable-N:C remgon flux
             ! (remgon/redfield_nc = remgon*ratc2n) minus bacterial GOC assimilation.
             consump = organic_respiration - remgoc + remgon / redfield_nc
 
-            din_uptake = sum(growth_c) * redfield_nc
+            phy_prod = growth_c + docphy
             dinlim_fix = tr(jpdin) / (tr(jpdin) + self%rn_kmnphy(6) + rtrn)
             fix_from_din = dinlim_fix / (xlim6(6) + rtrn)
-            din_uptake = din_uptake - growth_c(6) * redfield_nc * (1.0_rk - fix_from_din)
+
+            ! PlankTOM bgcnul.F90 protects nutrient pools before source terms are applied.
+            ! FABM source terms are per day, so compare one biology-step demand with inventory.
+            limiter_dt_days = max(self%default_maximum_time_step / rday, rtrn)
+            nutrient_demand = sum(phy_prod) * redfield_pc
+            nutrient_available = max(0.0_rk, (tr(jppo4) - 1.0e-10_rk * redfield_pc) / limiter_dt_days &
+                                      + consump * redfield_pc)
+            if (nutrient_demand > nutrient_available) then
+               limiter_scale = max(0.0_rk, min(1.0_rk, nutrient_available / (nutrient_demand + rtrn)))
+               growth_c = growth_c * limiter_scale
+               growth_fe = growth_fe * limiter_scale
+               growth_chl = growth_chl * limiter_scale
+               docphy = docphy * limiter_scale
+               si_uptake = si_uptake * limiter_scale
+               phy_prod = growth_c + docphy
+            end if
+
+            nutrient_demand = sum(phy_prod(1:5)) * redfield_nc + phy_prod(6) * redfield_nc * fix_from_din
+            nutrient_available = max(0.0_rk, (tr(jpdin) - 1.0e-10_rk) / limiter_dt_days + consump * redfield_nc)
+            if (nutrient_demand > nutrient_available) then
+               limiter_scale = max(0.0_rk, min(1.0_rk, nutrient_available / (nutrient_demand + rtrn)))
+               growth_c = growth_c * limiter_scale
+               growth_fe = growth_fe * limiter_scale
+               growth_chl = growth_chl * limiter_scale
+               docphy = docphy * limiter_scale
+               si_uptake = si_uptake * limiter_scale
+               phy_prod = growth_c + docphy
+            end if
+
+            call limit_phyto_bacteria_losses(limiter_dt_days, phy, phy_fe, phy_chl, tr(jpbac), &
+               growth_c, growth_fe, growth_chl, resphy_c, resphy_fe, resphy_chl, bac_growth, resbac, graze)
+            call update_grazing_fluxes(tr(jppoc), tr(jpgoc), tr(jphoc), tr(jpsfe), tr(jpbfe), tr(jpufe), &
+               tr(jpgon), phy, phy_fe, self%ferat3, self%rn_ggezoo, self%rn_unazoo, reszoo_c, graze, &
+               grazoc, grazof, mgezoo, grapoc, grarem, grafer, grazon=grazon)
+            call limit_zoo_losses(limiter_dt_days, self%rn_gramin, zoo, reszoo_c, mgezoo, grazoc, &
+               graze, torgel, torcru)
+            call update_grazing_fluxes(tr(jppoc), tr(jpgoc), tr(jphoc), tr(jpsfe), tr(jpbfe), tr(jpufe), &
+               tr(jpgon), phy, phy_fe, self%ferat3, self%rn_ggezoo, self%rn_unazoo, reszoo_c, graze, &
+               grazoc, grazof, mgezoo, grapoc, grarem, grafer, grazon=grazon)
+
+            consum_total = (1.0_rk - bactge) * (remdoc + rempoc + remgoc + remhoc) + resbac / 3.0_rk
+            organic_respiration = consum_total + sum(resphy_c) + sum(reszoo_c) + sum(grarem * self%rn_sigzoo)
+            consump = organic_respiration - remgoc + remgon / redfield_nc
+
+            din_uptake = sum(phy_prod) * redfield_nc
+            din_uptake = din_uptake - phy_prod(6) * redfield_nc * (1.0_rk - fix_from_din)
             din_regen = consump * redfield_nc
             dy(jpdin) = dy(jpdin) - din_uptake + din_regen
 
-            po4_uptake = sum(growth_c) * redfield_pc
+            po4_uptake = sum(phy_prod) * redfield_pc
             po4_regen = consump * redfield_pc
             dy(jppo4) = dy(jppo4) - po4_uptake + po4_regen
 
@@ -372,7 +426,20 @@ contains
 
             call particle_aggregation(tr, self%rn_turbf, self%rn_ag1poc, self%rn_ag2poc, self%rn_ag3poc, &
                self%rn_ag4poc, self%rn_ag5doc, self%rn_ag6doc, self%rn_ag7doc, xagg, xaggfe, xaggdoc, xaggdoc2)
-            call iron_scavenging(tr, temp, self%rn_ligfer, self%rn_scmfer, self%rn_scofer, xscave)
+
+            ! Lat x depth ligand field (matches NEMO PlankTOM trcini_planktom.F90:732-743).
+            ! North of rn_liglat: maxlig = rn_ligfrn at the surface ligand "transition" depth rn_ligdpn.
+            ! South of rn_liglat: maxlig ramps to rn_ligfrs over a 10-degree band; ligz ramps to rn_ligdps.
+            ! Ligand is 0 above ligz, ramps to maxlig between ligz and 2*ligz.
+            _GET_HORIZONTAL_(self%id_lat, cell_lat)
+            _GET_(self%id_depth, cell_depth)
+            maxlig = self%rn_ligfrs + min(max(cell_lat + self%rn_liglat, 0.0_rk), 10.0_rk) / 10.0_rk &
+                     * (self%rn_ligfrn - self%rn_ligfrs)
+            ligz = self%rn_ligdpn + min(max(-cell_lat - self%rn_liglat, 0.0_rk), 10.0_rk) / 10.0_rk &
+                   * (self%rn_ligdps - self%rn_ligdpn)
+            ligfer = max(min(cell_depth - ligz, ligz), 0.0_rk) / ligz * maxlig
+
+            call iron_scavenging(tr, temp, ligfer, self%rn_scmfer, self%rn_scofer, xscave)
 
             fe_uptake = sum(growth_fe)
             ! rbafer already nets bacterial uptake against the remsfe/rembfe/remufe particulate-Fe release;
@@ -422,7 +489,6 @@ contains
             dy(jpbfe) = dy(jpbfe) + bfe_in - rembfe - bfe_grazed + xaggfe
             dy(jpufe) = dy(jpufe) + ufe_in + (torgel + torcru) * self%ferat3 - remufe - ufe_grazed
 
-            bac_growth = bactge * (remdoc + rempoc + remgoc + remhoc)
             dy(jpbac) = dy(jpbac) + bac_growth - resbac - sum(graze(4, :))
 
             dy_zoo = 0.0_rk
@@ -441,7 +507,7 @@ contains
             dy_phy_chl = 0.0_rk
             do i = 1, nphy
                phy_grazed = sum(graze(9 + i, :))
-               dy_phy(i) = dy_phy(i) + growth_c(i) - resphy_c(i) - docphy(i) - phy_grazed
+               dy_phy(i) = dy_phy(i) + growth_c(i) - resphy_c(i) - phy_grazed
                fe_grazed = phy_grazed * phy_fe(i) / (phy(i) + rtrn)
                chl_grazed = phy_grazed * phy_chl(i) / (phy(i) + rtrn)
                dy_phy_fe(i) = dy_phy_fe(i) + growth_fe(i) - resphy_fe(i) - fe_grazed
@@ -461,13 +527,13 @@ contains
             caco3_diss = self%rn_discal * loscal + self%rn_disara * losara
             dy(jpcal) = dy(jpcal) + (1.0_rk - self%rn_discal) * loscal
             dy(jpara) = dy(jpara) + (1.0_rk - self%rn_disara) * losara
-            dy(jpdic) = dy(jpdic) - sum(growth_c + docphy) + organic_respiration - caco3_prod + caco3_diss
-            dy(jptal) = dy(jptal) + alknut * (sum(growth_c + docphy) - organic_respiration) &
+            dy(jpdic) = dy(jpdic) - sum(phy_prod) + organic_respiration - caco3_prod + caco3_diss
+            dy(jptal) = dy(jptal) + alknut * (sum(phy_prod) - organic_respiration) &
                - 2.0_rk * caco3_prod + 2.0_rk * caco3_diss
-            dy(jpoxy) = dy(jpoxy) + rato2c * (sum(growth_c + docphy) - organic_respiration) &
-               - (growth_c(6) + docphy(6)) * redfield_nc * (1.0_rk - fix_from_din) * 1.25_rk
+            dy(jpoxy) = dy(jpoxy) + rato2c * (sum(phy_prod) - organic_respiration) &
+               - phy_prod(6) * redfield_nc * (1.0_rk - fix_from_din) * 1.25_rk
 
-            gpp = sum(growth_c)
+            gpp = sum(phy_prod)
          end if
 
          if (self%active_carbonate_chemistry) then
@@ -507,6 +573,73 @@ contains
 
       _LOOP_END_
    end subroutine do
+
+   subroutine limit_phyto_bacteria_losses(dt_days, phy, phy_fe, phy_chl, bac, growth_c, growth_fe, growth_chl, &
+      resphy_c, resphy_fe, resphy_chl, bac_growth, resbac, graze)
+      real(rk), intent(in)    :: dt_days, phy(nphy), phy_fe(nphy), phy_chl(nphy), bac
+      real(rk), intent(in)    :: growth_c(nphy), growth_fe(nphy), growth_chl(nphy), bac_growth
+      real(rk), intent(inout) :: resphy_c(nphy), resphy_fe(nphy), resphy_chl(nphy), resbac
+      real(rk), intent(inout) :: graze(nfood, nzoo)
+
+      integer :: i
+      real(rk) :: candidate, loss, available, scale
+
+      do i = 1, nphy
+         loss = resphy_c(i) + sum(graze(9 + i, :))
+         candidate = phy(i) + (growth_c(i) - loss) * dt_days
+         if (candidate < 0.0_rk) then
+            resphy_c(i) = 0.0_rk
+            graze(9 + i, :) = 0.0_rk
+         end if
+
+         loss = resphy_fe(i) + sum(graze(9 + i, :)) * phy_fe(i) / (phy(i) + rtrn)
+         candidate = phy_fe(i) + (growth_fe(i) - loss) * dt_days
+         if (candidate < 0.0_rk) then
+            resphy_fe(i) = 0.0_rk
+            graze(9 + i, :) = 0.0_rk
+         end if
+
+         loss = resphy_chl(i) + sum(graze(9 + i, :)) * phy_chl(i) / (phy(i) + rtrn)
+         candidate = phy_chl(i) + (growth_chl(i) - loss) * dt_days
+         if (candidate < 0.0_rk) then
+            resphy_chl(i) = 0.0_rk
+            graze(9 + i, :) = 0.0_rk
+         end if
+      end do
+
+      loss = resbac + sum(graze(4, :))
+      available = bac + bac_growth * dt_days - 1.0e-10_rk
+      if (loss * dt_days > available) then
+         scale = max(0.0_rk, min(1.0_rk, available / (loss * dt_days + rtrn)))
+         resbac = resbac * scale
+         graze(4, :) = graze(4, :) * scale
+      end if
+   end subroutine limit_phyto_bacteria_losses
+
+   subroutine limit_zoo_losses(dt_days, biomass_floor, zoo, reszoo_c, mgezoo, grazoc, graze, torgel, torcru)
+      real(rk), intent(in)    :: dt_days, biomass_floor, zoo(nzoo), mgezoo(nzoo), grazoc(nzoo)
+      real(rk), intent(inout) :: reszoo_c(nzoo), graze(nfood, nzoo), torgel, torcru
+
+      integer :: iz
+      real(rk) :: gain, loss, available, scale, floor_conc
+
+      floor_conc = max(biomass_floor, 0.0_rk)
+      do iz = 1, nzoo
+         gain = mgezoo(iz) * grazoc(iz)
+         loss = reszoo_c(iz) + sum(graze(4 + iz, :))
+         if (iz == 4) loss = loss + torgel
+         if (iz == 5) loss = loss + torcru
+
+         available = zoo(iz) + gain * dt_days - floor_conc
+         if (loss * dt_days > available) then
+            scale = max(0.0_rk, min(1.0_rk, available / (loss * dt_days + rtrn)))
+            reszoo_c(iz) = reszoo_c(iz) * scale
+            graze(4 + iz, :) = graze(4 + iz, :) * scale
+            if (iz == 4) torgel = torgel * scale
+            if (iz == 5) torcru = torcru * scale
+         end if
+      end do
+   end subroutine limit_zoo_losses
 
    subroutine do_surface(self, _ARGUMENTS_DO_SURFACE_)
       class (type_uea_planktom), intent(in) :: self
@@ -762,10 +895,12 @@ contains
    elemental real(rk) function vertical_velocity(index)
       integer, intent(in) :: index
 
+      ! Static velocities for tracers with constant sinking (rn_snkpoc=10 m/d, rn_snkhoc=150 m/d).
+      ! The variable-density GOC class (jpgoc, jpgon, jpbfe, jpcal, jpara, jpdsi) has its
+      ! velocity set per cell in get_vertical_movement and registers a 0 static value here.
+      ! jpbsi is an internal diatom silica pool that NEMO bgcsnk does not sink; keep at 0.
       select case (index)
       case (jppoc, jpsfe)
-         vertical_velocity = -10.0_rk / rday
-      case (jpgoc, jpgon, jpbfe, jpcal, jpara, jpdsi, jpbsi)
          vertical_velocity = -10.0_rk / rday
       case (jphoc, jpufe)
          vertical_velocity = -150.0_rk / rday
@@ -950,10 +1085,11 @@ contains
                                                  26.1_rk, 16.9_rk, 10.7_rk, 23.2_rk, 20.0_rk, 8.0_rk]
 
       integer :: i, iz, ifood
+      real(rk) :: totbio, biowprf, preference_scale
 
       call self%get_parameter(self%ferat3, 'ferat3', 'mol Fe mol C-1', &
          'iron-to-carbon ratio for zooplankton, bacteria, and detrital reference', &
-         default=5.0e-6_rk, minimum=0.0_rk)
+         default=2.0e-6_rk, minimum=0.0_rk)
       call self%get_parameter(self%nn_morsqu, 'nn_morsqu', '', &
          'closure switch for gelatinous and crustacean zooplankton mortality (0=linear, 1=quadratic)', &
          default=1, minimum=0, maximum=1)
@@ -1029,6 +1165,16 @@ contains
             'biomass weight applied to ' // trim(det_codes(i)) // ' bacterial uptake preference', &
             default=def_bmsdet(i), minimum=0.0_rk)
       end do
+      totbio = sum(self%rn_bmsdet)
+      biowprf = self%rn_bmsdet(1) * self%rn_gbadoc + self%rn_bmsdet(2) * self%rn_gbapoc &
+              + self%rn_bmsdet(3) * self%rn_gbagoc + self%rn_bmsdet(4) * self%rn_gbahoc
+      if (biowprf > rtrn) then
+         preference_scale = totbio / biowprf
+         self%rn_gbadoc = self%rn_gbadoc * preference_scale
+         self%rn_gbapoc = self%rn_gbapoc * preference_scale
+         self%rn_gbagoc = self%rn_gbagoc * preference_scale
+         self%rn_gbahoc = self%rn_gbahoc * preference_scale
+      end if
 
       do ifood = 1, nfood
          call self%get_parameter(self%rn_bmspft(ifood), 'rn_bmspft_' // trim(food_codes(ifood)), '', &
@@ -1043,6 +1189,15 @@ contains
                trim(zoo_codes(iz)) // ' grazing preference for ' // trim(food_codes(ifood)), &
                default=def_prfzoo(ifood, iz), minimum=0.0_rk)
          end do
+         totbio = 0.0_rk
+         biowprf = 0.0_rk
+         do ifood = 1, nfood
+            if (self%rn_prfzoo(ifood, iz) > rtrn) then
+               totbio = totbio + self%rn_bmspft(ifood)
+               biowprf = biowprf + self%rn_bmspft(ifood) * self%rn_prfzoo(ifood, iz)
+            end if
+         end do
+         if (biowprf > rtrn) self%rn_prfzoo(:, iz) = self%rn_prfzoo(:, iz) * totbio / biowprf
       end do
 
       do i = 1, nphy
@@ -1152,8 +1307,16 @@ contains
          'iron scavenging rate constant on organic particles', default=3.0e-3_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_scmfer, 'rn_scmfer', 'd-1', &
          'iron scavenging rate constant on minerals', default=0.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_ligfer, 'rn_ligfer', 'mol L-1', &
-         'background iron-binding ligand concentration', default=0.8e-9_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_ligfrn, 'rn_ligfrn', 'mol L-1', &
+         'subsurface iron-binding ligand concentration north of rn_liglat', default=0.8e-9_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_ligfrs, 'rn_ligfrs', 'mol L-1', &
+         'subsurface iron-binding ligand concentration in the Southern Ocean', default=0.5e-9_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_ligdpn, 'rn_ligdpn', 'm', &
+         'depth at which ligand concentration starts ramping up north of rn_liglat', default=100.0_rk, minimum=1.0_rk)
+      call self%get_parameter(self%rn_ligdps, 'rn_ligdps', 'm', &
+         'depth at which ligand concentration starts ramping up in the Southern Ocean', default=300.0_rk, minimum=1.0_rk)
+      call self%get_parameter(self%rn_liglat, 'rn_liglat', 'degree', &
+         'northern boundary of Southern Ocean ligand regime (degrees south, positive)', default=40.0_rk)
 
       call self%get_parameter(self%rn_coccal, 'rn_coccal', 'mol CaCO3 mol C-1', &
          'calcification to photosynthesis ratio for coccolithophores', default=0.6_rk, minimum=0.0_rk)
@@ -1221,5 +1384,53 @@ contains
          self%rn_gbagon = totbio / biowprf * self%rn_gbagon
       end if
    end subroutine rescale_bacterial_preferences
+
+   subroutine get_vertical_movement(self, _ARGUMENTS_GET_VERTICAL_MOVEMENT_)
+      ! Per-cell density-dependent sinking of GOC-class particles, mirroring NEMO
+      ! bgcsnk.F90 lines 74-105 (Buitenhuis et al. 2001/2013 ballast model).
+      ! Sinking speed ramps from rn_snkpoc up to rn_snkmax based on the density
+      ! contrast between aggregated organic+mineral matter (from goc, cal, ara,
+      ! dsi composition) and ambient seawater. The same xvsink applies to
+      ! jpgoc, jpgon, jpbfe, jpcal, jpara, jpdsi.
+      class (type_uea_planktom), intent(in) :: self
+      _DECLARE_ARGUMENTS_GET_VERTICAL_MOVEMENT_
+
+      real(rk) :: dens
+      real(rk) :: goc, cal, ara, dsi
+      real(rk) :: xdens_num, xdens_den, xdens, dnsmin, xvsink, ws
+
+      dnsmin = (self%rn_snkpoc / max(self%rn_sisgoc, rtrn)) ** (1.0_rk / max(self%rn_siegoc, rtrn))
+
+      _LOOP_BEGIN_
+         _GET_(self%id(jpgoc), goc)
+         _GET_(self%id(jpcal), cal)
+         _GET_(self%id(jpara), ara)
+         _GET_(self%id(jpdsi), dsi)
+         if (_AVAILABLE_(self%id_dens)) then
+            _GET_(self%id_dens, dens)
+         else
+            dens = self%default_density
+         end if
+
+         xdens_num = (goc * moworg + cal * mowco3 + ara * mowco3 + dsi * mwsio2) * 1.0e6_rk
+         xdens_den = goc * moworg / rhoorg + cal * mowco3 / rhoco3 &
+                   + ara * mowco3 / rhoco3 + dsi * mwsio2 / rhsio2
+         if (xdens_den > rtrn) then
+            xdens = xdens_num / xdens_den - max(dens, rtrn)
+         else
+            xdens = 0.0_rk
+         end if
+
+         xvsink = min(self%rn_sisgoc * max(xdens, dnsmin) ** self%rn_siegoc, self%rn_snkmax)
+         ws = -xvsink / rday  ! m/s, negative = downward
+
+         _ADD_VERTICAL_VELOCITY_(self%id(jpgoc), ws)
+         _ADD_VERTICAL_VELOCITY_(self%id(jpgon), ws)
+         _ADD_VERTICAL_VELOCITY_(self%id(jpbfe), ws)
+         _ADD_VERTICAL_VELOCITY_(self%id(jpcal), ws)
+         _ADD_VERTICAL_VELOCITY_(self%id(jpara), ws)
+         _ADD_VERTICAL_VELOCITY_(self%id(jpdsi), ws)
+      _LOOP_END_
+   end subroutine get_vertical_movement
 
 end module uea_planktom
