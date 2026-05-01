@@ -441,10 +441,22 @@ contains
 
             call iron_scavenging(tr, temp, ligfer, self%rn_scmfer, self%rn_scofer, xscave)
 
-            fe_uptake = sum(growth_fe)
             ! rbafer already nets bacterial uptake against the remsfe/rembfe/remufe particulate-Fe release;
             ! adding the raw particulate flux as well would double-count remineralised iron.
             fe_regen = sum(grafer) + sum(resphy_fe) + sum(reszoo_c) * self%ferat3 + rbafer
+            fe_uptake = sum(growth_fe)
+            nutrient_demand = fe_uptake + ubafer + xscave
+            nutrient_available = max(0.0_rk, (tr(jpfer) - 1.0e-13_rk) / limiter_dt_days + fe_regen)
+            if (nutrient_demand > nutrient_available) then
+               limiter_scale = max(0.0_rk, min(1.0_rk, nutrient_available / (nutrient_demand + rtrn)))
+               growth_c = growth_c * limiter_scale
+               growth_fe = growth_fe * limiter_scale
+               growth_chl = growth_chl * limiter_scale
+               si_uptake = si_uptake * limiter_scale
+               ubafer = ubafer * limiter_scale
+               phy_prod = growth_c + docphy
+               fe_uptake = sum(growth_fe)
+            end if
             dy(jpfer) = dy(jpfer) - fe_uptake + fe_regen - ubafer - xscave
 
             grarem_doc = sum(grarem * (1.0_rk - self%rn_sigzoo))
