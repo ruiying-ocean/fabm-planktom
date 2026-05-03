@@ -57,12 +57,10 @@ contains
          end if
          zprozoo = rn_grazoo(iz) * tgf(1 + iz) * zoo(iz) / (denom + rtrn)
          do ifood = 1, nfood
-            if (ifood /= 9) then
-               if (rn_holexp > 1.0_rk) then
-                  graze(ifood, iz) = zprozoo * (rn_prfzoo(ifood, iz) * cmp_food(ifood)) ** rn_holexp
-               else
-                  graze(ifood, iz) = zprozoo * rn_prfzoo(ifood, iz) * cmp_food(ifood)
-               end if
+            if (rn_holexp > 1.0_rk) then
+               graze(ifood, iz) = zprozoo * (rn_prfzoo(ifood, iz) * cmp_food(ifood)) ** rn_holexp
+            else
+               graze(ifood, iz) = zprozoo * rn_prfzoo(ifood, iz) * cmp_food(ifood)
             end if
          end do
       end do
