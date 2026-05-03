@@ -417,9 +417,9 @@ contains
             dy(jppo4) = dy(jppo4) - po4_uptake + po4_regen
 
             ! PISCES-v2 BSi dissolution (bgcsnk.F90:218-228), R.Y. Jul 2025.
-            ! zsi_eq is in umol/L; tr(jpdsi) is in mol/L, hence the 1e6 conversion.
+            ! zsi_eq is in umol/L; tr(jpsil) is in mol/L, hence the 1e6 conversion.
             zsi_eq = 10.0_rk ** (6.44_rk - 968.0_rk / (temp + deg_kelvin))
-            zsi_sat = max(0.0_rk, (zsi_eq - tr(jpdsi) * 1.0e6_rk) / zsi_eq)
+            zsi_sat = max(0.0_rk, (zsi_eq - tr(jpsil) * 1.0e6_rk) / zsi_eq)
             dsi_remin_rate = self%rn_remdsi * ( &
                0.225_rk * (1.0_rk + temp / 15.0_rk) * zsi_sat &
                + 0.775_rk * ((1.0_rk + temp / 400.0_rk) ** 4 * zsi_sat) ** 9)
