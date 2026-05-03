@@ -21,11 +21,12 @@ module uea_sediment
 contains
 
    subroutine sediment_sinking(tr, dens, variable_sinking, rn_snkpoc, rn_snkgoc, rn_snkhoc, rn_sisgoc, rn_siegoc, rn_snkmax, &
-      sink_speed, dep_area)
+      sink_speed, dep_area, ws_max)
       real(rk), intent(in)  :: tr(ntracer), dens
       logical,  intent(in)  :: variable_sinking
       real(rk), intent(in)  :: rn_snkpoc, rn_snkgoc, rn_snkhoc, rn_sisgoc, rn_siegoc, rn_snkmax
       real(rk), intent(out) :: sink_speed(ntracer), dep_area(ntracer)
+      real(rk), intent(in), optional :: ws_max
 
       real(rk) :: ws_poc, ws_goc, ws_hoc
 
@@ -33,7 +34,7 @@ contains
       dep_area = 0.0_rk
 
       call particle_sinking_speeds(tr(jpgoc), tr(jpcal), tr(jpara), tr(jpdsi), dens, variable_sinking, &
-         rn_snkpoc, rn_snkgoc, rn_snkhoc, rn_sisgoc, rn_siegoc, rn_snkmax, ws_poc, ws_goc, ws_hoc)
+         rn_snkpoc, rn_snkgoc, rn_snkhoc, rn_sisgoc, rn_siegoc, rn_snkmax, ws_poc, ws_goc, ws_hoc, ws_max)
 
       sink_speed(jpdsi:jphoc) = ws_goc
       sink_speed(jppoc) = ws_poc

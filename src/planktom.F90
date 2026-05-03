@@ -30,6 +30,7 @@ module uea_planktom
       type (type_horizontal_dependency_id) :: id_lat
       type (type_surface_dependency_id) :: id_wind, id_ice, id_atm_pco2, id_patm
       type (type_surface_dependency_id) :: id_dust_deposition, id_iron_deposition
+      type (type_global_dependency_id) :: id_max_dt
       type (type_diagnostic_variable_id) :: id_total_phyto, id_total_zoo, id_total_chl
       type (type_diagnostic_variable_id) :: id_gpp, id_diag_par, id_diag_temp
       type (type_diagnostic_variable_id) :: id_ph, id_hi, id_co3, id_hco3
@@ -73,6 +74,7 @@ module uea_planktom
       real(rk) :: rn_fersol, rn_silsol, rn_scofer, rn_scmfer
       real(rk) :: rn_ligfrn, rn_ligfrs, rn_ligdpn, rn_ligdps, rn_liglat
       real(rk) :: rn_snkpoc, rn_snkhoc, rn_snkgoc, rn_sisgoc, rn_siegoc, rn_snkmax
+      real(rk) :: rn_cfl_safety
    contains
       procedure :: initialize
       procedure :: do
@@ -169,7 +171,7 @@ contains
       call self%get_parameter(self%default_atm_pressure, 'default_atm_pressure', 'Pa', &
          'surface air pressure used when no surface forcing is coupled', default=101325.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%default_maximum_time_step, 'default_maximum_time_step', 's', &
-         'time scale used to cap sediment remineralisation when FABM does not provide maximum_time_step', &
+         'fallback time scale used when the host does not supply standard_variables%maximum_time_step', &
          default=86400.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%iron_source, 'iron_source', 'mol Fe m-2 d-1', &
          'prescribed dissolved iron deposition flux at the surface (e.g. atmospheric dust)', default=0.0_rk)
@@ -212,6 +214,7 @@ contains
       call self%register_dependency(self%id_pres, standard_variables%pressure, required=.false.)
       call self%register_dependency(self%id_dens, standard_variables%density, required=.false.)
       call self%register_dependency(self%id_cell_thickness, standard_variables%cell_thickness, required=.false.)
+      call self%register_dependency(self%id_max_dt, standard_variables%maximum_time_step, required=.false.)
       call self%register_dependency(self%id_wind, standard_variables%wind_speed, required=.false.)
       call self%register_dependency(self%id_ice, standard_variables%ice_area_fraction, required=.false.)
       call self%register_dependency(self%id_atm_pco2, standard_variables%mole_fraction_of_carbon_dioxide_in_air, &
@@ -266,7 +269,7 @@ contains
       real(rk) :: zsi_eq, zsi_sat, xagg, xaggfe, xaggdoc, xaggdoc2, xscave
       real(rk) :: cell_lat, cell_depth, ligfer, maxlig, ligz
       real(rk) :: din_uptake, din_regen, po4_uptake, po4_regen
-      real(rk) :: limiter_dt_days, nutrient_demand, nutrient_available, limiter_scale
+      real(rk) :: limiter_dt_days, nutrient_demand, nutrient_available, limiter_scale, max_dt
       real(rk) :: fe_uptake, fe_regen, grarem_doc, phy_grazed, fe_grazed, chl_grazed
       real(rk) :: poc_grazed, goc_grazed, hoc_grazed, sfe_grazed, bfe_grazed, ufe_grazed
       real(rk) :: grapoc_to_poc, grapoc_to_goc, grapoc_to_hoc
@@ -275,6 +278,13 @@ contains
       real(rk) :: hi, ph, co3, hco3, omega_cal, omega_ara, carbonate_diss
       real(rk) :: remcal, remara, ak13, ak23, akb3, akw3, aksp, aksara, borat
       real(rk) :: dy_zoo(nzoo), dy_phy(nphy), dy_phy_fe(nphy), dy_phy_chl(nphy)
+
+      if (self%id_max_dt%global_index /= -1) then
+         _GET_GLOBAL_(self%id_max_dt, max_dt)
+         max_dt = max(max_dt, rtrn)
+      else
+         max_dt = max(self%default_maximum_time_step, rtrn)
+      end if
 
       _LOOP_BEGIN_
 
@@ -366,7 +376,7 @@ contains
 
             ! PlankTOM bgcnul.F90 protects nutrient pools before source terms are applied.
             ! FABM source terms are per day, so compare one biology-step demand with inventory.
-            limiter_dt_days = max(self%default_maximum_time_step / rday, rtrn)
+            limiter_dt_days = max(max_dt / rday, rtrn)
             nutrient_demand = sum(phy_prod) * redfield_pc
             nutrient_available = max(0.0_rk, (tr(jppo4) - 1.0e-10_rk * redfield_pc) / limiter_dt_days &
                                       + consump * redfield_pc)
@@ -792,6 +802,13 @@ contains
 
       if (.not. self%active_sediment) return
 
+      if (self%id_max_dt%global_index /= -1) then
+         _GET_GLOBAL_(self%id_max_dt, max_dt)
+         max_dt = max(max_dt, rtrn)
+      else
+         max_dt = max(self%default_maximum_time_step, rtrn)
+      end if
+
       _BOTTOM_LOOP_BEGIN_
 
          do i = 1, ntracer
@@ -825,7 +842,6 @@ contains
             h = self%default_bottom_cell_thickness
          end if
          h = max(h, rtrn)
-         max_dt = max(self%default_maximum_time_step, rtrn)
 
          sed = 0.0_rk
          sed_conc = 0.0_rk
@@ -836,7 +852,8 @@ contains
          end do
 
          call sediment_sinking(tr, dens, self%variable_sinking, self%rn_snkpoc, self%rn_snkgoc, self%rn_snkhoc, &
-            self%rn_sisgoc, self%rn_siegoc, self%rn_snkmax, sink_speed, dep_area)
+            self%rn_sisgoc, self%rn_siegoc, self%rn_snkmax, sink_speed, dep_area, &
+            ws_max=self%rn_cfl_safety * h / max_dt)
          do i = jpdsi, jphoc
             _ADD_BOTTOM_FLUX_(self%id(i), -sink_speed(i) * tr(i))
          end do
@@ -1309,6 +1326,11 @@ contains
          'ballasted large-particle sinking exponent used by the sediment module', default=0.6923_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_snkmax, 'rn_snkmax', 'm d-1', &
          'maximum large-particle sinking speed used by the sediment module', default=150.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_cfl_safety, 'rn_cfl_safety', '1', &
+         'CFL safety factor for the per-cell sinking-velocity cap (NEMO trcini_planktom.F90:426 ' // &
+         'uses 0.9). Effective ws is capped at rn_cfl_safety * cell_thickness / dt to prevent ' // &
+         'host-side upwind advection plus repair_state from manufacturing mass. Set to 0 to disable.', &
+         default=0.9_rk, minimum=0.0_rk)
 
       call self%get_parameter(self%rn_fersol, 'rn_fersol', '', &
          'solubility of iron in atmospheric dust', default=0.01_rk, minimum=0.0_rk)
@@ -1406,6 +1428,12 @@ contains
       ! check_state(repair=True) clamping the negatives upstream advection
       ! produced manufactured organic matter every step.
       !
+      ! Each registered ws is then capped at rn_cfl_safety * cell_thickness /
+      ! default_maximum_time_step (NEMO snkmax in trcini_planktom.F90:426),
+      ! which is the same CFL safety NEMO applies to xvsink. The cap prevents
+      ! the host's first-order upwind advection from generating negatives
+      ! that repair_state would clamp to zero and so manufacture mass.
+      !
       ! The actual ballast formula lives in uea_sinking::particle_sinking_speeds
       ! and is shared with sediment_sinking so the bottom flux can never drift
       ! out of sync with the in-column velocity.
@@ -1414,6 +1442,14 @@ contains
 
       real(rk) :: dens, goc, cal, ara, dsi
       real(rk) :: ws_poc, ws_goc, ws_hoc
+      real(rk) :: cell_thickness, max_dt, ws_max
+
+      if (self%id_max_dt%global_index /= -1) then
+         _GET_GLOBAL_(self%id_max_dt, max_dt)
+         max_dt = max(max_dt, rtrn)
+      else
+         max_dt = max(self%default_maximum_time_step, rtrn)
+      end if
 
       _LOOP_BEGIN_
          if (self%variable_sinking) then
@@ -1434,9 +1470,16 @@ contains
             dens = self%default_density
          end if
 
+         if (_AVAILABLE_(self%id_cell_thickness)) then
+            _GET_(self%id_cell_thickness, cell_thickness)
+            ws_max = self%rn_cfl_safety * max(cell_thickness, rtrn) / max_dt
+         else
+            ws_max = 0.0_rk
+         end if
+
          call particle_sinking_speeds(goc, cal, ara, dsi, dens, self%variable_sinking, &
             self%rn_snkpoc, self%rn_snkgoc, self%rn_snkhoc, self%rn_sisgoc, self%rn_siegoc, self%rn_snkmax, &
-            ws_poc, ws_goc, ws_hoc)
+            ws_poc, ws_goc, ws_hoc, ws_max=ws_max)
 
          _ADD_VERTICAL_VELOCITY_(self%id(jppoc), -ws_poc)
          _ADD_VERTICAL_VELOCITY_(self%id(jpsfe), -ws_poc)
