@@ -409,9 +409,6 @@ contains
                grazoc, grazof, mgezoo, grapoc, grarem, grafer, grazon=grazon)
             call limit_zoo_losses(limiter_dt_days, self%rn_gramin, zoo, reszoo_c, mgezoo, grazoc, &
                graze, torgel, torcru)
-            call update_grazing_fluxes(tr(jppoc), tr(jpgoc), tr(jphoc), tr(jpsfe), tr(jpbfe), tr(jpufe), &
-               tr(jpgon), phy, phy_fe, self%ferat3, self%rn_ggezoo, self%rn_unazoo, reszoo_c, graze, &
-               grazoc, grazof, mgezoo, grapoc, grarem, grafer, grazon=grazon)
 
             consum_total = (1.0_rk - bactge) * (remdoc + rempoc + remgoc + remhoc) + resbac / 3.0_rk
             organic_respiration = consum_total + sum(resphy_c) + sum(reszoo_c) + sum(grarem * self%rn_sigzoo)
@@ -1442,7 +1439,10 @@ contains
 
       real(rk) :: dens, goc, cal, ara, dsi
       real(rk) :: ws_poc, ws_goc, ws_hoc
-      real(rk) :: cell_thickness, max_dt, ws_max
+      real(rk) :: cell_thickness, max_dt, ws_max, h_per_dt
+      real(rk) :: tr_poc, tr_goc, tr_hoc, tr_sfe, tr_bfe, tr_ufe
+      real(rk) :: ws_protect_poc, ws_protect_goc, ws_protect_hoc
+      real(rk), parameter :: zminc_protect = 1.0e-12_rk
 
       if (self%id_max_dt%global_index /= -1) then
          _GET_GLOBAL_(self%id_max_dt, max_dt)
@@ -1472,14 +1472,34 @@ contains
 
          if (_AVAILABLE_(self%id_cell_thickness)) then
             _GET_(self%id_cell_thickness, cell_thickness)
-            ws_max = self%rn_cfl_safety * max(cell_thickness, rtrn) / max_dt
+            cell_thickness = max(cell_thickness, rtrn)
+            ws_max = self%rn_cfl_safety * cell_thickness / max_dt
          else
+            cell_thickness = self%default_bottom_cell_thickness
             ws_max = 0.0_rk
          end if
 
          call particle_sinking_speeds(goc, cal, ara, dsi, dens, self%variable_sinking, &
             self%rn_snkpoc, self%rn_snkgoc, self%rn_snkhoc, self%rn_sisgoc, self%rn_siegoc, self%rn_snkmax, &
             ws_poc, ws_goc, ws_hoc, ws_max=ws_max)
+
+         ! Sinking-side nullity protection (mirrors PlankTOM bgcnul.F90 snk*
+         ! scaling). Caps ws so that sinking alone cannot drain a cell below
+         ! zminc_protect in one host step. Combined with the CFL cap above,
+         ! this matches the original NEMO snkpoc/snkgoc/snkhoc behaviour.
+         _GET_(self%id(jppoc), tr_poc)
+         _GET_(self%id(jpgoc), tr_goc)
+         _GET_(self%id(jphoc), tr_hoc)
+         _GET_(self%id(jpsfe), tr_sfe)
+         _GET_(self%id(jpbfe), tr_bfe)
+         _GET_(self%id(jpufe), tr_ufe)
+         h_per_dt = cell_thickness / max_dt
+         ws_protect_poc = max(0.0_rk, 1.0_rk - zminc_protect / max(min(tr_poc, tr_sfe), rtrn)) * h_per_dt
+         ws_protect_goc = max(0.0_rk, 1.0_rk - zminc_protect / max(min(tr_goc, tr_bfe), rtrn)) * h_per_dt
+         ws_protect_hoc = max(0.0_rk, 1.0_rk - zminc_protect / max(min(tr_hoc, tr_ufe), rtrn)) * h_per_dt
+         ws_poc = min(ws_poc, ws_protect_poc)
+         ws_goc = min(ws_goc, ws_protect_goc)
+         ws_hoc = min(ws_hoc, ws_protect_hoc)
 
          _ADD_VERTICAL_VELOCITY_(self%id(jppoc), -ws_poc)
          _ADD_VERTICAL_VELOCITY_(self%id(jpsfe), -ws_poc)
