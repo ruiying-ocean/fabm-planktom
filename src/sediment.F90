@@ -5,9 +5,9 @@ module uea_sediment
    use fabm_types, only: rk
    use uea_shared, only: ntracer, jptal, jpoxy, jpdic, jpdin, jpsil, jppo4, jpfer, &
       jpdsi, jpcal, jpara, jpgon, jpsfe, jpbfe, jpufe, jppoc, jpgoc, jphoc, jpbac, &
-      rday, rtrn, deg_kelvin, redfield_nc, redfield_pc, rato2c, alknut, &
-      moworg, mowco3, mwsio2, rhoorg, rhoco3, rhsio2
+      rday, rtrn, deg_kelvin, redfield_nc, redfield_pc, rato2c, alknut
    use uea_carbonate, only: carbonate_speciation
+   use uea_sinking,   only: particle_sinking_speeds
 
    implicit none
 
@@ -27,32 +27,19 @@ contains
       real(rk), intent(in)  :: rn_snkpoc, rn_snkgoc, rn_snkhoc, rn_sisgoc, rn_siegoc, rn_snkmax
       real(rk), intent(out) :: sink_speed(ntracer), dep_area(ntracer)
 
-      real(rk) :: xdens_num, xdens_den, xdens, dnsmin, xvsink
+      real(rk) :: ws_poc, ws_goc, ws_hoc
 
       sink_speed = 0.0_rk
       dep_area = 0.0_rk
 
-      if (variable_sinking) then
-         xdens_num = (tr(jpgoc) * moworg + tr(jpcal) * mowco3 + tr(jpara) * mowco3 + tr(jpdsi) * mwsio2) * 1.0e6_rk
-         xdens_den = tr(jpgoc) * moworg / rhoorg + tr(jpcal) * mowco3 / rhoco3 &
-                   + tr(jpara) * mowco3 / rhoco3 + tr(jpdsi) * mwsio2 / rhsio2
-         if (xdens_den > rtrn) then
-            xdens = xdens_num / xdens_den - max(dens, rtrn)
-         else
-            xdens = 0.0_rk
-         end if
+      call particle_sinking_speeds(tr(jpgoc), tr(jpcal), tr(jpara), tr(jpdsi), dens, variable_sinking, &
+         rn_snkpoc, rn_snkgoc, rn_snkhoc, rn_sisgoc, rn_siegoc, rn_snkmax, ws_poc, ws_goc, ws_hoc)
 
-         dnsmin = (rn_snkpoc / max(rn_sisgoc, rtrn)) ** (1.0_rk / max(rn_siegoc, rtrn))
-         xvsink = min(rn_sisgoc * max(xdens, dnsmin) ** rn_siegoc, rn_snkmax)
-      else
-         xvsink = rn_snkgoc
-      end if
-
-      sink_speed(jpdsi:jphoc) = xvsink / rday
-      sink_speed(jppoc) = rn_snkpoc / rday
-      sink_speed(jpsfe) = rn_snkpoc / rday
-      sink_speed(jphoc) = rn_snkhoc / rday
-      sink_speed(jpufe) = rn_snkhoc / rday
+      sink_speed(jpdsi:jphoc) = ws_goc
+      sink_speed(jppoc) = ws_poc
+      sink_speed(jpsfe) = ws_poc
+      sink_speed(jphoc) = ws_hoc
+      sink_speed(jpufe) = ws_hoc
 
       dep_area(jpdsi:jphoc) = sink_speed(jpdsi:jphoc) * tr(jpdsi:jphoc) * 1000.0_rk
    end subroutine sediment_sinking

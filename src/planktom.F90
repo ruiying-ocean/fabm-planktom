@@ -8,8 +8,7 @@ module uea_planktom
       jpsfe, jpbfe, jpufe, jppoc, jpgoc, jphoc, jpbac, jppro, jppte, jpmes, jpgel, jpcru, &
       jpdia, jpmix, jpcoc, jppic, jppha, jpfix, jpdfe, jpnfe, jpcfe, jppfe, jphfe, jpffe, &
       jpdch, jpnch, jpcch, jppch, jphch, jpfch, jpbsi, &
-      rday, rtrn, deg_kelvin, redfield_nc, redfield_pc, rato2c, alknut, temzer, &
-      moworg, mowco3, mwsio2, rhoorg, rhoco3, rhsio2
+      rday, rtrn, deg_kelvin, redfield_nc, redfield_pc, rato2c, alknut, temzer
    use uea_bacteria, only: bacterial_remineralisation
    use uea_carbonate, only: carbonate_speciation, co2_solubility, o2_solubility, gas_transfer_velocity
    use uea_growth, only: phytoplankton_growth
@@ -17,6 +16,7 @@ module uea_planktom
    use uea_particles, only: particle_aggregation, iron_scavenging
    use uea_sediment, only: sediment_sinking, sediment_remineralisation, limit_sediment_remineralisation, &
       sediment_water_fluxes
+   use uea_sinking,  only: particle_sinking_speeds
 
    implicit none
 
@@ -1397,30 +1397,23 @@ contains
    end subroutine rescale_bacterial_preferences
 
    subroutine get_vertical_movement(self, _ARGUMENTS_GET_VERTICAL_MOVEMENT_)
-      ! Per-cell sinking of every PlankTOM particulate class. Velocities are now
-      ! all set here (vertical_velocity registers 0 statically) so rn_snkpoc /
-      ! rn_snkhoc / rn_snkgoc are actually honoured in the host. Previously HOC
-      ! and UFE were hard-wired at -150 m/d, which (a) ignored rn_snkhoc and
-      ! (b) drove a hotspot blowup in coarse-TMM runs: 150 m/d combined with
-      ! pygetm's check_state(repair=True) clamping any negatives the upstream
-      ! advection produced manufactured organic matter every step.
+      ! Per-cell sinking of every PlankTOM particulate class. Velocities are
+      ! all set here (the static vertical_movement registered for each tracer
+      ! is zero, see vertical_velocity) so rn_snkpoc / rn_snkhoc / rn_snkgoc
+      ! are actually honoured in the host. Previously HOC and UFE were hard-
+      ! wired at -150 m/d, which (a) ignored rn_snkhoc and (b) drove a hotspot
+      ! blowup in coarse-TMM runs because 150 m/d combined with pygetm's
+      ! check_state(repair=True) clamping the negatives upstream advection
+      ! produced manufactured organic matter every step.
       !
-      ! GOC-class particles (jpgoc, jpgon, jpbfe, jpcal, jpara, jpdsi) optionally
-      ! use the Buitenhuis et al. 2001/2013 ballast scheme (NEMO bgcsnk.F90:74-105)
-      ! when variable_sinking is true, ramping from rn_snkpoc up to rn_snkmax
-      ! based on aggregated mineral-density contrast with seawater.
-      ! POC class (jppoc, jpsfe) and HOC class (jphoc, jpufe) sink at the constant
-      ! rn_snkpoc and rn_snkhoc respectively.
+      ! The actual ballast formula lives in uea_sinking::particle_sinking_speeds
+      ! and is shared with sediment_sinking so the bottom flux can never drift
+      ! out of sync with the in-column velocity.
       class (type_uea_planktom), intent(in) :: self
       _DECLARE_ARGUMENTS_GET_VERTICAL_MOVEMENT_
 
-      real(rk) :: dens
-      real(rk) :: goc, cal, ara, dsi
-      real(rk) :: xdens_num, xdens_den, xdens, dnsmin, xvsink, ws_goc, ws_poc, ws_hoc
-
-      dnsmin = (self%rn_snkpoc / max(self%rn_sisgoc, rtrn)) ** (1.0_rk / max(self%rn_siegoc, rtrn))
-      ws_poc = -self%rn_snkpoc / rday
-      ws_hoc = -self%rn_snkhoc / rday
+      real(rk) :: dens, goc, cal, ara, dsi
+      real(rk) :: ws_poc, ws_goc, ws_hoc
 
       _LOOP_BEGIN_
          if (self%variable_sinking) then
@@ -1433,32 +1426,28 @@ contains
             else
                dens = self%default_density
             end if
-
-            xdens_num = (goc * moworg + cal * mowco3 + ara * mowco3 + dsi * mwsio2) * 1.0e6_rk
-            xdens_den = goc * moworg / rhoorg + cal * mowco3 / rhoco3 &
-                      + ara * mowco3 / rhoco3 + dsi * mwsio2 / rhsio2
-            if (xdens_den > rtrn) then
-               xdens = xdens_num / xdens_den - max(dens, rtrn)
-            else
-               xdens = 0.0_rk
-            end if
-
-            xvsink = min(self%rn_sisgoc * max(xdens, dnsmin) ** self%rn_siegoc, self%rn_snkmax)
          else
-            xvsink = self%rn_snkgoc
+            goc = 0.0_rk
+            cal = 0.0_rk
+            ara = 0.0_rk
+            dsi = 0.0_rk
+            dens = self%default_density
          end if
-         ws_goc = -xvsink / rday  ! m/s, negative = downward
 
-         _ADD_VERTICAL_VELOCITY_(self%id(jppoc), ws_poc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpsfe), ws_poc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpgoc), ws_goc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpgon), ws_goc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpbfe), ws_goc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpcal), ws_goc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpara), ws_goc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpdsi), ws_goc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jphoc), ws_hoc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpufe), ws_hoc)
+         call particle_sinking_speeds(goc, cal, ara, dsi, dens, self%variable_sinking, &
+            self%rn_snkpoc, self%rn_snkgoc, self%rn_snkhoc, self%rn_sisgoc, self%rn_siegoc, self%rn_snkmax, &
+            ws_poc, ws_goc, ws_hoc)
+
+         _ADD_VERTICAL_VELOCITY_(self%id(jppoc), -ws_poc)
+         _ADD_VERTICAL_VELOCITY_(self%id(jpsfe), -ws_poc)
+         _ADD_VERTICAL_VELOCITY_(self%id(jpgoc), -ws_goc)
+         _ADD_VERTICAL_VELOCITY_(self%id(jpgon), -ws_goc)
+         _ADD_VERTICAL_VELOCITY_(self%id(jpbfe), -ws_goc)
+         _ADD_VERTICAL_VELOCITY_(self%id(jpcal), -ws_goc)
+         _ADD_VERTICAL_VELOCITY_(self%id(jpara), -ws_goc)
+         _ADD_VERTICAL_VELOCITY_(self%id(jpdsi), -ws_goc)
+         _ADD_VERTICAL_VELOCITY_(self%id(jphoc), -ws_hoc)
+         _ADD_VERTICAL_VELOCITY_(self%id(jpufe), -ws_hoc)
       _LOOP_END_
    end subroutine get_vertical_movement
 
