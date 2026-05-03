@@ -20,10 +20,11 @@ module uea_sediment
 
 contains
 
-   subroutine sediment_sinking(tr, dens, rn_snkpoc, rn_snkhoc, rn_sisgoc, rn_siegoc, rn_snkmax, &
+   subroutine sediment_sinking(tr, dens, variable_sinking, rn_snkpoc, rn_snkgoc, rn_snkhoc, rn_sisgoc, rn_siegoc, rn_snkmax, &
       sink_speed, dep_area)
       real(rk), intent(in)  :: tr(ntracer), dens
-      real(rk), intent(in)  :: rn_snkpoc, rn_snkhoc, rn_sisgoc, rn_siegoc, rn_snkmax
+      logical,  intent(in)  :: variable_sinking
+      real(rk), intent(in)  :: rn_snkpoc, rn_snkgoc, rn_snkhoc, rn_sisgoc, rn_siegoc, rn_snkmax
       real(rk), intent(out) :: sink_speed(ntracer), dep_area(ntracer)
 
       real(rk) :: xdens_num, xdens_den, xdens, dnsmin, xvsink
@@ -31,17 +32,21 @@ contains
       sink_speed = 0.0_rk
       dep_area = 0.0_rk
 
-      xdens_num = (tr(jpgoc) * moworg + tr(jpcal) * mowco3 + tr(jpara) * mowco3 + tr(jpdsi) * mwsio2) * 1.0e6_rk
-      xdens_den = tr(jpgoc) * moworg / rhoorg + tr(jpcal) * mowco3 / rhoco3 &
-                + tr(jpara) * mowco3 / rhoco3 + tr(jpdsi) * mwsio2 / rhsio2
-      if (xdens_den > rtrn) then
-         xdens = xdens_num / xdens_den - max(dens, rtrn)
-      else
-         xdens = 0.0_rk
-      end if
+      if (variable_sinking) then
+         xdens_num = (tr(jpgoc) * moworg + tr(jpcal) * mowco3 + tr(jpara) * mowco3 + tr(jpdsi) * mwsio2) * 1.0e6_rk
+         xdens_den = tr(jpgoc) * moworg / rhoorg + tr(jpcal) * mowco3 / rhoco3 &
+                   + tr(jpara) * mowco3 / rhoco3 + tr(jpdsi) * mwsio2 / rhsio2
+         if (xdens_den > rtrn) then
+            xdens = xdens_num / xdens_den - max(dens, rtrn)
+         else
+            xdens = 0.0_rk
+         end if
 
-      dnsmin = (rn_snkpoc / max(rn_sisgoc, rtrn)) ** (1.0_rk / max(rn_siegoc, rtrn))
-      xvsink = min(rn_sisgoc * max(xdens, dnsmin) ** rn_siegoc, rn_snkmax)
+         dnsmin = (rn_snkpoc / max(rn_sisgoc, rtrn)) ** (1.0_rk / max(rn_siegoc, rtrn))
+         xvsink = min(rn_sisgoc * max(xdens, dnsmin) ** rn_siegoc, rn_snkmax)
+      else
+         xvsink = rn_snkgoc
+      end if
 
       sink_speed(jpdsi:jphoc) = xvsink / rday
       sink_speed(jppoc) = rn_snkpoc / rday

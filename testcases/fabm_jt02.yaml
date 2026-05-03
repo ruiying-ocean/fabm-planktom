@@ -331,6 +331,7 @@ instances:
       # ----- particle sinking (used by sediment module) -----
       rn_snkpoc: 10.0
       rn_snkhoc: 150.0
+      rn_snkgoc: 50.0
       rn_sisgoc: 0.0303
       rn_siegoc: 0.6923
       rn_snkmax: 150.0
