@@ -1098,7 +1098,7 @@ contains
                                                  26.1_rk, 16.9_rk, 10.7_rk, 23.2_rk, 20.0_rk, 8.0_rk]
 
       integer :: i, iz, ifood
-      real(rk) :: totbio, biowprf, preference_scale
+      real(rk) :: totbio, biowprf
 
       call self%get_parameter(self%ferat3, 'ferat3', 'mol Fe mol C-1', &
          'iron-to-carbon ratio for zooplankton, bacteria, and detrital reference', &
@@ -1178,16 +1178,11 @@ contains
             'biomass weight applied to ' // trim(det_codes(i)) // ' bacterial uptake preference', &
             default=def_bmsdet(i), minimum=0.0_rk)
       end do
-      totbio = sum(self%rn_bmsdet)
-      biowprf = self%rn_bmsdet(1) * self%rn_gbadoc + self%rn_bmsdet(2) * self%rn_gbapoc &
-              + self%rn_bmsdet(3) * self%rn_gbagoc + self%rn_bmsdet(4) * self%rn_gbahoc
-      if (biowprf > rtrn) then
-         preference_scale = totbio / biowprf
-         self%rn_gbadoc = self%rn_gbadoc * preference_scale
-         self%rn_gbapoc = self%rn_gbapoc * preference_scale
-         self%rn_gbagoc = self%rn_gbagoc * preference_scale
-         self%rn_gbahoc = self%rn_gbahoc * preference_scale
-      end if
+      ! rescale_bacterial_preferences (called from rescale_preferences below) handles
+      ! the bmsdet-weighted normalisation of all five preferences (doc/poc/goc/hoc/gon)
+      ! together, matching NEMO trcini_planktom.F90:526-534. An earlier in-place
+      ! rescaling here only touched four of them and left rn_gbagon raw, then the
+      ! follow-on routine collapsed to scale=1 because biowprf was already totbio.
 
       do ifood = 1, nfood
          call self%get_parameter(self%rn_bmspft(ifood), 'rn_bmspft_' // trim(food_codes(ifood)), '', &
