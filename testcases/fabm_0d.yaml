@@ -18,12 +18,12 @@ instances:
       nn_morsqu: 0
       rn_holexp: 1.0
       rn_gramin: 1.0e-10
-      # ----- zooplankton fecal-pellet routing (0=POC, 1=GOC, 2=HOC) -----
+      # ----- zooplankton fecal-pellet routing (0=POC, 1=GOC) -----
       nn_sizzoo_pro: 0
       nn_sizzoo_pte: 1
       nn_sizzoo_mes: 1
-      nn_sizzoo_gel: 2
-      nn_sizzoo_cru: 2
+      nn_sizzoo_gel: 1
+      nn_sizzoo_cru: 1
       # ----- zooplankton growth/grazing -----
       rn_ggezoo_pro: 0.29
       rn_ggezoo_pte: 0.25
@@ -76,16 +76,13 @@ instances:
       rn_gbadoc: 0.088
       rn_gbapoc: 8.76
       rn_gbagoc: 8.76
-      rn_gbahoc: 8.76
       rn_gbagon: 11.42
       rn_bmsdet_doc: 5.1
       rn_bmsdet_poc: 0.2
       rn_bmsdet_goc: 0.2
-      rn_bmsdet_hoc: 0.2
       # ----- prey biomass weights for grazing rescaling -----
       rn_bmspft_poc: 0.30
       rn_bmspft_goc: 0.30
-      rn_bmspft_hoc: 0.03
       rn_bmspft_bac: 0.30
       rn_bmspft_pro: 0.24
       rn_bmspft_pte: 0.049
@@ -101,7 +98,6 @@ instances:
       # ----- predator-prey grazing preferences (rn_prfzoo_<predator>_<prey>) -----
       rn_prfzoo_pro_poc: 0.1
       rn_prfzoo_pro_goc: 0.1
-      rn_prfzoo_pro_hoc: 0.1
       rn_prfzoo_pro_bac: 3.0
       rn_prfzoo_pro_pro: 0.0
       rn_prfzoo_pro_pte: 0.0
@@ -116,7 +112,6 @@ instances:
       rn_prfzoo_pro_fix: 1.0
       rn_prfzoo_pte_poc: 0.1
       rn_prfzoo_pte_goc: 0.1
-      rn_prfzoo_pte_hoc: 0.1
       rn_prfzoo_pte_bac: 0.1
       rn_prfzoo_pte_pro: 1.0
       rn_prfzoo_pte_pte: 0.0
@@ -131,7 +126,6 @@ instances:
       rn_prfzoo_pte_fix: 0.1
       rn_prfzoo_mes_poc: 0.1
       rn_prfzoo_mes_goc: 0.1
-      rn_prfzoo_mes_hoc: 0.1
       rn_prfzoo_mes_bac: 0.1
       rn_prfzoo_mes_pro: 1.0
       rn_prfzoo_mes_pte: 0.0
@@ -146,7 +140,6 @@ instances:
       rn_prfzoo_mes_fix: 0.1
       rn_prfzoo_gel_poc: 0.1
       rn_prfzoo_gel_goc: 0.1
-      rn_prfzoo_gel_hoc: 0.1
       rn_prfzoo_gel_bac: 0.1
       rn_prfzoo_gel_pro: 1.0
       rn_prfzoo_gel_pte: 1.0
@@ -161,7 +154,6 @@ instances:
       rn_prfzoo_gel_fix: 0.1
       rn_prfzoo_cru_poc: 0.1
       rn_prfzoo_cru_goc: 0.1
-      rn_prfzoo_cru_hoc: 0.1
       rn_prfzoo_cru_bac: 0.1
       rn_prfzoo_cru_pro: 0.2
       rn_prfzoo_cru_pte: 0.2
@@ -299,7 +291,6 @@ instances:
       rn_turbf: 1.0
       # ----- particle sinking (used by sediment module) -----
       rn_snkpoc: 10.0
-      rn_snkhoc: 150.0
       rn_sisgoc: 0.0303
       rn_siegoc: 0.6923
       rn_snkmax: 150.0
@@ -332,7 +323,6 @@ instances:
       doc: 50.0e-6
       poc: 0.5e-6
       goc: 0.1e-6
-      hoc: 0.05e-6
       dsi: 0.5e-6
       bac: 0.5e-6
       pro: 0.05e-6

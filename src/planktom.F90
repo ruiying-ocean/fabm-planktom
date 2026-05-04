@@ -34,6 +34,7 @@ module uea_planktom
       type (type_diagnostic_variable_id) :: id_total_phyto, id_total_zoo, id_total_chl
       type (type_diagnostic_variable_id) :: id_npp, id_diag_par, id_diag_temp
       type (type_diagnostic_variable_id) :: id_poc_export
+      type (type_diagnostic_variable_id) :: id_denitr
       type (type_diagnostic_variable_id) :: id_ph, id_hi, id_co3, id_hco3
       type (type_diagnostic_variable_id) :: id_omega_cal, id_omega_ara, id_caco3_diss
       type (type_surface_diagnostic_variable_id) :: id_surf_pco2, id_surf_dpco2
@@ -59,6 +60,7 @@ module uea_planktom
       real(rk) :: rn_grabac, rn_ggebac, rn_ggtbac, rn_kmobac, rn_kmfbac
       real(rk) :: rn_resbac, rn_retbac, rn_rembac
       real(rk) :: rn_gbadoc, rn_gbapoc, rn_gbagoc, rn_gbagon
+      real(rk) :: rn_denno3
       real(rk) :: rn_gramin, rn_holexp
 
       real(rk) :: rn_mutpft(npft), rn_mudpft(npft)
@@ -229,6 +231,8 @@ contains
       call self%register_diagnostic_variable(self%id_total_zoo, 'total_zoo', 'mol C L-1', 'total zooplankton carbon')
       call self%register_diagnostic_variable(self%id_total_chl, 'total_chl', 'g Chl L-1', 'total chlorophyll')
       call self%register_diagnostic_variable(self%id_npp, 'npp', 'mol C L-1 d-1', 'net primary production')
+      call self%register_diagnostic_variable(self%id_denitr, 'denitr', 'mol N L-1 d-1', &
+         'denitrification rate')
       call self%register_diagnostic_variable(self%id_poc_export, 'poc_export', 'mol C m-2 s-1', &
          'downward POC + GOC sinking flux')
       call self%register_diagnostic_variable(self%id_diag_par, 'par', 'W m-2', 'photosynthetically active radiation')
@@ -269,6 +273,7 @@ contains
       real(rk) :: remdoc, rempoc, remgoc, remsfe, rembfe, remgon
       real(rk) :: bactge, resbac, ubafer, rbafer
       real(rk) :: consum_total, organic_respiration, consump, bac_growth, si_uptake, si_remin, dsi_remin_rate
+      real(rk) :: nitrfac, delo2, denitr
       real(rk) :: zsi_eq, zsi_sat, xagg, xaggfe, xaggdoc, xaggdoc2, xscave
       real(rk) :: cell_lat, cell_depth, ligfer, maxlig, ligz
       real(rk) :: din_uptake, din_regen, po4_uptake, po4_regen
@@ -337,6 +342,7 @@ contains
 
          dy = 0.0_rk
          npp = 0.0_rk
+         denitr = 0.0_rk
          ph = 0.0_rk
          hi = 0.0_rk
          co3 = 0.0_rk
@@ -417,10 +423,19 @@ contains
             organic_respiration = consum_total + sum(resphy_c) + sum(reszoo_c) + sum(grarem * self%rn_sigzoo)
             consump = organic_respiration - remgoc + remgon / redfield_nc
 
+            ! Denitrification (NEMO bgcnul.F90:69-76, bgcbio.F90:216-219).
+            ! Smooth O2-limited switch: nitrfac -> 0 at high O2, -> 1 at suboxia.
+            ! 0.8 HNO3 + (CH2O)x -> 0.4 N2 + O2 + ...  =>  denitr = 0.8 * (rato2c*resp - delo2).
+            nitrfac = max(-0.5_rk, (self%rn_denno3 - tr(jpoxy)) &
+               / (2.0_rk * self%rn_denno3 + tr(jpoxy)))
+            nitrfac = (sin(nitrfac * 3.141592653589793_rk) + 1.0_rk) / 2.0_rk
+            delo2  = rato2c * organic_respiration * (1.0_rk - nitrfac)
+            denitr = 0.8_rk * rato2c * organic_respiration * nitrfac
+
             din_uptake = sum(phy_prod) * redfield_nc
             din_uptake = din_uptake - phy_prod(6) * redfield_nc * (1.0_rk - fix_from_din)
             din_regen = consump * redfield_nc
-            dy(jpdin) = dy(jpdin) - din_uptake + din_regen
+            dy(jpdin) = dy(jpdin) - din_uptake + din_regen - denitr
 
             po4_uptake = sum(phy_prod) * redfield_pc
             po4_regen = consump * redfield_pc
@@ -571,8 +586,8 @@ contains
             dy(jpara) = dy(jpara) + (1.0_rk - self%rn_disara) * losara
             dy(jpdic) = dy(jpdic) - sum(phy_prod) + organic_respiration - caco3_prod + caco3_diss
             dy(jptal) = dy(jptal) + alknut * (sum(phy_prod) - organic_respiration) &
-               - 2.0_rk * caco3_prod + 2.0_rk * caco3_diss
-            dy(jpoxy) = dy(jpoxy) + rato2c * (sum(phy_prod) - organic_respiration) &
+               - 2.0_rk * caco3_prod + 2.0_rk * caco3_diss + denitr
+            dy(jpoxy) = dy(jpoxy) + rato2c * sum(phy_prod) - delo2 &
                - phy_prod(6) * redfield_nc * (1.0_rk - fix_from_din) * 1.25_rk
 
             npp = sum(phy_prod) - sum(resphy_c)
@@ -608,6 +623,7 @@ contains
          _SET_DIAGNOSTIC_(self%id_total_zoo, total_zoo)
          _SET_DIAGNOSTIC_(self%id_total_chl, total_chl)
          _SET_DIAGNOSTIC_(self%id_npp, npp)
+         _SET_DIAGNOSTIC_(self%id_denitr, denitr)
          _SET_DIAGNOSTIC_(self%id_poc_export, poc_export)
          _SET_DIAGNOSTIC_(self%id_diag_par, par)
          _SET_DIAGNOSTIC_(self%id_diag_temp, temp)
@@ -1183,6 +1199,8 @@ contains
          'bacterial gross growth efficiency temperature dependence', default=0.0_rk)
       call self%get_parameter(self%rn_kmobac, 'rn_kmobac', 'mol O2 L-1', &
          'bacterial half-saturation for oxygen', default=75.0e-6_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_denno3, 'rn_denno3', 'mol O2 L-1', &
+         'oxygen dependence of denitrification', default=10.0e-6_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_kmfbac, 'rn_kmfbac', 'mol Fe L-1', &
          'bacterial half-saturation for iron', default=2.5e-9_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_resbac, 'rn_resbac', 'd-1', &
