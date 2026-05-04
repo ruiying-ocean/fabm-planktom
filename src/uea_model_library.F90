@@ -3,6 +3,7 @@ module uea_model_library
    use fabm_types, only: type_base_model_factory, type_base_model
 
    use uea_planktom
+   use uea_planktom_dust
    use uea_planktom_optics
    use uea_planktom_turbocline
 
@@ -26,6 +27,7 @@ contains
 
       select case (name)
          case ('planktom'); allocate(type_uea_planktom::model)
+         case ('planktom_dust', 'dust'); allocate(type_uea_planktom_dust::model)
          case ('planktom_optics', 'optics'); allocate(type_uea_planktom_optics::model)
          case ('planktom_turbocline', 'turbocline'); allocate(type_uea_planktom_turbocline::model)
          case default

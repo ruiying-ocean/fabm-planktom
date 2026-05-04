@@ -29,7 +29,7 @@ module uea_planktom
       type (type_dependency_id) :: id_temp, id_par, id_etot, id_salt, id_pres, id_dens, id_cell_thickness, id_depth
       type (type_horizontal_dependency_id) :: id_lat
       type (type_surface_dependency_id) :: id_wind, id_ice, id_atm_pco2, id_patm
-      type (type_surface_dependency_id) :: id_dust_deposition, id_iron_deposition
+      type (type_surface_dependency_id) :: id_iron_deposition
       type (type_global_dependency_id) :: id_max_dt
       type (type_diagnostic_variable_id) :: id_total_phyto, id_total_zoo, id_total_chl
       type (type_diagnostic_variable_id) :: id_npp, id_diag_par, id_diag_temp
@@ -74,7 +74,7 @@ module uea_planktom
       real(rk) :: rn_lyscal, rn_lysara, rn_lyoco3
       real(rk) :: rn_ag1poc, rn_ag2poc, rn_ag3poc, rn_ag4poc
       real(rk) :: rn_ag5doc, rn_ag6doc, rn_ag7doc, rn_turbf
-      real(rk) :: rn_fersol, rn_silsol, rn_scofer, rn_scmfer
+      real(rk) :: rn_scofer, rn_scmfer
       real(rk) :: rn_ligfrn, rn_ligfrs, rn_ligdpn, rn_ligdps, rn_liglat
       real(rk) :: rn_snkpoc, rn_snkgoc, rn_sisgoc, rn_siegoc, rn_snkmax
       real(rk) :: rn_cfl_safety
@@ -222,8 +222,6 @@ contains
       call self%register_dependency(self%id_atm_pco2, standard_variables%mole_fraction_of_carbon_dioxide_in_air, &
          required=.false.)
       call self%register_dependency(self%id_patm, standard_variables%surface_air_pressure, required=.false.)
-      call self%register_dependency(self%id_dust_deposition, 'dust_deposition_flux', 'kg m-2 s-1', &
-         'atmospheric dust deposition flux supplying dissolved iron and silicate', required=.false.)
       call self%register_dependency(self%id_iron_deposition, 'iron_deposition_flux', 'mol Fe m-2 s-1', &
          'dissolved iron deposition flux from atmospheric dust', required=.false.)
 
@@ -722,9 +720,6 @@ contains
       ! FABM surface fluxes use [state-unit * m s-1]; PlankTOM tracers are mol L-1,
       ! so mol m-2 s-1 fluxes are multiplied by 1e-3 m3 L-1.
       real(rk), parameter :: surface_flux_conv = 1.0e-3_rk
-      real(rk), parameter :: kg_to_g = 1000.0_rk
-      real(rk), parameter :: dust_fe_fraction = 0.035_rk, dust_si_fraction = 0.308_rk
-      real(rk), parameter :: molar_mass_fe = 55.85_rk, molar_mass_si = 28.01_rk
 
       real(rk) :: tal, dic, oxy, temp, sal, pres, dens, wind, ice, atm_pco2, patm
       real(rk) :: hi, ph, co3, hco3, omega_cal, omega_ara
@@ -732,25 +727,18 @@ contains
       real(rk) :: carbonate_alkalinity, h2co3, ztkel, vapor
       real(rk) :: kgco2, kgo2, pco2_air, pco2_water, dpco2
       real(rk) :: co2_flux, o2_flux, chemc_co2, chemc_o2
-      real(rk) :: dust_flux, fe_deposition_flux, si_deposition_flux
+      real(rk) :: iron_dep_flux, fe_deposition_flux
 
       _SURFACE_LOOP_BEGIN_
+         ! iron_source is a constant prescribed Fe deposition (e.g. atmospheric
+         ! background), independent of dust. Dust-derived Fe and Si are handled
+         ! by the uea/planktom_dust module.
          fe_deposition_flux = self%iron_source / rday
-         si_deposition_flux = 0.0_rk
-         if (_AVAILABLE_HORIZONTAL_(self%id_dust_deposition)) then
-            _GET_SURFACE_(self%id_dust_deposition, dust_flux)
-            dust_flux = max(dust_flux, 0.0_rk)
-            fe_deposition_flux = fe_deposition_flux &
-               + dust_flux * kg_to_g * dust_fe_fraction * self%rn_fersol / molar_mass_fe
-            si_deposition_flux = si_deposition_flux &
-               + dust_flux * kg_to_g * dust_si_fraction * self%rn_silsol / molar_mass_si
-         end if
          if (_AVAILABLE_HORIZONTAL_(self%id_iron_deposition)) then
-            _GET_SURFACE_(self%id_iron_deposition, dust_flux)
-            fe_deposition_flux = fe_deposition_flux + max(dust_flux, 0.0_rk)
+            _GET_SURFACE_(self%id_iron_deposition, iron_dep_flux)
+            fe_deposition_flux = fe_deposition_flux + max(iron_dep_flux, 0.0_rk)
          end if
          _ADD_SURFACE_FLUX_(self%id(jpfer), fe_deposition_flux * surface_flux_conv)
-         _ADD_SURFACE_FLUX_(self%id(jpsil), si_deposition_flux * surface_flux_conv)
 
          pco2_water = 0.0_rk
          dpco2 = 0.0_rk
@@ -1364,10 +1352,6 @@ contains
          'host-side upwind advection plus repair_state from manufacturing mass. Set to 0 to disable.', &
          default=0.9_rk, minimum=0.0_rk)
 
-      call self%get_parameter(self%rn_fersol, 'rn_fersol', '', &
-         'solubility of iron in atmospheric dust', default=0.01_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_silsol, 'rn_silsol', '', &
-         'solubility of silicon in atmospheric dust', default=0.075_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_scofer, 'rn_scofer', 'd-1', &
          'iron scavenging rate constant on organic particles', default=3.0e-3_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_scmfer, 'rn_scmfer', 'd-1', &
