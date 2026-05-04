@@ -521,8 +521,12 @@ contains
             dy(jppoc) = dy(jppoc) + grapoc_to_poc - rempoc - poc_grazed - xagg + xaggdoc
             dy(jpgoc) = dy(jpgoc) + grapoc_to_goc + torgel + torcru - remgoc - goc_grazed &
                       + xagg + xaggdoc2
+            ! gel/cru mortality C goes to GOC (was HOC); zoo biomass is implicit
+            ! Redfield N:C, so the matching N flux must enter GON or it leaks. NEMO
+            ! had implicit closure via HOC remineralisation releasing Redfield N
+            ! into DIN (bgcbio.F90:201-202 consum, then consump*ratn2c).
             dy(jpgon) = dy(jpgon) + gon_in - remgon - goc_grazed * tr(jpgon) / (tr(jpgoc) + rtrn) &
-                      + (xagg + xaggdoc2) * redfield_nc
+                      + (xagg + xaggdoc2 + torgel + torcru) * redfield_nc
 
             sfe_grazed = poc_grazed * tr(jpsfe) / (tr(jppoc) + rtrn)
             bfe_grazed = goc_grazed * tr(jpbfe) / (tr(jpgoc) + rtrn)
