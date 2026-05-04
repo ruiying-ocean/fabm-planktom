@@ -32,7 +32,8 @@ module uea_planktom
       type (type_surface_dependency_id) :: id_dust_deposition, id_iron_deposition
       type (type_global_dependency_id) :: id_max_dt
       type (type_diagnostic_variable_id) :: id_total_phyto, id_total_zoo, id_total_chl
-      type (type_diagnostic_variable_id) :: id_gpp, id_diag_par, id_diag_temp
+      type (type_diagnostic_variable_id) :: id_npp, id_diag_par, id_diag_temp
+      type (type_diagnostic_variable_id) :: id_poc_export
       type (type_diagnostic_variable_id) :: id_ph, id_hi, id_co3, id_hco3
       type (type_diagnostic_variable_id) :: id_omega_cal, id_omega_ara, id_caco3_diss
       type (type_surface_diagnostic_variable_id) :: id_surf_pco2, id_surf_dpco2
@@ -227,7 +228,9 @@ contains
       call self%register_diagnostic_variable(self%id_total_phyto, 'total_phyto', 'mol C L-1', 'total phytoplankton carbon')
       call self%register_diagnostic_variable(self%id_total_zoo, 'total_zoo', 'mol C L-1', 'total zooplankton carbon')
       call self%register_diagnostic_variable(self%id_total_chl, 'total_chl', 'g Chl L-1', 'total chlorophyll')
-      call self%register_diagnostic_variable(self%id_gpp, 'gpp', 'mol C L-1 d-1', 'gross primary production')
+      call self%register_diagnostic_variable(self%id_npp, 'npp', 'mol C L-1 d-1', 'net primary production')
+      call self%register_diagnostic_variable(self%id_poc_export, 'poc_export', 'mol C m-2 s-1', &
+         'downward POC + GOC sinking flux')
       call self%register_diagnostic_variable(self%id_diag_par, 'par', 'W m-2', 'photosynthetically active radiation')
       call self%register_diagnostic_variable(self%id_diag_temp, 'temp', 'degree_Celsius', 'temperature')
       call self%register_diagnostic_variable(self%id_ph, 'pH', '1', 'pH', &
@@ -255,7 +258,7 @@ contains
       integer :: i, iz
       real(rk) :: tr(ntracer), dy(ntracer)
       real(rk) :: zoo(nzoo), phy(nphy), phy_fe(nphy), phy_chl(nphy)
-      real(rk) :: temp, par, sal, pres, dens, total_phyto, total_zoo, total_chl, gpp
+      real(rk) :: temp, par, sal, pres, dens, total_phyto, total_zoo, total_chl, npp
       real(rk) :: tgf(npft), xlim6(nphy), quota_chl(nphy)
       real(rk) :: growth_c(nphy), growth_fe(nphy), growth_chl(nphy), docphy(nphy), phy_prod(nphy)
       real(rk) :: resphy_c(nphy), resphy_fe(nphy), resphy_chl(nphy)
@@ -332,7 +335,7 @@ contains
          dens = max(dens, rtrn)
 
          dy = 0.0_rk
-         gpp = 0.0_rk
+         npp = 0.0_rk
          ph = 0.0_rk
          hi = 0.0_rk
          co3 = 0.0_rk
@@ -571,7 +574,7 @@ contains
             dy(jpoxy) = dy(jpoxy) + rato2c * (sum(phy_prod) - organic_respiration) &
                - phy_prod(6) * redfield_nc * (1.0_rk - fix_from_din) * 1.25_rk
 
-            gpp = sum(phy_prod)
+            npp = sum(phy_prod) - sum(resphy_c)
          end if
 
          if (self%active_carbonate_chemistry) then
@@ -598,7 +601,7 @@ contains
          _SET_DIAGNOSTIC_(self%id_total_phyto, total_phyto)
          _SET_DIAGNOSTIC_(self%id_total_zoo, total_zoo)
          _SET_DIAGNOSTIC_(self%id_total_chl, total_chl)
-         _SET_DIAGNOSTIC_(self%id_gpp, gpp)
+         _SET_DIAGNOSTIC_(self%id_npp, npp)
          _SET_DIAGNOSTIC_(self%id_diag_par, par)
          _SET_DIAGNOSTIC_(self%id_diag_temp, temp)
          _SET_DIAGNOSTIC_(self%id_ph, ph)
@@ -1490,6 +1493,9 @@ contains
          _ADD_VERTICAL_VELOCITY_(self%id(jpcal), -ws_goc)
          _ADD_VERTICAL_VELOCITY_(self%id(jpara), -ws_goc)
          _ADD_VERTICAL_VELOCITY_(self%id(jpdsi), -ws_goc)
+
+         ! tr in mol/L * 1000 -> mol/m3; * ws [m/s] -> mol/m2/s.
+         _SET_DIAGNOSTIC_(self%id_poc_export, (tr_poc * ws_poc + tr_goc * ws_goc) * 1000.0_rk)
       _LOOP_END_
    end subroutine get_vertical_movement
 
