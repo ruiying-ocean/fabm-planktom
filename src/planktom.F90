@@ -596,8 +596,14 @@ contains
          if (self%active_carbonate_chemistry) then
             call carbonate_speciation(tr(jptal), tr(jpdic), temp, sal, pres, dens, &
                hi, ph, co3, hco3, omega_cal, omega_ara, ak13, ak23, akb3, akw3, aksp, aksara, borat)
-            remcal = max(tr(jpcal) * self%rn_lyscal * max(1.0_rk - omega_cal, 0.0_rk), 0.0_rk) ** self%rn_lyoco3
-            remara = max(tr(jpara) * self%rn_lysara * max(1.0_rk - omega_ara, 0.0_rk), 0.0_rk) ** self%rn_lyoco3
+            ! NEMO bgclys.F90:171 puts /rjjss INSIDE the exponentiation, so the
+            ! per-second rate scales as rjjss**(-rn_lyoco3). Our convention is per-day in dy
+            ! (one /rday at _ADD_SOURCE_), so multiply the result by rday once to compensate.
+            ! For the typical rn_lyoco3 = 2, this corrects an 86400x rate overshoot.
+            remcal = (max(tr(jpcal) * self%rn_lyscal / rday * max(1.0_rk - omega_cal, 0.0_rk), 0.0_rk) &
+                     ** self%rn_lyoco3) * rday
+            remara = (max(tr(jpara) * self%rn_lysara / rday * max(1.0_rk - omega_ara, 0.0_rk), 0.0_rk) &
+                     ** self%rn_lyoco3) * rday
             remcal = min(remcal, tr(jpcal))
             remara = min(remara, tr(jpara))
             carbonate_diss = remcal + remara

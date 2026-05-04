@@ -84,8 +84,12 @@ contains
 
       call carbonate_speciation(tr(jptal), tr(jpdic), temp, max(sal, 0.0_rk), max(pres, 0.0_rk), &
          max(dens, rtrn), hi, ph, co3, hco3, omega_cal, omega_ara, ak13, ak23, akb3, akw3, aksp, aksara, borat)
-      rem(jpcal) = max(sed_conc(jpcal) * rn_lyscal * max(1.0_rk - omega_cal, 0.0_rk), 0.0_rk) ** rn_lyoco3
-      rem(jpara) = max(sed_conc(jpara) * rn_lysara * max(1.0_rk - omega_ara, 0.0_rk), 0.0_rk) ** rn_lyoco3
+      ! NEMO bgclys.F90:171 / bgcsnk.F90:359 puts /rjjss INSIDE the exponentiation; our
+      ! per-day convention requires *rday once after **rn_lyoco3 to compensate.
+      rem(jpcal) = (max(sed_conc(jpcal) * rn_lyscal / rday * max(1.0_rk - omega_cal, 0.0_rk), 0.0_rk) &
+                   ** rn_lyoco3) * rday
+      rem(jpara) = (max(sed_conc(jpara) * rn_lysara / rday * max(1.0_rk - omega_ara, 0.0_rk), 0.0_rk) &
+                   ** rn_lyoco3) * rday
    end subroutine sediment_remineralisation
 
    subroutine limit_sediment_remineralisation(sed, dep_area, h, max_dt, sediment_floor_conc, rem, sediment_source)
