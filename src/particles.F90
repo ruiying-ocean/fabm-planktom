@@ -3,7 +3,7 @@
 module uea_particles
 
    use fabm_types, only: rk
-   use uea_shared, only: ntracer, jpfer, jpdoc, jpdsi, jpcal, jpara, jpsfe, jppoc, jpgoc, jphoc, &
+   use uea_shared, only: ntracer, jpfer, jpdoc, jpdsi, jpcal, jpara, jpsfe, jppoc, jpgoc, &
       rtrn, deg_kelvin
 
    implicit none
@@ -42,7 +42,7 @@ contains
       xkeq = 10.0_rk ** (17.27_rk - 1565.7_rk / (temp + deg_kelvin))
       lig_b = 1.0_rk + ligand * xkeq - xkeq * tr(jpfer)
       xfeequi = (-lig_b + sqrt(lig_b ** 2 + 4.0_rk * tr(jpfer) * xkeq)) / (2.0_rk * xkeq)
-      totprt = tr(jppoc) + tr(jpgoc) + tr(jphoc) + tr(jpcal) + tr(jpdsi)
+      totprt = tr(jppoc) + tr(jpgoc) + tr(jpcal) + tr(jpdsi)
       xlam1b = rn_scmfer + rn_scofer * totprt * 1.0e6_rk
       xscave = xfeequi * xlam1b
    end subroutine iron_scavenging

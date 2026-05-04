@@ -184,3 +184,14 @@ Reference timing on UVic 2.8° (6,386 wet points, 19 levels): 2-yr integration t
 ### Provenance
 
 The `surface_air_pressure` dependency was added to `uea/planktom` in commit `eaf9a33` so TMM/host drivers can supply real surface pressure (Pa) following the PISCES `carbonate_chemistry`/`oxygen` pattern; without it the model falls back to `default_atm_pressure` (default 101325 Pa).
+
+
+## TODO
+small negative ufe value can't pass without repair
+Riverin?
+exponential temperature response?
+
+Optional:
+PISCES iron?
+variable C:P ratio?
+size-based parameters?
