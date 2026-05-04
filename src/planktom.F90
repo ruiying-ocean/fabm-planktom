@@ -136,7 +136,7 @@ contains
       call self%get_parameter(self%active_carbonate_chemistry, 'active_carbonate_chemistry', '', &
          'activate carbonate speciation and CaCO3 dissolution', default=.true.)
       call self%get_parameter(self%active_air_sea_exchange, 'active_air_sea_exchange', '', &
-         'activate PlankTOM bgcflx CO2 and O2 air-sea exchange at the surface', default=.true.)
+         'activate PlankTOM bgcflx CO2 and O2 air-sea exchange at the surface', default=.false.)
       call self%get_parameter(self%active_sediment, 'active_sediment', '', &
          'activate PlankTOM bottom sediment pools and remineralisation', default=.true.)
       call self%get_parameter(self%variable_sinking, 'variable_sinking', '', &
@@ -259,6 +259,7 @@ contains
       real(rk) :: tr(ntracer), dy(ntracer)
       real(rk) :: zoo(nzoo), phy(nphy), phy_fe(nphy), phy_chl(nphy)
       real(rk) :: temp, par, sal, pres, dens, total_phyto, total_zoo, total_chl, npp
+      real(rk) :: ws_poc, ws_goc, poc_export
       real(rk) :: tgf(npft), xlim6(nphy), quota_chl(nphy)
       real(rk) :: growth_c(nphy), growth_fe(nphy), growth_chl(nphy), docphy(nphy), phy_prod(nphy)
       real(rk) :: resphy_c(nphy), resphy_fe(nphy), resphy_chl(nphy)
@@ -598,10 +599,16 @@ contains
          total_phyto = sum(phy)
          total_zoo = sum(zoo)
          total_chl = sum(phy_chl)
+         call particle_sinking_speeds(tr(jpgoc), tr(jpcal), tr(jpara), tr(jpdsi), dens, &
+            self%variable_sinking, self%rn_snkpoc, self%rn_snkgoc, self%rn_sisgoc, self%rn_siegoc, &
+            self%rn_snkmax, ws_poc, ws_goc)
+         poc_export = (tr(jppoc) * ws_poc + tr(jpgoc) * ws_goc) * 1000.0_rk
+
          _SET_DIAGNOSTIC_(self%id_total_phyto, total_phyto)
          _SET_DIAGNOSTIC_(self%id_total_zoo, total_zoo)
          _SET_DIAGNOSTIC_(self%id_total_chl, total_chl)
          _SET_DIAGNOSTIC_(self%id_npp, npp)
+         _SET_DIAGNOSTIC_(self%id_poc_export, poc_export)
          _SET_DIAGNOSTIC_(self%id_diag_par, par)
          _SET_DIAGNOSTIC_(self%id_diag_temp, temp)
          _SET_DIAGNOSTIC_(self%id_ph, ph)
@@ -1493,9 +1500,6 @@ contains
          _ADD_VERTICAL_VELOCITY_(self%id(jpcal), -ws_goc)
          _ADD_VERTICAL_VELOCITY_(self%id(jpara), -ws_goc)
          _ADD_VERTICAL_VELOCITY_(self%id(jpdsi), -ws_goc)
-
-         ! tr in mol/L * 1000 -> mol/m3; * ws [m/s] -> mol/m2/s.
-         _SET_DIAGNOSTIC_(self%id_poc_export, (tr_poc * ws_poc + tr_goc * ws_goc) * 1000.0_rk)
       _LOOP_END_
    end subroutine get_vertical_movement
 
