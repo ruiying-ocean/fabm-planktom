@@ -13,15 +13,15 @@ module uea_grazing
 
 contains
 
-   subroutine zooplankton_grazing(poc, goc, bac, sfe, bfe, gon, zoo, phy, phy_fe, temp, tgf, &
+   subroutine zooplankton_grazing(poc, goc, hoc, bac, sfe, bfe, ufe, gon, zoo, phy, phy_fe, temp, tgf, &
       ferat3, nn_morsqu, rn_prfzoo, rn_ggezoo, rn_unazoo, rn_grazoo, rn_grkzoo, rn_reszoo, rn_retzoo, &
       rn_morgel, rn_morcru, rn_motgel, rn_motcru, rn_gramin, rn_holexp, graze, grazoc, grazof, &
       reszoo_c, mgezoo, grapoc, grarem, grafer, torgel, torcru, grazon)
-      ! Food index layout (nfood=14, HOC removed):
-      !   1=poc, 2=goc, 3=bac,
-      !   4=pro, 5=pte, 6=mes, 7=gel, 8=cru,
-      !   9=dia, 10=mix, 11=coc, 12=pic, 13=pha, 14=fix.
-      real(rk), intent(in)  :: poc, goc, bac, sfe, bfe, gon
+      ! Food index layout (nfood=15):
+      !   1=poc, 2=goc, 3=hoc, 4=bac,
+      !   5=pro, 6=pte, 7=mes, 8=gel, 9=cru,
+      !   10=dia, 11=mix, 12=coc, 13=pic, 14=pha, 15=fix.
+      real(rk), intent(in)  :: poc, goc, hoc, bac, sfe, bfe, ufe, gon
       real(rk), intent(in)  :: zoo(nzoo), phy(nphy), phy_fe(nphy), temp, tgf(npft), ferat3
       integer,  intent(in)  :: nn_morsqu
       real(rk), intent(in)  :: rn_prfzoo(nfood, nzoo), rn_ggezoo(nzoo), rn_unazoo(nzoo)
@@ -39,12 +39,13 @@ contains
       food = 0.0_rk
       food(1) = poc
       food(2) = goc
-      food(3) = bac
+      food(3) = hoc
+      food(4) = bac
       do iz = 1, nzoo
-         food(3 + iz) = zoo(iz)
+         food(4 + iz) = zoo(iz)
       end do
       do ifood = 1, nphy
-         food(8 + ifood) = phy(ifood)
+         food(9 + ifood) = phy(ifood)
       end do
       cmp_food = max(food - rn_gramin, 0.0_rk)
 
@@ -71,7 +72,7 @@ contains
       do iz = 1, nzoo
          reszoo_c(iz) = rn_reszoo(iz) * (rn_retzoo(iz) ** temp) * max(zoo(iz) - rn_gramin, 0.0_rk)
       end do
-      call update_grazing_fluxes(poc, goc, sfe, bfe, gon, phy, phy_fe, ferat3, &
+      call update_grazing_fluxes(poc, goc, hoc, sfe, bfe, ufe, gon, phy, phy_fe, ferat3, &
          rn_ggezoo, rn_unazoo, reszoo_c, graze, grazoc, grazof, mgezoo, grapoc, grarem, &
          grafer, grazon=grazon)
 
@@ -87,9 +88,9 @@ contains
       end if
    end subroutine zooplankton_grazing
 
-   subroutine update_grazing_fluxes(poc, goc, sfe, bfe, gon, phy, phy_fe, ferat3, &
+   subroutine update_grazing_fluxes(poc, goc, hoc, sfe, bfe, ufe, gon, phy, phy_fe, ferat3, &
       rn_ggezoo, rn_unazoo, reszoo_c, graze, grazoc, grazof, mgezoo, grapoc, grarem, grafer, grazon)
-      real(rk), intent(in)  :: poc, goc, sfe, bfe, gon
+      real(rk), intent(in)  :: poc, goc, hoc, sfe, bfe, ufe, gon
       real(rk), intent(in)  :: phy(nphy), phy_fe(nphy), ferat3
       real(rk), intent(in)  :: rn_ggezoo(nzoo), rn_unazoo(nzoo), reszoo_c(nzoo)
       real(rk), intent(in)  :: graze(nfood, nzoo)
@@ -103,9 +104,10 @@ contains
       fec_food = 0.0_rk
       fec_food(1) = sfe / (poc + rtrn)
       fec_food(2) = bfe / (goc + rtrn)
-      fec_food(3:8) = ferat3
+      fec_food(3) = ufe / (hoc + rtrn)
+      fec_food(4:9) = ferat3
       do ifood = 1, nphy
-         fec_food(8 + ifood) = phy_fe(ifood) / (phy(ifood) + rtrn)
+         fec_food(9 + ifood) = phy_fe(ifood) / (phy(ifood) + rtrn)
       end do
 
       if (present(grazon)) then

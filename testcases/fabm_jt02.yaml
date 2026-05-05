@@ -328,13 +328,10 @@ instances:
       rn_ag6doc: 3.9e3
       rn_ag7doc: 1.0e3
       rn_turbf: 1.0
-      # ----- particle sinking (used by sediment module) -----
+      # ----- particle sinking (also configured on the pom_small / pom_large / pom_huge instances) -----
       rn_snkpoc: 10.0
-      rn_snkhoc: 150.0
       rn_snkgoc: 50.0
-      rn_sisgoc: 0.0303
-      rn_siegoc: 0.6923
-      rn_snkmax: 150.0
+      rn_snkhoc: 150.0
       # ----- iron solubility, scavenging, ligand -----
       rn_fersol: 0.01
       rn_silsol: 0.075
@@ -355,6 +352,16 @@ instances:
       rn_lysara: 0.253
     coupling:
       etot: optics/etot
+      poc: pom_small/c
+      sfe: pom_small/fe
+      goc: pom_large/c
+      gon: pom_large/n
+      bfe: pom_large/fe
+      hoc: pom_huge/c
+      ufe: pom_huge/fe
+      cal: pom_large/cal
+      ara: pom_large/ara
+      dsi: pom_large/si
     initialization:
       tal: 2.4e-3
       oxy: 200.0e-6
@@ -364,10 +371,6 @@ instances:
       sil: 5.0e-6
       fer: 0.5e-9
       doc: 50.0e-6
-      poc: 0.5e-6
-      goc: 0.1e-6
-      hoc: 0.05e-6
-      dsi: 0.5e-6
       bac: 0.5e-6
       pro: 0.05e-6
       pte: 0.05e-6
@@ -387,3 +390,47 @@ instances:
       hfe: 0.43e-12
       ffe: 0.43e-12
       bsi: 6.5e-9
+  pom_small:
+    model: uea/pom
+    parameters:
+      has_n: false
+      has_fe: true
+      ws: 10.0
+      initial_c: 0.5e-6
+      initial_fe: 1.0e-12
+    coupling:
+      bc: planktom/sed_poc
+      bfe: planktom/sed_sfe
+  pom_large:
+    model: uea/pom
+    parameters:
+      has_n: true
+      has_fe: true
+      has_cal: true
+      has_ara: true
+      has_si: true
+      ws: 50.0
+      initial_c: 0.1e-6
+      initial_n: 0.0
+      initial_fe: 2.0e-13
+      initial_cal: 0.0
+      initial_ara: 0.0
+      initial_si: 0.5e-6
+    coupling:
+      bc:   planktom/sed_goc
+      bn:   planktom/sed_gon
+      bfe:  planktom/sed_bfe
+      bcal: planktom/sed_cal
+      bara: planktom/sed_ara
+      bsi:  planktom/sed_dsi
+  pom_huge:
+    model: uea/pom
+    parameters:
+      has_n: false
+      has_fe: true
+      ws: 150.0
+      initial_c: 0.05e-6
+      initial_fe: 1.0e-13
+    coupling:
+      bc:  planktom/sed_hoc
+      bfe: planktom/sed_ufe

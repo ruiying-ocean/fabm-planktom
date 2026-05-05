@@ -5,7 +5,7 @@ module uea_planktom
    use fabm_types
    use uea_shared, only: total_chlorophyll, ntracer, nzoo, nphy, npft, nfood, &
       jptal, jpoxy, jpdic, jpdin, jpsil, jppo4, jpfer, jpdoc, jpdsi, jpcal, jpara, jpgon, &
-      jpsfe, jpbfe, jppoc, jpgoc, jpbac, jppro, jppte, jpmes, jpgel, jpcru, &
+      jpsfe, jpbfe, jpufe, jppoc, jpgoc, jphoc, jpbac, jppro, jppte, jpmes, jpgel, jpcru, &
       jpdia, jpmix, jpcoc, jppic, jppha, jpfix, jpdfe, jpnfe, jpcfe, jppfe, jphfe, jpffe, &
       jpdch, jpnch, jpcch, jppch, jphch, jpfch, jpbsi, &
       rday, rtrn, deg_kelvin, redfield_nc, redfield_pc, rato2c, alknut, temzer
@@ -26,11 +26,13 @@ module uea_planktom
       type (type_state_variable_id) :: id(ntracer)
       type (type_bottom_state_variable_id) :: id_sed(ntracer)
       ! State dependencies for particles owned by uea_pom (pom_small: poc, sfe;
-      ! pom_large: goc, gon, bfe, cal, ara, dsi). The big BGC do-loop reads
-      ! and writes these via state dependencies; FABM aggregates _ADD_SOURCE_
-      ! calls to a state_dependency into the underlying state variable.
+      ! pom_large: goc, gon, bfe, cal, ara, dsi; pom_huge: hoc, ufe). The big
+      ! BGC do-loop reads and writes these via state dependencies; FABM
+      ! aggregates _ADD_SOURCE_ calls to a state_dependency into the
+      ! underlying state variable.
       type (type_state_variable_id) :: id_poc, id_sfe
       type (type_state_variable_id) :: id_goc, id_gon, id_bfe
+      type (type_state_variable_id) :: id_hoc, id_ufe
       type (type_state_variable_id) :: id_cal, id_ara, id_dsi
 
       type (type_dependency_id) :: id_temp, id_par, id_etot, id_salt, id_pres, id_dens, id_cell_thickness, id_depth
@@ -58,14 +60,14 @@ module uea_planktom
       real(rk) :: ferat3
 
       integer  :: nn_morsqu, nn_sizzoo(nzoo)
-      real(rk) :: rn_bmsdet(3), rn_bmspft(nfood), rn_prfzoo(nfood, nzoo)
+      real(rk) :: rn_bmsdet(4), rn_bmspft(nfood), rn_prfzoo(nfood, nzoo)
       real(rk) :: rn_ggezoo(nzoo), rn_sigzoo(nzoo), rn_unazoo(nzoo)
       real(rk) :: rn_grazoo(nzoo), rn_grkzoo(nzoo)
       real(rk) :: rn_reszoo(nzoo), rn_retzoo(nzoo)
       real(rk) :: rn_morgel, rn_morcru, rn_motgel, rn_motcru
       real(rk) :: rn_grabac, rn_ggebac, rn_ggtbac, rn_kmobac, rn_kmfbac
       real(rk) :: rn_resbac, rn_retbac, rn_rembac
-      real(rk) :: rn_gbadoc, rn_gbapoc, rn_gbagoc, rn_gbagon
+      real(rk) :: rn_gbadoc, rn_gbapoc, rn_gbagoc, rn_gbahoc, rn_gbagon
       real(rk) :: rn_denno3
       real(rk) :: rn_gramin, rn_holexp
 
@@ -82,7 +84,7 @@ module uea_planktom
       real(rk) :: rn_ag5doc, rn_ag6doc, rn_ag7doc, rn_turbf
       real(rk) :: rn_scofer, rn_scmfer
       real(rk) :: rn_ligfrn, rn_ligfrs, rn_ligdpn, rn_ligdps, rn_liglat
-      real(rk) :: rn_snkpoc, rn_snkgoc
+      real(rk) :: rn_snkpoc, rn_snkgoc, rn_snkhoc
       real(rk) :: rn_fer_target
    contains
       procedure :: initialize
@@ -101,7 +103,7 @@ contains
 
       character(len=8), parameter :: names(ntracer) = [character(len=8) :: &
          'tal', 'oxy', 'dic', 'din', 'sil', 'po4', 'fer', &
-         'doc', 'dsi', 'cal', 'ara', 'gon', 'sfe', 'bfe', 'poc', 'goc', &
+         'doc', 'dsi', 'cal', 'ara', 'gon', 'sfe', 'bfe', 'ufe', 'poc', 'goc', 'hoc', &
          'bac', 'pro', 'pte', 'mes', 'gel', 'cru', &
          'dia', 'mix', 'coc', 'pic', 'pha', 'fix', &
          'dfe', 'nfe', 'cfe', 'pfe', 'hfe', 'ffe', &
@@ -110,7 +112,7 @@ contains
       character(len=16), parameter :: units(ntracer) = [character(len=16) :: &
          'mol eq L-1', 'mol O2 L-1', 'mol C L-1', 'mol N L-1', 'mol Si L-1', 'mol P L-1', 'mol Fe L-1', &
          'mol C L-1', 'mol Si L-1', 'mol C L-1', 'mol C L-1', 'mol N L-1', 'mol Fe L-1', 'mol Fe L-1', &
-         'mol C L-1', 'mol C L-1', &
+         'mol Fe L-1', 'mol C L-1', 'mol C L-1', 'mol C L-1', &
          'mol C L-1', 'mol C L-1', 'mol C L-1', 'mol C L-1', 'mol C L-1', 'mol C L-1', &
          'mol C L-1', 'mol C L-1', 'mol C L-1', 'mol C L-1', 'mol C L-1', 'mol C L-1', &
          'mol Fe L-1', 'mol Fe L-1', 'mol Fe L-1', 'mol Fe L-1', 'mol Fe L-1', 'mol Fe L-1', &
@@ -118,7 +120,7 @@ contains
 
       character(len=16), parameter :: bottom_units(ntracer) = [character(len=16) :: &
          '', '', '', '', '', '', '', '', 'mol Si m-2', 'mol C m-2', 'mol C m-2', 'mol N m-2', &
-         'mol Fe m-2', 'mol Fe m-2', 'mol C m-2', 'mol C m-2', &
+         'mol Fe m-2', 'mol Fe m-2', 'mol Fe m-2', 'mol C m-2', 'mol C m-2', 'mol C m-2', &
          '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']
 
       character(len=72), parameter :: long_names(ntracer) = [character(len=72) :: &
@@ -127,7 +129,9 @@ contains
          'dissolved organic carbon', 'detrital silicate', 'calcite', 'aragonite', &
          'nitrogen in large particulate organic matter', &
          'iron in small particulate organic matter', 'iron in large particulate organic matter', &
+         'iron in huge particulate organic matter', &
          'small particulate organic carbon', 'large particulate organic carbon', &
+         'huge particulate organic carbon', &
          'bacteria carbon', 'protozooplankton carbon', 'pteropod carbon', &
          'mesozooplankton carbon', 'gelatinous zooplankton carbon', 'crustacean carbon', &
          'diatom carbon', 'mixed phytoplankton carbon', 'coccolithophore carbon', &
@@ -183,8 +187,8 @@ contains
 
       do i = 1, ntracer
          select case (i)
-         case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jpcal, jpara, jpdsi)
-            ! Owned by uea_pom (pom_small or pom_large) — registered as state dependencies below.
+         case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jphoc, jpufe, jpcal, jpara, jpdsi)
+            ! Owned by uea_pom (pom_small / pom_large / pom_huge) — registered as state dependencies below.
             cycle
          case (jptal)
             call self%register_state_variable(self%id(i), trim(names(i)), trim(units(i)), trim(long_names(i)), &
@@ -205,12 +209,14 @@ contains
       call self%register_state_dependency(self%id_goc, 'goc', 'mol C L-1',  'large particulate organic carbon')
       call self%register_state_dependency(self%id_gon, 'gon', 'mol N L-1',  'nitrogen in large particulate organic matter')
       call self%register_state_dependency(self%id_bfe, 'bfe', 'mol Fe L-1', 'iron in large particulate organic matter')
+      call self%register_state_dependency(self%id_hoc, 'hoc', 'mol C L-1',  'huge particulate organic carbon')
+      call self%register_state_dependency(self%id_ufe, 'ufe', 'mol Fe L-1', 'iron in huge particulate organic matter')
       call self%register_state_dependency(self%id_cal, 'cal', 'mol C L-1',  'calcite')
       call self%register_state_dependency(self%id_ara, 'ara', 'mol C L-1',  'aragonite')
       call self%register_state_dependency(self%id_dsi, 'dsi', 'mol Si L-1', 'detrital silicate')
 
       if (self%active_sediment) then
-         do i = jpdsi, jpgoc
+         do i = jpdsi, jphoc
             call self%register_state_variable(self%id_sed(i), 'sed_' // trim(names(i)), trim(bottom_units(i)), &
                'sediment pool of ' // trim(long_names(i)), initial_value=0.0_rk, minimum=0.0_rk)
          end do
@@ -273,26 +279,26 @@ contains
       real(rk) :: tr(ntracer), dy(ntracer)
       real(rk) :: zoo(nzoo), phy(nphy), phy_fe(nphy), phy_chl(nphy)
       real(rk) :: temp, par, sal, pres, dens, total_phyto, total_zoo, total_chl, npp
-      real(rk) :: ws_poc, ws_goc, poc_export
+      real(rk) :: ws_poc, ws_goc, ws_hoc, poc_export
       real(rk) :: tgf(npft), xlim6(nphy), quota_chl(nphy)
       real(rk) :: growth_c(nphy), growth_fe(nphy), growth_chl(nphy), docphy(nphy), phy_prod(nphy)
       real(rk) :: resphy_c(nphy), resphy_fe(nphy), resphy_chl(nphy)
       real(rk) :: graze(nfood, nzoo), grazoc(nzoo), grazof(nzoo), grazon(nzoo)
       real(rk) :: reszoo_c(nzoo), mgezoo(nzoo), grapoc(nzoo), grarem(nzoo), grafer(nzoo)
       real(rk) :: torgel, torcru
-      real(rk) :: remdoc, rempoc, remgoc, remsfe, rembfe, remgon
+      real(rk) :: remdoc, rempoc, remgoc, remhoc, remsfe, rembfe, remufe, remgon
       real(rk) :: bactge, resbac, ubafer, rbafer
       real(rk) :: consum_total, organic_respiration, consump, bac_growth, si_uptake, si_remin, dsi_remin_rate
       real(rk) :: nitrfac, delo2, denitr
       real(rk) :: zsi_eq, zsi_sat, xagg, xaggfe, xaggdoc, xaggdoc2
-      real(rk) :: xscave, xscave_to_sfe, xscave_to_bfe
+      real(rk) :: xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe
       real(rk) :: cell_lat, cell_depth, ligfer, maxlig, ligz
       real(rk) :: din_uptake, din_regen, po4_uptake, po4_regen
       real(rk) :: limiter_dt_days, nutrient_demand, nutrient_available, limiter_scale, max_dt
       real(rk) :: fe_uptake, fe_regen, grarem_doc, phy_grazed, fe_grazed, chl_grazed
-      real(rk) :: poc_grazed, goc_grazed
-      real(rk) :: grapoc_to_poc, grapoc_to_goc
-      real(rk) :: sfe_in, bfe_in, gon_in, z_grazed, dinlim_fix, fix_from_din
+      real(rk) :: poc_grazed, goc_grazed, hoc_grazed
+      real(rk) :: grapoc_to_poc, grapoc_to_goc, grapoc_to_hoc
+      real(rk) :: sfe_in, bfe_in, ufe_in, gon_in, z_grazed, dinlim_fix, fix_from_din
       real(rk) :: bsi, bsi_loss, caco3_prod, caco3_diss, loscal, losara, prcaca, proara
       real(rk) :: hi, ph, co3, hco3, omega_cal, omega_ara, carbonate_diss
       real(rk) :: remcal, remara, ak13, ak23, akb3, akw3, aksp, aksara, borat
@@ -310,7 +316,7 @@ contains
          tr = 0.0_rk
          do i = 1, ntracer
             select case (i)
-            case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jpcal, jpara, jpdsi)
+            case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jphoc, jpufe, jpcal, jpara, jpdsi)
                cycle
             end select
             _GET_(self%id(i), tr(i))
@@ -320,6 +326,8 @@ contains
          _GET_(self%id_goc, tr(jpgoc))
          _GET_(self%id_gon, tr(jpgon))
          _GET_(self%id_bfe, tr(jpbfe))
+         _GET_(self%id_hoc, tr(jphoc))
+         _GET_(self%id_ufe, tr(jpufe))
          _GET_(self%id_cal, tr(jpcal))
          _GET_(self%id_ara, tr(jpara))
          _GET_(self%id_dsi, tr(jpdsi))
@@ -385,20 +393,20 @@ contains
                self%rn_ferbsi, self%rn_silbsi, self%rn_kmsbsi, self%rn_bsidia, tgf, xlim6, quota_chl, &
                growth_c, growth_fe, growth_chl, docphy, resphy_c, resphy_fe, resphy_chl, si_uptake)
 
-            call zooplankton_grazing(tr(jppoc), tr(jpgoc), tr(jpbac), tr(jpsfe), tr(jpbfe), &
-               tr(jpgon), zoo, phy, phy_fe, temp, tgf, self%ferat3, self%nn_morsqu, &
+            call zooplankton_grazing(tr(jppoc), tr(jpgoc), tr(jphoc), tr(jpbac), tr(jpsfe), tr(jpbfe), &
+               tr(jpufe), tr(jpgon), zoo, phy, phy_fe, temp, tgf, self%ferat3, self%nn_morsqu, &
                self%rn_prfzoo, self%rn_ggezoo, self%rn_unazoo, self%rn_grazoo, self%rn_grkzoo, &
                self%rn_reszoo, self%rn_retzoo, self%rn_morgel, self%rn_morcru, self%rn_motgel, &
                self%rn_motcru, self%rn_gramin, self%rn_holexp, graze, grazoc, grazof, reszoo_c, &
                mgezoo, grapoc, grarem, grafer, torgel, torcru, grazon=grazon)
 
-            call bacterial_remineralisation(tr(jpdoc), tr(jppoc), tr(jpgoc), tr(jpsfe), tr(jpbfe), &
-               tr(jpgon), tr(jpfer), tr(jpoxy), tr(jpbac), temp, tgf(1), self%ferat3, &
+            call bacterial_remineralisation(tr(jpdoc), tr(jppoc), tr(jpgoc), tr(jphoc), tr(jpsfe), tr(jpbfe), &
+               tr(jpufe), tr(jpgon), tr(jpfer), tr(jpoxy), tr(jpbac), temp, tgf(1), self%ferat3, &
                self%rn_grabac, self%rn_rembac, self%rn_kmobac, self%rn_gbadoc, self%rn_gbapoc, &
-               self%rn_gbagoc, self%rn_gbagon, self%rn_ggebac, self%rn_ggtbac, &
-               self%rn_kmfbac, self%rn_resbac, self%rn_retbac, remdoc, rempoc, remgoc, &
-               remsfe, rembfe, bactge, resbac, ubafer, rbafer, consum_total, remgon=remgon)
-            bac_growth = bactge * (remdoc + rempoc + remgoc)
+               self%rn_gbagoc, self%rn_gbahoc, self%rn_gbagon, self%rn_ggebac, self%rn_ggtbac, &
+               self%rn_kmfbac, self%rn_resbac, self%rn_retbac, remdoc, rempoc, remgoc, remhoc, &
+               remsfe, rembfe, remufe, bactge, resbac, ubafer, rbafer, consum_total, remgon=remgon)
+            bac_growth = bactge * (remdoc + rempoc + remgoc + remhoc)
             organic_respiration = consum_total + sum(resphy_c) + sum(reszoo_c) + sum(grarem * self%rn_sigzoo)
             ! consump matches bgcbio.F90:212: PFT respiration + DOC/POC/HOC bacterial uptake,
             ! with the bulk GOC carbon contribution replaced by the variable-N:C remgon flux
@@ -439,13 +447,13 @@ contains
 
             call limit_phyto_bacteria_losses(limiter_dt_days, phy, phy_fe, phy_chl, tr(jpbac), &
                growth_c, growth_fe, growth_chl, resphy_c, resphy_fe, resphy_chl, bac_growth, resbac, graze)
-            call update_grazing_fluxes(tr(jppoc), tr(jpgoc), tr(jpsfe), tr(jpbfe), &
+            call update_grazing_fluxes(tr(jppoc), tr(jpgoc), tr(jphoc), tr(jpsfe), tr(jpbfe), tr(jpufe), &
                tr(jpgon), phy, phy_fe, self%ferat3, self%rn_ggezoo, self%rn_unazoo, reszoo_c, graze, &
                grazoc, grazof, mgezoo, grapoc, grarem, grafer, grazon=grazon)
             call limit_zoo_losses(limiter_dt_days, self%rn_gramin, zoo, reszoo_c, mgezoo, grazoc, &
                graze, torgel, torcru)
 
-            consum_total = (1.0_rk - bactge) * (remdoc + rempoc + remgoc) + resbac / 3.0_rk
+            consum_total = (1.0_rk - bactge) * (remdoc + rempoc + remgoc + remhoc) + resbac / 3.0_rk
             organic_respiration = consum_total + sum(resphy_c) + sum(reszoo_c) + sum(grarem * self%rn_sigzoo)
             consump = organic_respiration - remgoc + remgon / redfield_nc
 
@@ -476,7 +484,7 @@ contains
                + 0.775_rk * ((1.0_rk + temp / 400.0_rk) ** 4 * zsi_sat) ** 9)
             si_remin = dsi_remin_rate * tr(jpdsi)
             bsi = tr(jpbsi)
-            bsi_loss = (resphy_c(1) + sum(graze(9, :))) * bsi / (phy(1) + rtrn)
+            bsi_loss = (resphy_c(1) + sum(graze(10, :))) * bsi / (phy(1) + rtrn)
             dy(jpsil) = dy(jpsil) - si_uptake + si_remin
             dy(jpbsi) = dy(jpbsi) + si_uptake - bsi_loss
             dy(jpdsi) = dy(jpdsi) + bsi_loss - si_remin
@@ -501,7 +509,7 @@ contains
             fe_regen = sum(grafer) + sum(resphy_fe) + sum(reszoo_c) * self%ferat3 + rbafer
             fe_uptake = sum(growth_fe)
             call iron_demand(tr, temp, ligfer, self%rn_scmfer, self%rn_scofer, limiter_dt_days, &
-               fe_uptake, ubafer, fe_regen, xscave, xscave_to_sfe, xscave_to_bfe, limiter_scale)
+               fe_uptake, ubafer, fe_regen, xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe, limiter_scale)
             if (limiter_scale < 1.0_rk) then
                growth_c   = growth_c   * limiter_scale
                growth_fe  = growth_fe  * limiter_scale
@@ -518,47 +526,47 @@ contains
 
             grapoc_to_poc = 0.0_rk
             grapoc_to_goc = 0.0_rk
+            grapoc_to_hoc = 0.0_rk
             sfe_in = 0.0_rk
             bfe_in = 0.0_rk
+            ufe_in = 0.0_rk
             gon_in = 0.0_rk
             do iz = 1, nzoo
                select case (self%nn_sizzoo(iz))
                case (0)
                   grapoc_to_poc = grapoc_to_poc + grapoc(iz)
                   sfe_in = sfe_in + grapoc(iz) * grazof(iz) / (grazoc(iz) + rtrn)
-               case default
-                  ! Faecal pellet sizes 1 (GOC) and 2 (former HOC) both go to GOC.
+               case (1)
                   grapoc_to_goc = grapoc_to_goc + grapoc(iz)
                   bfe_in = bfe_in + grapoc(iz) * grazof(iz) / (grazoc(iz) + rtrn)
                   gon_in = gon_in + grapoc(iz) * grazon(iz) / (grazoc(iz) + rtrn)
+               case default
+                  grapoc_to_hoc = grapoc_to_hoc + grapoc(iz)
+                  ufe_in = ufe_in + grapoc(iz) * grazof(iz) / (grazoc(iz) + rtrn)
                end select
             end do
 
-            ! food index 3 was HOC (removed); food(3) is now BAC. graze indices for
-            ! zoo and phyto have shifted down by 1 throughout this routine.
             poc_grazed = sum(graze(1, :))
             goc_grazed = sum(graze(2, :))
-            ! gel/cru mortality (torgel/torcru) used to feed HOC; with HOC removed
-            ! it now flows into GOC. Iron equivalent (torgel+torcru)*ferat3 goes to bfe.
+            hoc_grazed = sum(graze(3, :))
+            ! gel/cru mortality (torgel/torcru) feeds HOC; iron equivalent goes to UFE.
+            ! HOC carries implicit Redfield N, so its remin contributes to DIN via
+            ! bacterial consum_total -> din_regen pathway (no GON term needed here).
             dy(jppoc) = dy(jppoc) + grapoc_to_poc - rempoc - poc_grazed - xagg + xaggdoc
-            dy(jpgoc) = dy(jpgoc) + grapoc_to_goc + torgel + torcru - remgoc - goc_grazed &
-                      + xagg + xaggdoc2
-            ! gel/cru mortality C goes to GOC (was HOC); zoo biomass is implicit
-            ! Redfield N:C, so the matching N flux must enter GON or it leaks. NEMO
-            ! had implicit closure via HOC remineralisation releasing Redfield N
-            ! into DIN (bgcbio.F90:201-202 consum, then consump*ratn2c).
+            dy(jpgoc) = dy(jpgoc) + grapoc_to_goc - remgoc - goc_grazed + xagg + xaggdoc2
+            dy(jphoc) = dy(jphoc) + grapoc_to_hoc + torgel + torcru - remhoc - hoc_grazed
             dy(jpgon) = dy(jpgon) + gon_in - remgon - goc_grazed * tr(jpgon) / (tr(jpgoc) + rtrn) &
-                      + (xagg + xaggdoc2 + torgel + torcru) * redfield_nc
+                      + (xagg + xaggdoc2) * redfield_nc
 
-            call iron_particle_dy(tr, limiter_dt_days, self%ferat3, sfe_in, bfe_in, &
-               remsfe, rembfe, xaggfe, torgel, torcru, poc_grazed, goc_grazed, &
-               xscave_to_sfe, xscave_to_bfe, dy(jpsfe), dy(jpbfe))
+            call iron_particle_dy(tr, limiter_dt_days, self%ferat3, sfe_in, bfe_in, ufe_in, &
+               remsfe, rembfe, remufe, xaggfe, torgel, torcru, poc_grazed, goc_grazed, hoc_grazed, &
+               xscave_to_sfe, xscave_to_bfe, xscave_to_ufe, dy(jpsfe), dy(jpbfe), dy(jpufe))
 
-            dy(jpbac) = dy(jpbac) + bac_growth - resbac - sum(graze(3, :))
+            dy(jpbac) = dy(jpbac) + bac_growth - resbac - sum(graze(4, :))
 
             dy_zoo = 0.0_rk
             do iz = 1, nzoo
-               z_grazed = sum(graze(3 + iz, :))
+               z_grazed = sum(graze(4 + iz, :))
                dy_zoo(iz) = dy_zoo(iz) + mgezoo(iz) * grazoc(iz) - reszoo_c(iz) - z_grazed
             end do
             dy_zoo(4) = dy_zoo(4) - torgel
@@ -571,7 +579,7 @@ contains
             dy_phy_fe = 0.0_rk
             dy_phy_chl = 0.0_rk
             do i = 1, nphy
-               phy_grazed = sum(graze(8 + i, :))
+               phy_grazed = sum(graze(9 + i, :))
                dy_phy(i) = dy_phy(i) + growth_c(i) - resphy_c(i) - phy_grazed
                fe_grazed = phy_grazed * phy_fe(i) / (phy(i) + rtrn)
                chl_grazed = phy_grazed * phy_chl(i) / (phy(i) + rtrn)
@@ -585,9 +593,9 @@ contains
             end do
 
             prcaca = self%rn_coccal * growth_c(3)
-            loscal = self%rn_coccal * (resphy_c(3) + sum(graze(11, :)))
+            loscal = self%rn_coccal * (resphy_c(3) + sum(graze(12, :)))
             proara = self%rn_pteara * mgezoo(2) * grazoc(2)
-            losara = self%rn_pteara * (reszoo_c(2) + sum(graze(5, 3:nzoo)))
+            losara = self%rn_pteara * (reszoo_c(2) + sum(graze(6, 3:nzoo)))
             caco3_prod = prcaca + proara
             caco3_diss = self%rn_discal * loscal + self%rn_disara * losara
             dy(jpcal) = dy(jpcal) + (1.0_rk - self%rn_discal) * loscal
@@ -637,7 +645,7 @@ contains
 
          do i = 1, ntracer
             select case (i)
-            case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jpcal, jpara, jpdsi)
+            case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jphoc, jpufe, jpcal, jpara, jpdsi)
                cycle
             end select
             _ADD_SOURCE_(self%id(i), dy(i) / rday)
@@ -647,6 +655,8 @@ contains
          _ADD_SOURCE_(self%id_goc, dy(jpgoc) / rday)
          _ADD_SOURCE_(self%id_gon, dy(jpgon) / rday)
          _ADD_SOURCE_(self%id_bfe, dy(jpbfe) / rday)
+         _ADD_SOURCE_(self%id_hoc, dy(jphoc) / rday)
+         _ADD_SOURCE_(self%id_ufe, dy(jpufe) / rday)
          _ADD_SOURCE_(self%id_cal, dy(jpcal) / rday)
          _ADD_SOURCE_(self%id_ara, dy(jpara) / rday)
          _ADD_SOURCE_(self%id_dsi, dy(jpdsi) / rday)
@@ -656,7 +666,8 @@ contains
          total_chl = sum(phy_chl)
          ws_poc = self%rn_snkpoc / rday
          ws_goc = self%rn_snkgoc / rday
-         poc_export = (tr(jppoc) * ws_poc + tr(jpgoc) * ws_goc) * 1000.0_rk
+         ws_hoc = self%rn_snkhoc / rday
+         poc_export = (tr(jppoc) * ws_poc + tr(jpgoc) * ws_goc + tr(jphoc) * ws_hoc) * 1000.0_rk
 
          _SET_DIAGNOSTIC_(self%id_total_phyto, total_phyto)
          _SET_DIAGNOSTIC_(self%id_total_zoo, total_zoo)
@@ -688,34 +699,34 @@ contains
       real(rk) :: candidate, loss, available, scale
 
       do i = 1, nphy
-         loss = resphy_c(i) + sum(graze(8 + i, :))
+         loss = resphy_c(i) + sum(graze(9 + i, :))
          candidate = phy(i) + (growth_c(i) - loss) * dt_days
          if (candidate < 0.0_rk) then
             resphy_c(i) = 0.0_rk
-            graze(8 + i, :) = 0.0_rk
+            graze(9 + i, :) = 0.0_rk
          end if
 
-         loss = resphy_fe(i) + sum(graze(8 + i, :)) * phy_fe(i) / (phy(i) + rtrn)
+         loss = resphy_fe(i) + sum(graze(9 + i, :)) * phy_fe(i) / (phy(i) + rtrn)
          candidate = phy_fe(i) + (growth_fe(i) - loss) * dt_days
          if (candidate < 0.0_rk) then
             resphy_fe(i) = 0.0_rk
-            graze(8 + i, :) = 0.0_rk
+            graze(9 + i, :) = 0.0_rk
          end if
 
-         loss = resphy_chl(i) + sum(graze(8 + i, :)) * phy_chl(i) / (phy(i) + rtrn)
+         loss = resphy_chl(i) + sum(graze(9 + i, :)) * phy_chl(i) / (phy(i) + rtrn)
          candidate = phy_chl(i) + (growth_chl(i) - loss) * dt_days
          if (candidate < 0.0_rk) then
             resphy_chl(i) = 0.0_rk
-            graze(8 + i, :) = 0.0_rk
+            graze(9 + i, :) = 0.0_rk
          end if
       end do
 
-      loss = resbac + sum(graze(3, :))
+      loss = resbac + sum(graze(4, :))
       available = bac + bac_growth * dt_days - 1.0e-10_rk
       if (loss * dt_days > available) then
          scale = max(0.0_rk, min(1.0_rk, available / (loss * dt_days + rtrn)))
          resbac = resbac * scale
-         graze(3, :) = graze(3, :) * scale
+         graze(4, :) = graze(4, :) * scale
       end if
    end subroutine limit_phyto_bacteria_losses
 
@@ -729,7 +740,7 @@ contains
       floor_conc = max(biomass_floor, 0.0_rk)
       do iz = 1, nzoo
          gain = mgezoo(iz) * grazoc(iz)
-         loss = reszoo_c(iz) + sum(graze(3 + iz, :))
+         loss = reszoo_c(iz) + sum(graze(4 + iz, :))
          if (iz == 4) loss = loss + torgel
          if (iz == 5) loss = loss + torcru
 
@@ -737,7 +748,7 @@ contains
          if (loss * dt_days > available) then
             scale = max(0.0_rk, min(1.0_rk, available / (loss * dt_days + rtrn)))
             reszoo_c(iz) = reszoo_c(iz) * scale
-            graze(3 + iz, :) = graze(3 + iz, :) * scale
+            graze(4 + iz, :) = graze(4 + iz, :) * scale
             if (iz == 4) torgel = torgel * scale
             if (iz == 5) torcru = torcru * scale
          end if
@@ -863,7 +874,7 @@ contains
       real(rk) :: tr(ntracer), sed(ntracer), sed_conc(ntracer), rem(ntracer)
       real(rk) :: dep_area(ntracer), sediment_source(ntracer)
       real(rk) :: temp, sal, pres, dens, h, max_dt
-      real(rk) :: ws_poc_eff, ws_goc_eff
+      real(rk) :: ws_poc_eff, ws_goc_eff, ws_hoc_eff
       real(rk) :: sil_flux, po4_flux, oxy_flux, din_flux, fer_flux, dic_flux, tal_flux
 
       if (.not. self%active_sediment) return
@@ -880,7 +891,7 @@ contains
          tr = 0.0_rk
          do i = 1, ntracer
             select case (i)
-            case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jpcal, jpara, jpdsi)
+            case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jphoc, jpufe, jpcal, jpara, jpdsi)
                cycle
             end select
             _GET_(self%id(i), tr(i))
@@ -890,6 +901,8 @@ contains
          _GET_(self%id_goc, tr(jpgoc))
          _GET_(self%id_gon, tr(jpgon))
          _GET_(self%id_bfe, tr(jpbfe))
+         _GET_(self%id_hoc, tr(jphoc))
+         _GET_(self%id_ufe, tr(jpufe))
          _GET_(self%id_cal, tr(jpcal))
          _GET_(self%id_ara, tr(jpara))
          _GET_(self%id_dsi, tr(jpdsi))
@@ -926,34 +939,38 @@ contains
 
          sed = 0.0_rk
          sed_conc = 0.0_rk
-         do i = jpdsi, jpgoc
+         do i = jpdsi, jphoc
             _GET_BOTTOM_(self%id_sed(i), sed(i))
             sed(i) = max(sed(i), 0.0_rk)
             sed_conc(i) = sed(i) / (1000.0_rk * h)
          end do
 
          ! Sediment deposition fluxes are issued by uea_pom%do_bottom on the
-         ! pom_small / pom_large instances. Here we only need dep_area (the
-         ! mol m-2 s-1 deposition rate) as input to the remineralisation
-         ! limiter, mirroring the same constant-ws CFL cap pom uses.
+         ! pom_small / pom_large / pom_huge instances. Here we only need
+         ! dep_area (the mol m-2 s-1 deposition rate) as input to the
+         ! remineralisation limiter, mirroring the same constant-ws CFL cap
+         ! pom uses.
          ws_poc_eff = min(0.99_rk * h / max_dt, self%rn_snkpoc / rday)
          ws_goc_eff = min(0.99_rk * h / max_dt, self%rn_snkgoc / rday)
+         ws_hoc_eff = min(0.99_rk * h / max_dt, self%rn_snkhoc / rday)
          dep_area = 0.0_rk
          dep_area(jppoc) = ws_poc_eff * tr(jppoc) * 1000.0_rk
          dep_area(jpsfe) = ws_poc_eff * tr(jpsfe) * 1000.0_rk
          dep_area(jpgoc) = ws_goc_eff * tr(jpgoc) * 1000.0_rk
          dep_area(jpgon) = ws_goc_eff * tr(jpgon) * 1000.0_rk
          dep_area(jpbfe) = ws_goc_eff * tr(jpbfe) * 1000.0_rk
+         dep_area(jphoc) = ws_hoc_eff * tr(jphoc) * 1000.0_rk
+         dep_area(jpufe) = ws_hoc_eff * tr(jpufe) * 1000.0_rk
          dep_area(jpcal) = ws_goc_eff * tr(jpcal) * 1000.0_rk
          dep_area(jpara) = ws_goc_eff * tr(jpara) * 1000.0_rk
          dep_area(jpdsi) = ws_goc_eff * tr(jpdsi) * 1000.0_rk
 
          call sediment_remineralisation(tr, sed_conc, temp, sal, pres, dens, self%rn_mutpft(1), self%rn_mudpft(1), &
-            self%rn_grabac, self%rn_rembac, self%rn_kmobac, self%rn_gbapoc, self%rn_gbagoc, self%rn_gbagon, &
-            self%rn_remdsi, self%rn_lyscal, self%rn_lysara, self%rn_lyoco3, rem)
+            self%rn_grabac, self%rn_rembac, self%rn_kmobac, self%rn_gbapoc, self%rn_gbagoc, self%rn_gbahoc, &
+            self%rn_gbagon, self%rn_remdsi, self%rn_lyscal, self%rn_lysara, self%rn_lyoco3, rem)
 
          call limit_sediment_remineralisation(sed, dep_area, h, max_dt, self%rn_gramin, rem, sediment_source)
-         do i = jpdsi, jpgoc
+         do i = jpdsi, jphoc
             _ADD_BOTTOM_SOURCE_(self%id_sed(i), sediment_source(i))
          end do
 
@@ -994,7 +1011,7 @@ contains
          initial_value = 50.0e-6_rk
       case (jpbac)
          initial_value = 0.5e-6_rk
-      ! poc, sfe, goc, gon, bfe, cal, ara, dsi initial values are set by uea_pom.
+      ! poc, sfe, goc, gon, bfe, hoc, ufe, cal, ara, dsi initial values are set by uea_pom.
       case (jppro:jpfix)
          initial_value = 0.05e-6_rk
       case (jpdfe:jpffe)
@@ -1024,21 +1041,21 @@ contains
 
       call add_c(self, jpdic, 1.0_rk)
       call add_c(self, jpdoc, 1.0_rk)
-      ! poc, goc, cal, ara contribute via uea_pom.
+      ! poc, goc, hoc, cal, ara contribute via uea_pom.
       do i = jpbac, jpfix
          call add_c(self, i, 1.0_rk)
       end do
 
       call add_n(self, jpdin, 1.0_rk)
       call add_n(self, jpdoc, redfield_nc)
-      ! gon (1.0) and poc (redfield_nc) contribute via uea_pom.
+      ! gon (1.0), poc (redfield_nc), hoc (redfield_nc) contribute via uea_pom.
       do i = jpbac, jpfix
          call add_n(self, i, redfield_nc)
       end do
 
       call add_p(self, jppo4, 1.0_rk)
       call add_p(self, jpdoc, redfield_pc)
-      ! poc, goc Redfield-P contributions are registered by uea_pom.
+      ! poc, goc, hoc Redfield-P contributions are registered by uea_pom.
       do i = jpbac, jpfix
          call add_p(self, i, redfield_pc)
       end do
@@ -1048,7 +1065,7 @@ contains
       ! dsi contributes via uea_pom.
 
       call add_fe(self, jpfer)
-      ! sfe, bfe contribute via uea_pom.
+      ! sfe, bfe, ufe contribute via uea_pom.
       do i = jpdfe, jpffe
          call add_fe(self, i)
       end do
@@ -1064,17 +1081,22 @@ contains
          call self%add_to_aggregate_variable(standard_variables%total_carbon, self%id_sed(jpara), scale_factor=1000.0_rk)
          call self%add_to_aggregate_variable(standard_variables%total_carbon, self%id_sed(jppoc), scale_factor=1000.0_rk)
          call self%add_to_aggregate_variable(standard_variables%total_carbon, self%id_sed(jpgoc), scale_factor=1000.0_rk)
+         call self%add_to_aggregate_variable(standard_variables%total_carbon, self%id_sed(jphoc), scale_factor=1000.0_rk)
 
          call self%add_to_aggregate_variable(standard_variables%total_nitrogen, self%id_sed(jpgon), scale_factor=1000.0_rk)
          call self%add_to_aggregate_variable(standard_variables%total_nitrogen, self%id_sed(jppoc), &
+            scale_factor=redfield_nc * 1000.0_rk)
+         call self%add_to_aggregate_variable(standard_variables%total_nitrogen, self%id_sed(jphoc), &
             scale_factor=redfield_nc * 1000.0_rk)
 
          call self%add_to_aggregate_variable(standard_variables%total_phosphorus, self%id_sed(jppoc), &
             scale_factor=redfield_pc * 1000.0_rk)
          call self%add_to_aggregate_variable(standard_variables%total_phosphorus, self%id_sed(jpgoc), &
             scale_factor=redfield_pc * 1000.0_rk)
+         call self%add_to_aggregate_variable(standard_variables%total_phosphorus, self%id_sed(jphoc), &
+            scale_factor=redfield_pc * 1000.0_rk)
 
-         do i = jpsfe, jpbfe
+         do i = jpsfe, jpufe
             call self%add_to_aggregate_variable(standard_variables%total_iron, self%id_sed(i), scale_factor=1.0e6_rk)
          end do
       end if
@@ -1131,12 +1153,12 @@ contains
       character(len=3), parameter :: pft_codes(npft) = [character(len=3) :: &
          'bac', 'pro', 'pte', 'mes', 'gel', 'cru', 'dia', 'mix', 'coc', 'pic', 'pha', 'fix']
       character(len=3), parameter :: food_codes(nfood) = [character(len=3) :: &
-         'poc', 'goc', 'bac', 'pro', 'pte', 'mes', 'gel', 'cru', &
+         'poc', 'goc', 'hoc', 'bac', 'pro', 'pte', 'mes', 'gel', 'cru', &
          'dia', 'mix', 'coc', 'pic', 'pha', 'fix']
-      character(len=3), parameter :: det_codes(3) = [character(len=3) :: &
-         'doc', 'poc', 'goc']
+      character(len=3), parameter :: det_codes(4) = [character(len=3) :: &
+         'doc', 'poc', 'goc', 'hoc']
 
-      integer,  parameter :: def_sizzoo(nzoo) = [0, 1, 1, 1, 1]
+      integer,  parameter :: def_sizzoo(nzoo) = [0, 1, 1, 2, 2]
       real(rk), parameter :: def_ggezoo(nzoo) = [0.35_rk, 0.20_rk, 0.25_rk, 0.35_rk, 0.30_rk]
       real(rk), parameter :: def_sigzoo(nzoo) = [0.66_rk, 0.68_rk, 0.68_rk, 0.70_rk, 0.70_rk]
       real(rk), parameter :: def_unazoo(nzoo) = [0.20_rk, 0.30_rk, 0.30_rk, 0.30_rk, 0.30_rk]
@@ -1144,15 +1166,16 @@ contains
       real(rk), parameter :: def_grkzoo(nzoo) = [8.9e-6_rk, 10.0e-6_rk, 18.0e-6_rk, 16.5e-6_rk, 20.0e-6_rk]
       real(rk), parameter :: def_reszoo(nzoo) = [0.008_rk, 0.015_rk, 0.008_rk, 0.0293_rk, 0.0121_rk]
       real(rk), parameter :: def_retzoo(nzoo) = [1.0897_rk, 1.0748_rk, 1.0887_rk, 1.0654_rk, 1.0942_rk]
-      real(rk), parameter :: def_bmsdet(3) = [5.1_rk, 0.2_rk, 0.2_rk]
+      real(rk), parameter :: def_bmsdet(4) = [5.1_rk, 0.2_rk, 0.2_rk, 0.2_rk]
       real(rk), parameter :: def_bmspft(nfood) = [1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
                                                   1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
-                                                  1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk]
-      ! HOC food row removed (was row 3). Defaults for zoo grazing on the remaining
-      ! 14 food classes (poc/goc/bac/pro/pte/mes/gel/cru/dia/mix/coc/pic/pha/fix).
+                                                  1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk]
+      ! Defaults for zoo grazing on 15 food classes
+      ! (poc/goc/hoc/bac/pro/pte/mes/gel/cru/dia/mix/coc/pic/pha/fix).
       real(rk), parameter :: def_prfzoo(nfood, nzoo) = transpose(reshape([ &
          0.15_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
          0.15_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
+         0.15_rk, 0.1_rk, 0.1_rk, 0.0_rk, 0.1_rk, &
          1.0_rk,  0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
          0.0_rk,  0.5_rk, 0.5_rk, 0.5_rk, 0.5_rk, &
          0.0_rk,  0.0_rk, 0.0_rk, 0.7_rk, 0.5_rk, &
@@ -1200,8 +1223,8 @@ contains
 
       do iz = 1, nzoo
          call self%get_parameter(self%nn_sizzoo(iz), 'nn_sizzoo_' // trim(zoo_codes(iz)), '', &
-            'fecal pellet size class for ' // trim(zoo_codes(iz)) // ' (0=POC, 1=GOC)', &
-            default=def_sizzoo(iz), minimum=0, maximum=1)
+            'fecal pellet size class for ' // trim(zoo_codes(iz)) // ' (0=POC, 1=GOC, 2=HOC)', &
+            default=def_sizzoo(iz), minimum=0, maximum=2)
          call self%get_parameter(self%rn_ggezoo(iz), 'rn_ggezoo_' // trim(zoo_codes(iz)), '', &
             'gross growth efficiency for ' // trim(zoo_codes(iz)), &
             default=def_ggezoo(iz), minimum=0.0_rk, maximum=1.0_rk)
@@ -1258,15 +1281,17 @@ contains
          'bacterial uptake preference for POC (rescaled by rn_bmsdet)', default=8.76_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_gbagoc, 'rn_gbagoc', '', &
          'bacterial uptake preference for GOC (rescaled by rn_bmsdet)', default=8.76_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_gbahoc, 'rn_gbahoc', '', &
+         'bacterial uptake preference for HOC (rescaled by rn_bmsdet)', default=8.76_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_gbagon, 'rn_gbagon', '', &
          'bacterial uptake preference for GON (rescaled by rn_bmsdet)', default=11.42_rk, minimum=0.0_rk)
-      do i = 1, 3
+      do i = 1, 4
          call self%get_parameter(self%rn_bmsdet(i), 'rn_bmsdet_' // trim(det_codes(i)), '', &
             'biomass weight applied to ' // trim(det_codes(i)) // ' bacterial uptake preference', &
             default=def_bmsdet(i), minimum=0.0_rk)
       end do
       ! rescale_bacterial_preferences (called from rescale_preferences below) handles
-      ! the bmsdet-weighted normalisation of doc/poc/goc/gon together (HOC removed).
+      ! the bmsdet-weighted normalisation of doc/poc/goc/hoc/gon together.
 
       do ifood = 1, nfood
          call self%get_parameter(self%rn_bmspft(ifood), 'rn_bmspft_' // trim(food_codes(ifood)), '', &
@@ -1386,6 +1411,11 @@ contains
       call self%get_parameter(self%rn_snkgoc, 'rn_snkgoc', 'm d-1', &
          'large-particle sinking speed (used here only for the poc_export diagnostic; ' // &
          'the actual sinking is done by the uea/pom pom_large instance)', default=50.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_snkhoc, 'rn_snkhoc', 'm d-1', &
+         'huge-particle sinking speed (used here only for the poc_export diagnostic; ' // &
+         'the actual sinking is done by the uea/pom pom_huge instance, and is CFL-capped ' // &
+         'at rn_cfl_safety * dz / dt; on coarse-dt hosts the cap will silently slow HOC ' // &
+         'toward GOC speed)', default=150.0_rk, minimum=0.0_rk)
 
       call self%get_parameter(self%rn_scofer, 'rn_scofer', 'd-1', &
          'iron scavenging rate constant on organic particles', default=3.0e-3_rk, minimum=0.0_rk)
@@ -1462,11 +1492,13 @@ contains
       totbio = sum(self%rn_bmsdet)
       biowprf = self%rn_bmsdet(1) * self%rn_gbadoc &
               + self%rn_bmsdet(2) * self%rn_gbapoc &
-              + self%rn_bmsdet(3) * self%rn_gbagoc
+              + self%rn_bmsdet(3) * self%rn_gbagoc &
+              + self%rn_bmsdet(4) * self%rn_gbahoc
       if (biowprf > rtrn) then
          self%rn_gbadoc = totbio / biowprf * self%rn_gbadoc
          self%rn_gbapoc = totbio / biowprf * self%rn_gbapoc
          self%rn_gbagoc = totbio / biowprf * self%rn_gbagoc
+         self%rn_gbahoc = totbio / biowprf * self%rn_gbahoc
          self%rn_gbagon = totbio / biowprf * self%rn_gbagon
       end if
    end subroutine rescale_bacterial_preferences
