@@ -13,10 +13,10 @@ module uea_planktom
    use uea_carbonate, only: carbonate_speciation, co2_solubility, o2_solubility, gas_transfer_velocity
    use uea_growth, only: phytoplankton_growth
    use uea_grazing, only: zooplankton_grazing, update_grazing_fluxes
-   use uea_particles, only: particle_aggregation, iron_scavenging
-   use uea_sediment, only: sediment_sinking, sediment_remineralisation, limit_sediment_remineralisation, &
+   use uea_particles, only: particle_aggregation
+   use uea_iron,      only: iron_demand, iron_particle_dy
+   use uea_sediment, only: sediment_remineralisation, limit_sediment_remineralisation, &
       sediment_water_fluxes
-   use uea_sinking,  only: particle_sinking_speeds
 
    implicit none
 
@@ -25,6 +25,13 @@ module uea_planktom
    type, extends(type_base_model), public :: type_uea_planktom
       type (type_state_variable_id) :: id(ntracer)
       type (type_bottom_state_variable_id) :: id_sed(ntracer)
+      ! State dependencies for particles owned by uea_pom (pom_small: poc, sfe;
+      ! pom_large: goc, gon, bfe, cal, ara, dsi). The big BGC do-loop reads
+      ! and writes these via state dependencies; FABM aggregates _ADD_SOURCE_
+      ! calls to a state_dependency into the underlying state variable.
+      type (type_state_variable_id) :: id_poc, id_sfe
+      type (type_state_variable_id) :: id_goc, id_gon, id_bfe
+      type (type_state_variable_id) :: id_cal, id_ara, id_dsi
 
       type (type_dependency_id) :: id_temp, id_par, id_etot, id_salt, id_pres, id_dens, id_cell_thickness, id_depth
       type (type_horizontal_dependency_id) :: id_lat
@@ -43,7 +50,6 @@ module uea_planktom
 
       logical :: active_biology, active_carbonate_chemistry
       logical :: active_air_sea_exchange, active_sediment
-      logical :: variable_sinking
       real(rk) :: default_temperature, default_par, iron_source
       real(rk) :: default_salinity, default_pressure, default_density
       real(rk) :: default_wind_speed, default_ice_fraction, default_bottom_cell_thickness
@@ -76,14 +82,13 @@ module uea_planktom
       real(rk) :: rn_ag5doc, rn_ag6doc, rn_ag7doc, rn_turbf
       real(rk) :: rn_scofer, rn_scmfer
       real(rk) :: rn_ligfrn, rn_ligfrs, rn_ligdpn, rn_ligdps, rn_liglat
-      real(rk) :: rn_snkpoc, rn_snkgoc, rn_sisgoc, rn_siegoc, rn_snkmax
-      real(rk) :: rn_cfl_safety
+      real(rk) :: rn_snkpoc, rn_snkgoc
+      real(rk) :: rn_fer_target
    contains
       procedure :: initialize
       procedure :: do
       procedure :: do_surface
       procedure :: do_bottom
-      procedure :: get_vertical_movement
    end type
 
 contains
@@ -141,11 +146,6 @@ contains
          'activate PlankTOM bgcflx CO2 and O2 air-sea exchange at the surface', default=.false.)
       call self%get_parameter(self%active_sediment, 'active_sediment', '', &
          'activate PlankTOM bottom sediment pools and remineralisation', default=.true.)
-      call self%get_parameter(self%variable_sinking, 'variable_sinking', '', &
-         'use density-dependent ballast sinking for goc/gon/bfe/cal/ara/dsi (true) ' // &
-         'or a constant rn_snkgoc velocity (false). Set false for hosts that cannot ' // &
-         'safely advect a state-dependent ws (e.g. coarse TMM with weak implicit damping).', &
-         default=.false.)
 
       call self%get_parameter(self%default_temperature, 'default_temperature', 'degree_Celsius', &
          'temperature used when the host does not provide one', default=14.0_rk)
@@ -183,6 +183,9 @@ contains
 
       do i = 1, ntracer
          select case (i)
+         case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jpcal, jpara, jpdsi)
+            ! Owned by uea_pom (pom_small or pom_large) — registered as state dependencies below.
+            cycle
          case (jptal)
             call self%register_state_variable(self%id(i), trim(names(i)), trim(units(i)), trim(long_names(i)), &
                initial_value=initial_value(self, i), vertical_movement=vertical_velocity(i), minimum=0.0_rk, &
@@ -196,6 +199,15 @@ contains
                initial_value=initial_value(self, i), vertical_movement=vertical_velocity(i), minimum=0.0_rk)
          end select
       end do
+
+      call self%register_state_dependency(self%id_poc, 'poc', 'mol C L-1',  'small particulate organic carbon')
+      call self%register_state_dependency(self%id_sfe, 'sfe', 'mol Fe L-1', 'iron in small particulate organic matter')
+      call self%register_state_dependency(self%id_goc, 'goc', 'mol C L-1',  'large particulate organic carbon')
+      call self%register_state_dependency(self%id_gon, 'gon', 'mol N L-1',  'nitrogen in large particulate organic matter')
+      call self%register_state_dependency(self%id_bfe, 'bfe', 'mol Fe L-1', 'iron in large particulate organic matter')
+      call self%register_state_dependency(self%id_cal, 'cal', 'mol C L-1',  'calcite')
+      call self%register_state_dependency(self%id_ara, 'ara', 'mol C L-1',  'aragonite')
+      call self%register_state_dependency(self%id_dsi, 'dsi', 'mol Si L-1', 'detrital silicate')
 
       if (self%active_sediment) then
          do i = jpdsi, jpgoc
@@ -272,12 +284,13 @@ contains
       real(rk) :: bactge, resbac, ubafer, rbafer
       real(rk) :: consum_total, organic_respiration, consump, bac_growth, si_uptake, si_remin, dsi_remin_rate
       real(rk) :: nitrfac, delo2, denitr
-      real(rk) :: zsi_eq, zsi_sat, xagg, xaggfe, xaggdoc, xaggdoc2, xscave
+      real(rk) :: zsi_eq, zsi_sat, xagg, xaggfe, xaggdoc, xaggdoc2
+      real(rk) :: xscave, xscave_to_sfe, xscave_to_bfe
       real(rk) :: cell_lat, cell_depth, ligfer, maxlig, ligz
       real(rk) :: din_uptake, din_regen, po4_uptake, po4_regen
       real(rk) :: limiter_dt_days, nutrient_demand, nutrient_available, limiter_scale, max_dt
       real(rk) :: fe_uptake, fe_regen, grarem_doc, phy_grazed, fe_grazed, chl_grazed
-      real(rk) :: poc_grazed, goc_grazed, sfe_grazed, bfe_grazed
+      real(rk) :: poc_grazed, goc_grazed
       real(rk) :: grapoc_to_poc, grapoc_to_goc
       real(rk) :: sfe_in, bfe_in, gon_in, z_grazed, dinlim_fix, fix_from_din
       real(rk) :: bsi, bsi_loss, caco3_prod, caco3_diss, loscal, losara, prcaca, proara
@@ -294,8 +307,23 @@ contains
 
       _LOOP_BEGIN_
 
+         tr = 0.0_rk
          do i = 1, ntracer
+            select case (i)
+            case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jpcal, jpara, jpdsi)
+               cycle
+            end select
             _GET_(self%id(i), tr(i))
+         end do
+         _GET_(self%id_poc, tr(jppoc))
+         _GET_(self%id_sfe, tr(jpsfe))
+         _GET_(self%id_goc, tr(jpgoc))
+         _GET_(self%id_gon, tr(jpgon))
+         _GET_(self%id_bfe, tr(jpbfe))
+         _GET_(self%id_cal, tr(jpcal))
+         _GET_(self%id_ara, tr(jpara))
+         _GET_(self%id_dsi, tr(jpdsi))
+         do i = 1, ntracer
             tr(i) = max(tr(i), 0.0_rk)
          end do
          do iz = 1, nzoo
@@ -468,23 +496,19 @@ contains
                    * (self%rn_ligdps - self%rn_ligdpn)
             ligfer = max(min(cell_depth - ligz, ligz), 0.0_rk) / ligz * maxlig
 
-            call iron_scavenging(tr, temp, ligfer, self%rn_scmfer, self%rn_scofer, xscave)
-
             ! rbafer already nets bacterial uptake against the remsfe/rembfe/remufe particulate-Fe release;
             ! adding the raw particulate flux as well would double-count remineralised iron.
             fe_regen = sum(grafer) + sum(resphy_fe) + sum(reszoo_c) * self%ferat3 + rbafer
             fe_uptake = sum(growth_fe)
-            nutrient_demand = fe_uptake + ubafer + xscave
-            nutrient_available = max(0.0_rk, (tr(jpfer) - 1.0e-13_rk) / limiter_dt_days + fe_regen)
-            if (nutrient_demand > nutrient_available) then
-               limiter_scale = max(0.0_rk, min(1.0_rk, nutrient_available / (nutrient_demand + rtrn)))
-               growth_c = growth_c * limiter_scale
-               growth_fe = growth_fe * limiter_scale
+            call iron_demand(tr, temp, ligfer, self%rn_scmfer, self%rn_scofer, limiter_dt_days, &
+               fe_uptake, ubafer, fe_regen, xscave, xscave_to_sfe, xscave_to_bfe, limiter_scale)
+            if (limiter_scale < 1.0_rk) then
+               growth_c   = growth_c   * limiter_scale
+               growth_fe  = growth_fe  * limiter_scale
                growth_chl = growth_chl * limiter_scale
-               si_uptake = si_uptake * limiter_scale
-               ubafer = ubafer * limiter_scale
-               phy_prod = growth_c + docphy
-               fe_uptake = sum(growth_fe)
+               si_uptake  = si_uptake  * limiter_scale
+               phy_prod   = growth_c + docphy
+               fe_uptake  = sum(growth_fe)
             end if
             dy(jpfer) = dy(jpfer) - fe_uptake + fe_regen - ubafer - xscave
 
@@ -526,27 +550,9 @@ contains
             dy(jpgon) = dy(jpgon) + gon_in - remgon - goc_grazed * tr(jpgon) / (tr(jpgoc) + rtrn) &
                       + (xagg + xaggdoc2 + torgel + torcru) * redfield_nc
 
-            sfe_grazed = poc_grazed * tr(jpsfe) / (tr(jppoc) + rtrn)
-            bfe_grazed = goc_grazed * tr(jpbfe) / (tr(jpgoc) + rtrn)
-            dy(jpsfe) = dy(jpsfe) + sfe_in - remsfe - sfe_grazed - xaggfe
-            dy(jpbfe) = dy(jpbfe) + bfe_in + (torgel + torcru) * self%ferat3 - rembfe - bfe_grazed + xaggfe
-
-            ! Clamp the iron-particle dy so the FABM-side losses cannot drive sfe/bfe
-            ! below the residual that the sinking step leaves behind. ws_protect on
-            ! the carbon counterparts (poc/goc) caps sinking such that post-sinking
-            ! poc >= zminc=1e-10. Iron particles ride the same ws, so post-sinking
-            ! sfe = sfe * (1 - f) >= sfe * zminc/poc. The bio-side dy must not drop
-            ! sfe below that residual or the sum dy_FABM + dy_vertical drives the
-            ! state slightly negative at float64 precision (sfe/bfe sit at ~1e-13
-            ! mol/L, only a few decades above epsilon ~1e-16). NEMO bgcnul.F90
-            ! protects all carbon classes via zprotec; here we add the iron-only
-            ! protection because the carbon zprotec (= ws_protect) only bounds the
-            ! sinking term, and our FABM port can't scale the bio-side losses
-            ! jointly with sinking the way NEMO does.
-            dy(jpsfe) = max(dy(jpsfe), &
-               -tr(jpsfe) * 1.0e-10_rk / (max(tr(jppoc), 1.0e-10_rk) * max(limiter_dt_days, rtrn)))
-            dy(jpbfe) = max(dy(jpbfe), &
-               -tr(jpbfe) * 1.0e-10_rk / (max(tr(jpgoc), 1.0e-10_rk) * max(limiter_dt_days, rtrn)))
+            call iron_particle_dy(tr, limiter_dt_days, self%ferat3, sfe_in, bfe_in, &
+               remsfe, rembfe, xaggfe, torgel, torcru, poc_grazed, goc_grazed, &
+               xscave_to_sfe, xscave_to_bfe, dy(jpsfe), dy(jpbfe))
 
             dy(jpbac) = dy(jpbac) + bac_growth - resbac - sum(graze(3, :))
 
@@ -615,16 +621,41 @@ contains
             dy(jpdic) = dy(jpdic) + carbonate_diss
          end if
 
+         ! Posthoc positivity guards for dissolved tracers — keep dy from
+         ! draining a cell below its floor in one BGC step. The upstream
+         ! limiters at the start of the do-loop don't see every sink (e.g.
+         ! denitrification on din, aerobic respiration on oxy when nitrfac
+         ! is mid-transition); these guards close that gap so the BGC source
+         ! is positivity-preserving on its own. Required to keep the iron
+         ! runaway feedback (fer-leak → biology → particles → sediment → fer)
+         ! from bootstrapping under FABMOS check_state(repair=True).
+         dy(jpdin) = max(dy(jpdin), -(tr(jpdin) - 1.0e-10_rk) / max(limiter_dt_days, rtrn))
+         dy(jpoxy) = max(dy(jpoxy), -(tr(jpoxy) - 1.0e-10_rk) / max(limiter_dt_days, rtrn))
+         dy(jppo4) = max(dy(jppo4), -(tr(jppo4) - 1.0e-10_rk * redfield_pc) / max(limiter_dt_days, rtrn))
+         dy(jpsil) = max(dy(jpsil), -(tr(jpsil) - 1.0e-10_rk) / max(limiter_dt_days, rtrn))
+         dy(jpfer) = max(dy(jpfer), -(tr(jpfer) - 1.0e-13_rk) / max(limiter_dt_days, rtrn))
+
          do i = 1, ntracer
+            select case (i)
+            case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jpcal, jpara, jpdsi)
+               cycle
+            end select
             _ADD_SOURCE_(self%id(i), dy(i) / rday)
          end do
+         _ADD_SOURCE_(self%id_poc, dy(jppoc) / rday)
+         _ADD_SOURCE_(self%id_sfe, dy(jpsfe) / rday)
+         _ADD_SOURCE_(self%id_goc, dy(jpgoc) / rday)
+         _ADD_SOURCE_(self%id_gon, dy(jpgon) / rday)
+         _ADD_SOURCE_(self%id_bfe, dy(jpbfe) / rday)
+         _ADD_SOURCE_(self%id_cal, dy(jpcal) / rday)
+         _ADD_SOURCE_(self%id_ara, dy(jpara) / rday)
+         _ADD_SOURCE_(self%id_dsi, dy(jpdsi) / rday)
 
          total_phyto = sum(phy)
          total_zoo = sum(zoo)
          total_chl = sum(phy_chl)
-         call particle_sinking_speeds(tr(jpgoc), tr(jpcal), tr(jpara), tr(jpdsi), dens, &
-            self%variable_sinking, self%rn_snkpoc, self%rn_snkgoc, self%rn_sisgoc, self%rn_siegoc, &
-            self%rn_snkmax, ws_poc, ws_goc)
+         ws_poc = self%rn_snkpoc / rday
+         ws_goc = self%rn_snkgoc / rday
          poc_export = (tr(jppoc) * ws_poc + tr(jpgoc) * ws_goc) * 1000.0_rk
 
          _SET_DIAGNOSTIC_(self%id_total_phyto, total_phyto)
@@ -830,8 +861,9 @@ contains
 
       integer :: i
       real(rk) :: tr(ntracer), sed(ntracer), sed_conc(ntracer), rem(ntracer)
-      real(rk) :: sink_speed(ntracer), dep_area(ntracer), sediment_source(ntracer)
+      real(rk) :: dep_area(ntracer), sediment_source(ntracer)
       real(rk) :: temp, sal, pres, dens, h, max_dt
+      real(rk) :: ws_poc_eff, ws_goc_eff
       real(rk) :: sil_flux, po4_flux, oxy_flux, din_flux, fer_flux, dic_flux, tal_flux
 
       if (.not. self%active_sediment) return
@@ -845,8 +877,23 @@ contains
 
       _BOTTOM_LOOP_BEGIN_
 
+         tr = 0.0_rk
          do i = 1, ntracer
+            select case (i)
+            case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jpcal, jpara, jpdsi)
+               cycle
+            end select
             _GET_(self%id(i), tr(i))
+         end do
+         _GET_(self%id_poc, tr(jppoc))
+         _GET_(self%id_sfe, tr(jpsfe))
+         _GET_(self%id_goc, tr(jpgoc))
+         _GET_(self%id_gon, tr(jpgon))
+         _GET_(self%id_bfe, tr(jpbfe))
+         _GET_(self%id_cal, tr(jpcal))
+         _GET_(self%id_ara, tr(jpara))
+         _GET_(self%id_dsi, tr(jpdsi))
+         do i = 1, ntracer
             tr(i) = max(tr(i), 0.0_rk)
          end do
 
@@ -885,12 +932,21 @@ contains
             sed_conc(i) = sed(i) / (1000.0_rk * h)
          end do
 
-         call sediment_sinking(tr, dens, self%variable_sinking, self%rn_snkpoc, self%rn_snkgoc, &
-            self%rn_sisgoc, self%rn_siegoc, self%rn_snkmax, sink_speed, dep_area, &
-            ws_max=self%rn_cfl_safety * h / max_dt)
-         do i = jpdsi, jpgoc
-            _ADD_BOTTOM_FLUX_(self%id(i), -sink_speed(i) * tr(i))
-         end do
+         ! Sediment deposition fluxes are issued by uea_pom%do_bottom on the
+         ! pom_small / pom_large instances. Here we only need dep_area (the
+         ! mol m-2 s-1 deposition rate) as input to the remineralisation
+         ! limiter, mirroring the same constant-ws CFL cap pom uses.
+         ws_poc_eff = min(0.99_rk * h / max_dt, self%rn_snkpoc / rday)
+         ws_goc_eff = min(0.99_rk * h / max_dt, self%rn_snkgoc / rday)
+         dep_area = 0.0_rk
+         dep_area(jppoc) = ws_poc_eff * tr(jppoc) * 1000.0_rk
+         dep_area(jpsfe) = ws_poc_eff * tr(jpsfe) * 1000.0_rk
+         dep_area(jpgoc) = ws_goc_eff * tr(jpgoc) * 1000.0_rk
+         dep_area(jpgon) = ws_goc_eff * tr(jpgon) * 1000.0_rk
+         dep_area(jpbfe) = ws_goc_eff * tr(jpbfe) * 1000.0_rk
+         dep_area(jpcal) = ws_goc_eff * tr(jpcal) * 1000.0_rk
+         dep_area(jpara) = ws_goc_eff * tr(jpara) * 1000.0_rk
+         dep_area(jpdsi) = ws_goc_eff * tr(jpdsi) * 1000.0_rk
 
          call sediment_remineralisation(tr, sed_conc, temp, sal, pres, dens, self%rn_mutpft(1), self%rn_mudpft(1), &
             self%rn_grabac, self%rn_rembac, self%rn_kmobac, self%rn_gbapoc, self%rn_gbagoc, self%rn_gbagon, &
@@ -901,8 +957,8 @@ contains
             _ADD_BOTTOM_SOURCE_(self%id_sed(i), sediment_source(i))
          end do
 
-         call sediment_water_fluxes(tr, max_dt, rem, sil_flux, po4_flux, oxy_flux, din_flux, &
-            fer_flux, dic_flux, tal_flux)
+         call sediment_water_fluxes(tr, max_dt, rem, self%rn_fer_target, sil_flux, po4_flux, &
+            oxy_flux, din_flux, fer_flux, dic_flux, tal_flux)
 
          _ADD_BOTTOM_FLUX_(self%id(jpsil), sil_flux * h / rday)
          _ADD_BOTTOM_FLUX_(self%id(jppo4), po4_flux * h / rday)
@@ -936,14 +992,9 @@ contains
          initial_value = 0.5e-9_rk
       case (jpdoc)
          initial_value = 50.0e-6_rk
-      case (jpdsi, jppoc, jpbac)
+      case (jpbac)
          initial_value = 0.5e-6_rk
-      case (jpgoc)
-         initial_value = 0.1e-6_rk
-      case (jpsfe)
-         initial_value = 0.5e-6_rk * self%ferat3
-      case (jpbfe)
-         initial_value = 0.1e-6_rk * self%ferat3
+      ! poc, sfe, goc, gon, bfe, cal, ara, dsi initial values are set by uea_pom.
       case (jppro:jpfix)
          initial_value = 0.05e-6_rk
       case (jpdfe:jpffe)
@@ -960,12 +1011,9 @@ contains
    elemental real(rk) function vertical_velocity(index)
       integer, intent(in) :: index
 
-      ! All sinking tracers have their per-cell velocity set in get_vertical_movement
-      ! so that rn_snkpoc / rn_snkhoc / rn_snkgoc are honoured at run time. The static
-      ! velocity registered here is therefore zero for every tracer; previously HOC and
-      ! UFE were hard-wired at -150 m/d, which (a) bypassed rn_snkhoc and (b) drove the
-      ! TMM hotspot blowup when combined with FABM's repair_state clipping
-      ! negatives that occasionally fall out of the upstream advection in coarse cells.
+      ! Tracers that uea_planktom owns are non-sinking (dissolved, biota, chl,
+      ! biota-Fe, internal Si). Sinking particles are owned by uea_pom which
+      ! registers a constant vertical_movement = -ws/rday on its state vars.
       vertical_velocity = 0.0_rk
    end function vertical_velocity
 
@@ -976,34 +1024,31 @@ contains
 
       call add_c(self, jpdic, 1.0_rk)
       call add_c(self, jpdoc, 1.0_rk)
-      call add_c(self, jpcal, 1.0_rk)
-      call add_c(self, jpara, 1.0_rk)
-      do i = jppoc, jpfix
+      ! poc, goc, cal, ara contribute via uea_pom.
+      do i = jpbac, jpfix
          call add_c(self, i, 1.0_rk)
       end do
 
       call add_n(self, jpdin, 1.0_rk)
-      call add_n(self, jpgon, 1.0_rk)
       call add_n(self, jpdoc, redfield_nc)
-      call add_n(self, jppoc, redfield_nc)
+      ! gon (1.0) and poc (redfield_nc) contribute via uea_pom.
       do i = jpbac, jpfix
          call add_n(self, i, redfield_nc)
       end do
 
       call add_p(self, jppo4, 1.0_rk)
       call add_p(self, jpdoc, redfield_pc)
-      do i = jppoc, jpfix
+      ! poc, goc Redfield-P contributions are registered by uea_pom.
+      do i = jpbac, jpfix
          call add_p(self, i, redfield_pc)
       end do
 
       call add_si(self, jpsil, 1.0_rk)
-      call add_si(self, jpdsi, 1.0_rk)
       call add_si(self, jpbsi, 1.0_rk)
+      ! dsi contributes via uea_pom.
 
       call add_fe(self, jpfer)
-      do i = jpsfe, jpbfe
-         call add_fe(self, i)
-      end do
+      ! sfe, bfe contribute via uea_pom.
       do i = jpdfe, jpffe
          call add_fe(self, i)
       end do
@@ -1336,26 +1381,20 @@ contains
          'aggregation turbulent shear scaling', default=1.0_rk, minimum=0.0_rk)
 
       call self%get_parameter(self%rn_snkpoc, 'rn_snkpoc', 'm d-1', &
-         'small particle sinking speed used by the sediment module', default=10.0_rk, minimum=0.0_rk)
+         'small-particle sinking speed (used here only for the poc_export diagnostic; ' // &
+         'the actual sinking is done by the uea/pom pom_small instance)', default=10.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_snkgoc, 'rn_snkgoc', 'm d-1', &
-         'large/aggregated particle sinking speed when variable_sinking is false', &
-         default=50.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_sisgoc, 'rn_sisgoc', 'm2 kg-1 d-1', &
-         'ballasted large-particle sinking slope used by the sediment module', default=0.0303_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_siegoc, 'rn_siegoc', '1', &
-         'ballasted large-particle sinking exponent used by the sediment module', default=0.6923_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_snkmax, 'rn_snkmax', 'm d-1', &
-         'maximum large-particle sinking speed used by the sediment module', default=150.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_cfl_safety, 'rn_cfl_safety', '1', &
-         'CFL safety factor for the per-cell sinking-velocity cap (NEMO trcini_planktom.F90:426 ' // &
-         'uses 0.9). Effective ws is capped at rn_cfl_safety * cell_thickness / dt to prevent ' // &
-         'host-side upwind advection plus repair_state from manufacturing mass. Set to 0 to disable.', &
-         default=0.9_rk, minimum=0.0_rk)
+         'large-particle sinking speed (used here only for the poc_export diagnostic; ' // &
+         'the actual sinking is done by the uea/pom pom_large instance)', default=50.0_rk, minimum=0.0_rk)
 
       call self%get_parameter(self%rn_scofer, 'rn_scofer', 'd-1', &
          'iron scavenging rate constant on organic particles', default=3.0e-3_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_scmfer, 'rn_scmfer', 'd-1', &
          'iron scavenging rate constant on minerals', default=0.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_fer_target, 'rn_fer_target', 'mol Fe L-1', &
+         'maximum bioavailable Fe target for capping sediment-to-water iron flux ' // &
+         '(prevents repair-injection runaways via the sediment->fer feedback loop)', &
+         default=5.0e-8_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_ligfrn, 'rn_ligfrn', 'mol L-1', &
          'subsurface iron-binding ligand concentration north of rn_liglat', default=0.8e-9_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_ligfrs, 'rn_ligfrs', 'mol L-1', &
@@ -1431,88 +1470,5 @@ contains
          self%rn_gbagon = totbio / biowprf * self%rn_gbagon
       end if
    end subroutine rescale_bacterial_preferences
-
-   subroutine get_vertical_movement(self, _ARGUMENTS_GET_VERTICAL_MOVEMENT_)
-      ! Per-cell sinking of POC and GOC. HOC was removed (faecal pellets and
-      ! gel/cru mortality fold into GOC) because its 150 m/d sinking velocity
-      ! was incompatible with FABM's operator-split bio + vertical-advection
-      ! integration at the BGC time step used by FABMOS.
-      !
-      ! Each registered ws is capped at rn_cfl_safety * cell_thickness /
-      ! default_maximum_time_step (NEMO snkmax in trcini_planktom.F90:426).
-      ! Without the cap, the host's first-order upwind advection plus
-      ! FABMOS's check_state(repair=True) can manufacture mass when sinking
-      ! drives a cell negative.
-      !
-      ! ws_protect uses the carbon tracer (POC/GOC) only; the companion iron
-      ! tracers (sFe/bFe) ride the same ws without their own check, mirroring
-      ! NEMO bgcnul.F90 which never includes iron in the zprotec ratio.
-      class (type_uea_planktom), intent(in) :: self
-      _DECLARE_ARGUMENTS_GET_VERTICAL_MOVEMENT_
-
-      real(rk) :: dens, goc, cal, ara, dsi
-      real(rk) :: ws_poc, ws_goc
-      real(rk) :: cell_thickness, max_dt, ws_max, h_per_dt
-      real(rk) :: tr_poc, tr_goc
-      real(rk) :: ws_protect_poc, ws_protect_goc
-      real(rk), parameter :: zminc_protect = 1.0e-10_rk
-
-      if (self%id_max_dt%global_index /= -1) then
-         _GET_GLOBAL_(self%id_max_dt, max_dt)
-         max_dt = max(max_dt, rtrn)
-      else
-         max_dt = max(self%default_maximum_time_step, rtrn)
-      end if
-
-      _LOOP_BEGIN_
-         if (self%variable_sinking) then
-            _GET_(self%id(jpgoc), goc)
-            _GET_(self%id(jpcal), cal)
-            _GET_(self%id(jpara), ara)
-            _GET_(self%id(jpdsi), dsi)
-            if (_AVAILABLE_(self%id_dens)) then
-               _GET_(self%id_dens, dens)
-            else
-               dens = self%default_density
-            end if
-         else
-            goc = 0.0_rk
-            cal = 0.0_rk
-            ara = 0.0_rk
-            dsi = 0.0_rk
-            dens = self%default_density
-         end if
-
-         if (_AVAILABLE_(self%id_cell_thickness)) then
-            _GET_(self%id_cell_thickness, cell_thickness)
-            cell_thickness = max(cell_thickness, rtrn)
-            ws_max = self%rn_cfl_safety * cell_thickness / max_dt
-         else
-            cell_thickness = self%default_bottom_cell_thickness
-            ws_max = 0.0_rk
-         end if
-
-         call particle_sinking_speeds(goc, cal, ara, dsi, dens, self%variable_sinking, &
-            self%rn_snkpoc, self%rn_snkgoc, self%rn_sisgoc, self%rn_siegoc, self%rn_snkmax, &
-            ws_poc, ws_goc, ws_max=ws_max)
-
-         _GET_(self%id(jppoc), tr_poc)
-         _GET_(self%id(jpgoc), tr_goc)
-         h_per_dt = cell_thickness / max_dt
-         ws_protect_poc = max(0.0_rk, 1.0_rk - zminc_protect / max(tr_poc, rtrn)) * h_per_dt
-         ws_protect_goc = max(0.0_rk, 1.0_rk - zminc_protect / max(tr_goc, rtrn)) * h_per_dt
-         ws_poc = min(ws_poc, ws_protect_poc)
-         ws_goc = min(ws_goc, ws_protect_goc)
-
-         _ADD_VERTICAL_VELOCITY_(self%id(jppoc), -ws_poc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpsfe), -ws_poc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpgoc), -ws_goc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpgon), -ws_goc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpbfe), -ws_goc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpcal), -ws_goc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpara), -ws_goc)
-         _ADD_VERTICAL_VELOCITY_(self%id(jpdsi), -ws_goc)
-      _LOOP_END_
-   end subroutine get_vertical_movement
 
 end module uea_planktom

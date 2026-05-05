@@ -6,6 +6,7 @@ module uea_model_library
    use uea_planktom_dust
    use uea_planktom_optics
    use uea_planktom_turbocline
+   use uea_pom
 
    implicit none
 
@@ -30,6 +31,7 @@ contains
          case ('planktom_dust', 'dust'); allocate(type_uea_planktom_dust::model)
          case ('planktom_optics', 'optics'); allocate(type_uea_planktom_optics::model)
          case ('planktom_turbocline', 'turbocline'); allocate(type_uea_planktom_turbocline::model)
+         case ('pom'); allocate(type_uea_pom::model)
          case default
             call self%type_base_model_factory%create(name, model)
       end select

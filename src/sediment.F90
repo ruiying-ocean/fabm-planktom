@@ -7,46 +7,16 @@ module uea_sediment
       jpdsi, jpcal, jpara, jpgon, jpsfe, jpbfe, jppoc, jpgoc, jpbac, &
       rday, rtrn, deg_kelvin, redfield_nc, redfield_pc, rato2c, alknut
    use uea_carbonate, only: carbonate_speciation
-   use uea_sinking,   only: particle_sinking_speeds
 
    implicit none
 
    private
 
-   public :: sediment_sinking
    public :: sediment_remineralisation
    public :: limit_sediment_remineralisation
    public :: sediment_water_fluxes
 
 contains
-
-   subroutine sediment_sinking(tr, dens, variable_sinking, rn_snkpoc, rn_snkgoc, rn_sisgoc, rn_siegoc, rn_snkmax, &
-      sink_speed, dep_area, ws_max)
-      real(rk), intent(in)  :: tr(ntracer), dens
-      logical,  intent(in)  :: variable_sinking
-      real(rk), intent(in)  :: rn_snkpoc, rn_snkgoc, rn_sisgoc, rn_siegoc, rn_snkmax
-      real(rk), intent(out) :: sink_speed(ntracer), dep_area(ntracer)
-      real(rk), intent(in), optional :: ws_max
-
-      real(rk) :: ws_poc, ws_goc
-
-      sink_speed = 0.0_rk
-      dep_area = 0.0_rk
-
-      call particle_sinking_speeds(tr(jpgoc), tr(jpcal), tr(jpara), tr(jpdsi), dens, variable_sinking, &
-         rn_snkpoc, rn_snkgoc, rn_sisgoc, rn_siegoc, rn_snkmax, ws_poc, ws_goc, ws_max)
-
-      ! sink_speed indices: jpdsi=9..jpgon=12, jpsfe=13, jpbfe=14, jppoc=15, jpgoc=16
-      ! GOC velocity drives the heavy/ballasted classes (dsi/cal/ara/gon/bfe/goc).
-      sink_speed(jpdsi:jpgon) = ws_goc
-      sink_speed(jpbfe) = ws_goc
-      sink_speed(jpgoc) = ws_goc
-      ! POC velocity drives the small particles (poc, sfe).
-      sink_speed(jppoc) = ws_poc
-      sink_speed(jpsfe) = ws_poc
-
-      dep_area(jpdsi:jpgoc) = sink_speed(jpdsi:jpgoc) * tr(jpdsi:jpgoc) * 1000.0_rk
-   end subroutine sediment_sinking
 
    subroutine sediment_remineralisation(tr, sed_conc, temp, sal, pres, dens, rn_mutbac, rn_mudbac, &
       rn_grabac, rn_rembac, rn_kmobac, rn_gbapoc, rn_gbagoc, rn_gbagon, rn_remdsi, &
@@ -112,12 +82,12 @@ contains
       end do
    end subroutine limit_sediment_remineralisation
 
-   subroutine sediment_water_fluxes(tr, max_dt, rem, sil_flux, po4_flux, oxy_flux, din_flux, &
-      fer_flux, dic_flux, tal_flux)
-      real(rk), intent(in)  :: tr(ntracer), max_dt, rem(ntracer)
+   subroutine sediment_water_fluxes(tr, max_dt, rem, fer_target, sil_flux, po4_flux, oxy_flux, &
+      din_flux, fer_flux, dic_flux, tal_flux)
+      real(rk), intent(in)  :: tr(ntracer), max_dt, rem(ntracer), fer_target
       real(rk), intent(out) :: sil_flux, po4_flux, oxy_flux, din_flux, fer_flux, dic_flux, tal_flux
 
-      real(rk) :: rem_c, rem_caco3, o2_sink, max_o2_sink
+      real(rk) :: rem_c, rem_caco3, o2_sink, max_o2_sink, fer_flux_cap
 
       rem_c = rem(jppoc) + rem(jpgoc)
       rem_caco3 = rem(jpcal) + rem(jpara)
@@ -128,7 +98,17 @@ contains
       po4_flux = rem(jppoc) * redfield_pc + rem(jpgon) * (redfield_pc / redfield_nc)
       oxy_flux = -o2_sink
       din_flux = 0.8_rk * (o2_sink - rem_c * rato2c) + rem(jppoc) * redfield_nc + rem(jpgon)
-      fer_flux = rem(jpsfe) + rem(jpbfe)
+
+      ! fer_flux from sediment remineralisation can bootstrap a runaway under
+      ! repair-state mass injection (TMM matrix overshoots inject spurious bfe/sfe
+      ! that sinks, accumulates in sediment, returns here as fer_flux, feeds biology,
+      ! makes more bfe/sfe — loop gain >1). Cap the dissolved-Fe replenishment rate
+      ! so that the bottom cell can't grow above fer_target faster than one BGC step.
+      ! Excess sediment iron stays buried; mass-non-conservative on the upside, but
+      ! mirrors physical "permanent burial" when bioavailable Fe is already saturated.
+      fer_flux_cap = max(0.0_rk, fer_target - tr(jpfer)) * rday / max_dt
+      fer_flux = min(rem(jpsfe) + rem(jpbfe), fer_flux_cap)
+
       dic_flux = rem_c + rem_caco3
       tal_flux = -alknut * rem_c + 2.0_rk * rem_caco3
    end subroutine sediment_water_fluxes

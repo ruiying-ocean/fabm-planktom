@@ -5,7 +5,8 @@ add_library(fabm_models_uea OBJECT
             growth.F90
             grazing.F90
             particles.F90
-            sinking.F90
+            iron.F90
+            pom.F90
             sediment.F90
             planktom_turbocline.F90
             planktom_optics.F90
