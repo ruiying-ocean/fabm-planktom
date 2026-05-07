@@ -55,12 +55,15 @@ instances:
       cal: pom_large/cal
       ara: pom_large/ara
       dsi: pom_large/si
+    # Unit convention: PO4 (po4) and PO4 half-saturation (rn_kmpphy_*) are mol P/L.
+    # This differs from the original PlankTOM (~/PlankTOM/namelist.trc.sms*), which
+    # tracks PO4 in mol C-equivalent/L. Convert original C-eq values by /122 (Redfield C:P).
     initialization:
       tal: 2.4e-3
       oxy: 200.0e-6
       dic: 2.3e-3
       din: 5.0e-6
-      po4: 0.4e-6
+      po4: 0.4e-6        # mol P/L (~0.4 µM-P; original C-eq would be ~5e-5)
       sil: 5.0e-6
       fer: 0.5e-9
       doc: 50.0e-6

@@ -3,7 +3,7 @@
 module uea_growth
 
    use fabm_types, only: rk
-   use uea_shared, only: ntracer, nphy, npft, jpdin, jpsil, jppo4, jpfer, redfield_pc, rday, rtrn
+   use uea_shared, only: ntracer, nphy, npft, jpdin, jpsil, jppo4, jpfer, rday, rtrn
 
    implicit none
 
@@ -40,7 +40,8 @@ contains
       end do
 
       do i = 1, nphy
-         xlim4(i) = tr(jppo4) / (tr(jppo4) + rn_kmpphy(i) * redfield_pc + rtrn)
+         ! tr(jppo4) and rn_kmpphy are both mol P/L (port convention; original PlankTOM used C-equivalent).
+         xlim4(i) = tr(jppo4) / (tr(jppo4) + rn_kmpphy(i) + rtrn)
          xlim6(i) = tr(jpdin) / (tr(jpdin) + rn_kmnphy(i) + rtrn)
          xlim5(i) = 1.0_rk
       end do

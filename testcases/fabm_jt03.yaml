@@ -211,12 +211,13 @@ instances:
       rn_kmnphy_pic: 0.1e-6
       rn_kmnphy_pha: 0.5e-6
       rn_kmnphy_fix: 1.0e-6
-      rn_kmpphy_dia: 6.0e-8
-      rn_kmpphy_mix: 6.0e-8
-      rn_kmpphy_coc: 3.5e-8
-      rn_kmpphy_pic: 1.0e-8
-      rn_kmpphy_pha: 6.0e-8
-      rn_kmpphy_fix: 2.0e-8
+      # rn_kmpphy_* in mol P/L (= original C-equivalent / 122). Source: namelist.trc.sms.JT03:172.
+      rn_kmpphy_dia: 4.9180e-10
+      rn_kmpphy_mix: 4.9180e-10
+      rn_kmpphy_coc: 2.8689e-10
+      rn_kmpphy_pic: 8.1967e-11
+      rn_kmpphy_pha: 4.9180e-10
+      rn_kmpphy_fix: 1.6393e-10
       rn_resphy_dia: 0.12
       rn_resphy_mix: 0.15
       rn_resphy_coc: 0.15
@@ -361,12 +362,15 @@ instances:
       cal: pom_large/cal
       ara: pom_large/ara
       dsi: pom_large/si
+    # Unit convention: PO4 (po4) and PO4 half-saturation (rn_kmpphy_*) are mol P/L.
+    # This differs from the original PlankTOM (~/PlankTOM/namelist.trc.sms*), which
+    # tracks PO4 in mol C-equivalent/L. Convert original C-eq values by /122 (Redfield C:P).
     initialization:
       tal: 2.4e-3
       oxy: 200.0e-6
       dic: 2.3e-3
       din: 5.0e-6
-      po4: 0.4e-6
+      po4: 0.4e-6        # mol P/L (~0.4 µM-P; original C-eq would be ~5e-5)
       sil: 5.0e-6
       fer: 0.5e-9
       doc: 50.0e-6

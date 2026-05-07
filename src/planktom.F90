@@ -1190,7 +1190,9 @@ contains
          1.0_rk,  0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk], [nzoo, nfood]))
 
       real(rk), parameter :: def_kmnphy(nphy) = [0.5e-6_rk, 0.4e-6_rk, 0.3e-6_rk, 0.1e-6_rk, 0.5e-6_rk, 1.0e-6_rk]
-      real(rk), parameter :: def_kmpphy(nphy) = [6.0e-8_rk, 6.0e-8_rk, 3.5e-8_rk, 1.0e-8_rk, 6.0e-8_rk, 2.0e-8_rk]
+      ! mol P/L (= original PlankTOM C-equivalent default / 122). Source: namelist.trc.sms.JT03.
+      real(rk), parameter :: def_kmpphy(nphy) = &
+         [4.9180e-10_rk, 4.9180e-10_rk, 2.8689e-10_rk, 8.1967e-11_rk, 4.9180e-10_rk, 1.6393e-10_rk]
       real(rk), parameter :: def_resphy(nphy) = [0.12_rk, 0.15_rk, 0.15_rk, 0.15_rk, 0.15_rk, 0.15_rk]
       real(rk), parameter :: def_docphy(nphy) = [0.05_rk, 0.05_rk, 0.05_rk, 0.05_rk, 0.05_rk, 0.05_rk]
       real(rk), parameter :: def_domphy(nphy) = [0.45_rk, 0.45_rk, 0.45_rk, 0.45_rk, 0.45_rk, 0.45_rk]
