@@ -1156,7 +1156,22 @@ contains
       call add_c(self, jpdoc, 1.0_rk)
       ! poc, goc, hoc, cal, ara contribute via uea_pom.
       do i = jpbac, jpfix
-         call add_c(self, i, 1.0_rk)
+         ! Coccolithophores and pteropods carry implicit CaCO3 attached to their organic
+         ! biomass: caco3_prod pulls C from DIC at growth time (planktom.F90:705) and
+         ! loscal/losara releases it to CAL/ARA + DIC at death/grazing time. Between
+         ! those events the carbonate C rides on the plankton at fixed ratio
+         ! (rn_coccal, rn_pteara), so the aggregate scale must be 1 + that ratio for
+         ! these two PFTs or the inventory drifts as biomass changes. NOTE: FABM's
+         ! add_to_aggregate_variable REPLACES the scale_factor on duplicate ids, so
+         ! the implicit-CaCO3 share has to be folded into the single registration
+         ! here rather than added separately.
+         if (i == jpcoc) then
+            call add_c(self, i, 1.0_rk + self%rn_coccal)
+         else if (i == jppte) then
+            call add_c(self, i, 1.0_rk + self%rn_pteara)
+         else
+            call add_c(self, i, 1.0_rk)
+         end if
       end do
 
       call add_n(self, jpdin, 1.0_rk)
