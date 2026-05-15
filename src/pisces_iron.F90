@@ -87,7 +87,9 @@ contains
       xscave      = zfeequi * xlam_total
 
       ! Redistribute the organic-particle fraction back to sfe/bfe/ufe.
-      ! cal/dsi/dust/baseline absorb the remainder irreversibly (matches PISCES behaviour).
+      ! cal/dsi/dust/baseline absorb the remainder irreversibly.
+      ! xlam_total uses particle concentrations in umol/L, so the same 1e6 factor
+      ! is required here to route the dimensionally consistent organic share.
       denom_total = max(xlam_total, rtrn)
       xscave_to_sfe = xscave * xlam1 * tr(jppoc) * 1.0e6_rk / denom_total
       xscave_to_bfe = xscave * xlam1 * tr(jpgoc) * 1.0e6_rk / denom_total
