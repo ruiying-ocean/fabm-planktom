@@ -85,12 +85,12 @@ contains
       end do
    end subroutine limit_sediment_remineralisation
 
-   subroutine sediment_water_fluxes(tr, max_dt, rem, fer_target, sil_flux, po4_flux, oxy_flux, &
+   subroutine sediment_water_fluxes(tr, max_dt, rem, sil_flux, po4_flux, oxy_flux, &
       din_flux, fer_flux, dic_flux, tal_flux)
-      real(rk), intent(in)  :: tr(ntracer), max_dt, rem(ntracer), fer_target
+      real(rk), intent(in)  :: tr(ntracer), max_dt, rem(ntracer)
       real(rk), intent(out) :: sil_flux, po4_flux, oxy_flux, din_flux, fer_flux, dic_flux, tal_flux
 
-      real(rk) :: rem_c, rem_caco3, o2_sink, max_o2_sink, fer_flux_cap
+      real(rk) :: rem_c, rem_caco3, o2_sink, max_o2_sink
 
       rem_c = rem(jppoc) + rem(jpgoc) + rem(jphoc)
       rem_caco3 = rem(jpcal) + rem(jpara)
@@ -101,16 +101,7 @@ contains
       po4_flux = (rem(jppoc) + rem(jphoc)) * redfield_pc + rem(jpgon) * (redfield_pc / redfield_nc)
       oxy_flux = -o2_sink
       din_flux = 0.8_rk * (o2_sink - rem_c * rato2c) + (rem(jppoc) + rem(jphoc)) * redfield_nc + rem(jpgon)
-
-      ! fer_flux from sediment remineralisation can bootstrap a runaway under
-      ! repair-state mass injection (TMM matrix overshoots inject spurious bfe/sfe
-      ! that sinks, accumulates in sediment, returns here as fer_flux, feeds biology,
-      ! makes more bfe/sfe — loop gain >1). Cap the dissolved-Fe replenishment rate
-      ! so that the bottom cell can't grow above fer_target faster than one BGC step.
-      ! Excess sediment iron stays buried; mass-non-conservative on the upside, but
-      ! mirrors physical "permanent burial" when bioavailable Fe is already saturated.
-      fer_flux_cap = max(0.0_rk, fer_target - tr(jpfer)) * rday / max_dt
-      fer_flux = min(rem(jpsfe) + rem(jpbfe) + rem(jpufe), fer_flux_cap)
+      fer_flux = rem(jpsfe) + rem(jpbfe) + rem(jpufe)
 
       dic_flux = rem_c + rem_caco3
       tal_flux = -alknut * rem_c + 2.0_rk * rem_caco3

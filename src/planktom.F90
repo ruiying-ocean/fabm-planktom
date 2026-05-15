@@ -14,7 +14,7 @@ module uea_planktom
    use uea_growth, only: phytoplankton_growth
    use uea_grazing, only: zooplankton_grazing, update_grazing_fluxes
    use uea_particles, only: particle_aggregation
-   use uea_iron,      only: iron_demand, iron_particle_dy
+   use uea_iron,      only: iron_demand, iron_particle_dy, iron_pisces_chemistry
    use uea_sediment, only: sediment_remineralisation, limit_sediment_remineralisation, &
       sediment_water_fluxes
 
@@ -36,8 +36,9 @@ module uea_planktom
       type (type_state_variable_id) :: id_cal, id_ara, id_dsi
 
       type (type_dependency_id) :: id_temp, id_par, id_etot, id_salt, id_pres, id_dens, id_cell_thickness, id_depth
+      type (type_dependency_id) :: id_xdiss, id_zdust, id_etot_ndcy
       type (type_horizontal_dependency_id) :: id_lat
-      type (type_surface_dependency_id) :: id_wind, id_ice, id_atm_pco2, id_patm
+      type (type_surface_dependency_id) :: id_wind, id_ice, id_atm_pco2, id_patm, id_fr_i
       type (type_surface_dependency_id) :: id_iron_deposition
       type (type_global_dependency_id) :: id_max_dt
       type (type_diagnostic_variable_id) :: id_total_phyto, id_total_zoo, id_total_chl
@@ -46,6 +47,7 @@ module uea_planktom
       type (type_diagnostic_variable_id) :: id_denitr
       type (type_diagnostic_variable_id) :: id_ph, id_hi, id_co3, id_hco3
       type (type_diagnostic_variable_id) :: id_omega_cal, id_omega_ara, id_caco3_diss
+      type (type_diagnostic_variable_id) :: id_fe3, id_fel1, id_scav, id_coll, id_precip
       type (type_surface_diagnostic_variable_id) :: id_surf_pco2, id_surf_dpco2
       type (type_surface_diagnostic_variable_id) :: id_surf_co2_flux, id_surf_o2_flux
       type (type_surface_diagnostic_variable_id) :: id_surf_kgco2, id_surf_kgo2
@@ -85,7 +87,10 @@ module uea_planktom
       real(rk) :: rn_scofer, rn_scmfer
       real(rk) :: rn_ligfrn, rn_ligfrs, rn_ligdpn, rn_ligdps, rn_liglat
       real(rk) :: rn_snkpoc, rn_snkgoc, rn_snkhoc
-      real(rk) :: rn_fer_target
+      ! ----- PISCES iron chemistry mode -----
+      logical  :: pisces_iron_chemistry
+      real(rk) :: rn_pisces_ligand, rn_pisces_xlam1, rn_pisces_xlamdust
+      real(rk) :: rn_pisces_kfep, rn_pisces_light
    contains
       procedure :: initialize
       procedure :: do
@@ -243,6 +248,21 @@ contains
       call self%register_dependency(self%id_iron_deposition, 'iron_deposition_flux', 'mol Fe m-2 s-1', &
          'dissolved iron deposition flux from atmospheric dust', required=.false.)
 
+      if (self%pisces_iron_chemistry) then
+         call self%register_dependency(self%id_xdiss, 'xdiss', 's-1', &
+            'shear rate for PISCES colloidal pumping', required=.false.)
+         call self%register_dependency(self%id_zdust, 'zdust', 'g m-3', &
+            'dust concentration for PISCES dust scavenging', required=.false.)
+         call self%register_dependency(self%id_etot_ndcy, 'etot_ndcy', 'W m-2', &
+            'daily-mean PAR for PISCES photolysis', required=.false.)
+         call self%register_dependency(self%id_fr_i, standard_variables%ice_area_fraction, required=.false.)
+         call self%register_diagnostic_variable(self%id_fe3, 'Fe3', 'mol Fe L-1', 'free inorganic iron (Fe'')')
+         call self%register_diagnostic_variable(self%id_fel1, 'FeL1', 'mol Fe L-1', 'ligand-complexed iron')
+         call self%register_diagnostic_variable(self%id_scav, 'pisces_scav', 'mol Fe L-1 d-1', 'PISCES iron scavenging rate')
+         call self%register_diagnostic_variable(self%id_coll, 'pisces_coll', 'mol Fe L-1 d-1', 'PISCES colloidal pumping rate')
+         call self%register_diagnostic_variable(self%id_precip, 'pisces_precip', 'mol Fe L-1 d-1', 'PISCES Fe3+ nanoparticle precipitation rate')
+      end if
+
       call self%register_diagnostic_variable(self%id_total_phyto, 'total_phyto', 'mol C L-1', 'total phytoplankton carbon')
       call self%register_diagnostic_variable(self%id_total_zoo, 'total_zoo', 'mol C L-1', 'total zooplankton carbon')
       call self%register_diagnostic_variable(self%id_total_chl, 'total_chl', 'g Chl L-1', 'total chlorophyll')
@@ -292,6 +312,9 @@ contains
       real(rk) :: nitrfac, delo2, denitr
       real(rk) :: zsi_eq, zsi_sat, xagg, xaggfe, xaggdoc, xaggdoc2
       real(rk) :: xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe
+      real(rk) :: fer_extra_loss, fer_photolysis_gain, dy_sfe_coll, dy_bfe_coll, dy_ufe_coll
+      real(rk) :: xdiss_val, zdust_val, etot_ndcy_val, fr_i_val
+      real(rk) :: pisces_fe3, pisces_fel1, pisces_scav_d, pisces_coll_d, pisces_precip_d
       real(rk) :: cell_lat, cell_depth, ligfer, maxlig, ligz
       real(rk) :: din_uptake, din_regen, po4_uptake, po4_regen
       real(rk) :: limiter_dt_days, nutrient_demand, nutrient_available, limiter_scale, max_dt
@@ -508,8 +531,74 @@ contains
             ! adding the raw particulate flux as well would double-count remineralised iron.
             fe_regen = sum(grafer) + sum(resphy_fe) + sum(reszoo_c) * self%ferat3 + rbafer
             fe_uptake = sum(growth_fe)
-            call iron_demand(tr, temp, ligfer, self%rn_scmfer, self%rn_scofer, limiter_dt_days, &
-               fe_uptake, ubafer, fe_regen, xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe, limiter_scale)
+
+            fer_extra_loss      = 0.0_rk
+            fer_photolysis_gain = 0.0_rk
+            dy_sfe_coll         = 0.0_rk
+            dy_bfe_coll         = 0.0_rk
+            dy_ufe_coll         = 0.0_rk
+            pisces_fe3          = 0.0_rk
+            pisces_fel1         = 0.0_rk
+            pisces_scav_d       = 0.0_rk
+            pisces_coll_d       = 0.0_rk
+            pisces_precip_d     = 0.0_rk
+
+            if (self%pisces_iron_chemistry) then
+               ! Optional PISCES-mode forcings: xdiss (shear), zdust (dust column conc),
+               ! etot_ndcy (daily-mean PAR), fr_i (ice fraction). All fall back to safe
+               ! defaults (shear=0.01 1/s like PISCES below-MLD; zdust=0; etot_ndcy=etot;
+               ! fr_i=0) so the toggle works even without external dust/MLD coupling.
+               if (_AVAILABLE_(self%id_xdiss)) then
+                  _GET_(self%id_xdiss, xdiss_val)
+               else
+                  xdiss_val = 0.01_rk
+               end if
+               if (_AVAILABLE_(self%id_zdust)) then
+                  _GET_(self%id_zdust, zdust_val)
+               else
+                  zdust_val = 0.0_rk
+               end if
+               if (_AVAILABLE_(self%id_etot_ndcy)) then
+                  _GET_(self%id_etot_ndcy, etot_ndcy_val)
+               else
+                  etot_ndcy_val = par
+               end if
+               if (_AVAILABLE_HORIZONTAL_(self%id_fr_i)) then
+                  _GET_SURFACE_(self%id_fr_i, fr_i_val)
+               else
+                  fr_i_val = 0.0_rk
+               end if
+
+               call iron_pisces_chemistry(tr, tr(jpfer), tr(jpdoc), hi, temp, sal, &
+                  etot_ndcy_val, fr_i_val, cell_lat, cell_depth, xdiss_val, zdust_val, &
+                  self%rn_pisces_ligand, self%rn_pisces_xlam1, self%rn_pisces_xlamdust, &
+                  self%rn_pisces_kfep, self%rn_pisces_light, &
+                  xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe, &
+                  fer_extra_loss, fer_photolysis_gain, &
+                  dy_sfe_coll, dy_bfe_coll, dy_ufe_coll, &
+                  pisces_fe3, pisces_fel1, pisces_scav_d, pisces_coll_d, pisces_precip_d)
+
+               ! Inline Fe-availability limiter: bound the explicit fer drains by what
+               ! fer can supply per day. Photolysis offsets demand.
+               nutrient_demand    = fe_uptake + ubafer + xscave + fer_extra_loss
+               nutrient_available = max(0.0_rk, (tr(jpfer) - 1.0e-13_rk) / max(limiter_dt_days, rtrn) &
+                                                + fe_regen + fer_photolysis_gain)
+               if (nutrient_demand > nutrient_available) then
+                  limiter_scale  = max(0.0_rk, min(1.0_rk, nutrient_available / (nutrient_demand + rtrn)))
+                  xscave         = xscave         * limiter_scale
+                  xscave_to_sfe  = xscave_to_sfe  * limiter_scale
+                  xscave_to_bfe  = xscave_to_bfe  * limiter_scale
+                  xscave_to_ufe  = xscave_to_ufe  * limiter_scale
+                  fer_extra_loss = fer_extra_loss * limiter_scale
+                  ubafer         = ubafer         * limiter_scale
+               else
+                  limiter_scale = 1.0_rk
+               end if
+            else
+               call iron_demand(tr, temp, ligfer, self%rn_scmfer, self%rn_scofer, limiter_dt_days, &
+                  fe_uptake, ubafer, fe_regen, xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe, limiter_scale)
+            end if
+
             if (limiter_scale < 1.0_rk) then
                growth_c   = growth_c   * limiter_scale
                growth_fe  = growth_fe  * limiter_scale
@@ -518,7 +607,8 @@ contains
                phy_prod   = growth_c + docphy
                fe_uptake  = sum(growth_fe)
             end if
-            dy(jpfer) = dy(jpfer) - fe_uptake + fe_regen - ubafer - xscave
+            dy(jpfer) = dy(jpfer) - fe_uptake + fe_regen - ubafer - xscave &
+                                  - fer_extra_loss + fer_photolysis_gain
 
             grarem_doc = sum(grarem * (1.0_rk - self%rn_sigzoo))
             dy(jpdoc) = dy(jpdoc) + sum(docphy) + grarem_doc + resbac / 3.0_rk - remdoc &
@@ -558,9 +648,14 @@ contains
             dy(jpgon) = dy(jpgon) + gon_in - remgon - goc_grazed * tr(jpgon) / (tr(jpgoc) + rtrn) &
                       + (xagg + xaggdoc2) * redfield_nc
 
-            call iron_particle_dy(tr, limiter_dt_days, self%ferat3, sfe_in, bfe_in, ufe_in, &
+            call iron_particle_dy(tr, self%ferat3, sfe_in, bfe_in, ufe_in, &
                remsfe, rembfe, remufe, xaggfe, torgel, torcru, poc_grazed, goc_grazed, hoc_grazed, &
                xscave_to_sfe, xscave_to_bfe, xscave_to_ufe, dy(jpsfe), dy(jpbfe), dy(jpufe))
+
+            ! Colloidal pumping of FeL to particles (PISCES eq 61a/b). Zero in baseline mode.
+            dy(jpsfe) = dy(jpsfe) + dy_sfe_coll
+            dy(jpbfe) = dy(jpbfe) + dy_bfe_coll
+            dy(jpufe) = dy(jpufe) + dy_ufe_coll
 
             dy(jpbac) = dy(jpbac) + bac_growth - resbac - sum(graze(4, :))
 
@@ -684,6 +779,13 @@ contains
          _SET_DIAGNOSTIC_(self%id_omega_cal, omega_cal)
          _SET_DIAGNOSTIC_(self%id_omega_ara, omega_ara)
          _SET_DIAGNOSTIC_(self%id_caco3_diss, carbonate_diss)
+         if (self%pisces_iron_chemistry) then
+            _SET_DIAGNOSTIC_(self%id_fe3, pisces_fe3)
+            _SET_DIAGNOSTIC_(self%id_fel1, pisces_fel1)
+            _SET_DIAGNOSTIC_(self%id_scav, pisces_scav_d)
+            _SET_DIAGNOSTIC_(self%id_coll, pisces_coll_d)
+            _SET_DIAGNOSTIC_(self%id_precip, pisces_precip_d)
+         end if
 
       _LOOP_END_
    end subroutine do
@@ -974,7 +1076,7 @@ contains
             _ADD_BOTTOM_SOURCE_(self%id_sed(i), sediment_source(i))
          end do
 
-         call sediment_water_fluxes(tr, max_dt, rem, self%rn_fer_target, sil_flux, po4_flux, &
+         call sediment_water_fluxes(tr, max_dt, rem, sil_flux, po4_flux, &
             oxy_flux, din_flux, fer_flux, dic_flux, tal_flux)
 
          _ADD_BOTTOM_FLUX_(self%id(jpsil), sil_flux * h / rday)
@@ -1423,10 +1525,6 @@ contains
          'iron scavenging rate constant on organic particles', default=3.0e-3_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_scmfer, 'rn_scmfer', 'd-1', &
          'iron scavenging rate constant on minerals', default=0.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_fer_target, 'rn_fer_target', 'mol Fe L-1', &
-         'maximum bioavailable Fe target for capping sediment-to-water iron flux ' // &
-         '(prevents repair-injection runaways via the sediment->fer feedback loop)', &
-         default=5.0e-8_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_ligfrn, 'rn_ligfrn', 'mol L-1', &
          'subsurface iron-binding ligand concentration north of rn_liglat', default=0.8e-9_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_ligfrs, 'rn_ligfrs', 'mol L-1', &
@@ -1437,6 +1535,22 @@ contains
          'depth at which ligand concentration starts ramping up in the Southern Ocean', default=300.0_rk, minimum=1.0_rk)
       call self%get_parameter(self%rn_liglat, 'rn_liglat', 'degree', &
          'northern boundary of Southern Ocean ligand regime (degrees south, positive)', default=40.0_rk)
+
+      call self%get_parameter(self%pisces_iron_chemistry, 'pisces_iron_chemistry', '', &
+         'enable PISCES-style iron chemistry (scavenging, colloidal pumping, Fe3+ precipitation, ' // &
+         'coastal scavenging, photolysis, dust scavenging). When false, uses NEMO PlankTOM iron baseline.', &
+         default=.false.)
+      call self%get_parameter(self%rn_pisces_ligand, 'rn_pisces_ligand', 'mol L-1', &
+         'PISCES total ligand concentration (only when pisces_iron_chemistry=true)', &
+         default=0.7e-9_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_pisces_xlam1, 'rn_pisces_xlam1', 'd-1 umol-1 L', &
+         'PISCES organic-particle scavenging rate constant', default=0.005_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_pisces_xlamdust, 'rn_pisces_xlamdust', 'd-1 mg-1 L', &
+         'PISCES dust scavenging rate constant', default=150.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_pisces_kfep, 'rn_pisces_kfep', 'd-1', &
+         'PISCES Fe3+ nanoparticle precipitation rate constant', default=0.01_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_pisces_light, 'rn_pisces_light', 'W m-2', &
+         'PISCES photolysis light scale parameter', default=50.0_rk, minimum=0.0_rk)
 
       call self%get_parameter(self%rn_coccal, 'rn_coccal', 'mol CaCO3 mol C-1', &
          'calcification to photosynthesis ratio for coccolithophores', default=0.6_rk, minimum=0.0_rk)
