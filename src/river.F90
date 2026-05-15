@@ -59,7 +59,7 @@ contains
       call self%get_parameter(self%rn_rivdoc, 'rn_rivdoc', '1', &
          'river DOC scaling factor', default=1.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_rivpoc, 'rn_rivpoc', '1', &
-         'river POC scaling factor', default=1.0_rk, minimum=0.0_rk)
+         'river POC scaling factor (1 - estuarine retention)', default=0.55_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_rivnit, 'rn_rivnit', '1', &
          'river DIN scaling factor', default=1.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_rivpo4, 'rn_rivpo4', '1', &
@@ -67,7 +67,7 @@ contains
       call self%get_parameter(self%rn_rivsil, 'rn_rivsil', '1', &
          'river silicate scaling factor', default=1.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_rivfer, 'rn_rivfer', '1', &
-         'river iron scaling factor', default=1.0_rk, minimum=0.0_rk)
+         'river iron scaling factor (1 - estuarine retention)', default=0.25_rk, minimum=0.0_rk)
       call self%get_parameter(self%ferat3, 'ferat3', 'mol Fe mol C-1', &
          'Fe:C ratio carried with river DOC', default=2.0e-6_rk, minimum=0.0_rk)
 
