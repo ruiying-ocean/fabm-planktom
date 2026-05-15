@@ -12,6 +12,7 @@ add_library(fabm_models_uea OBJECT
             planktom_turbocline.F90
             planktom_optics.F90
             dust.F90
+            river.F90
             uea_model_library.F90
             planktom.F90
            )
