@@ -477,6 +477,7 @@ contains
 
             call limit_phyto_bacteria_losses(limiter_dt_days, phy, phy_fe, phy_chl, tr(jpbac), &
                growth_c, growth_fe, growth_chl, resphy_c, resphy_fe, resphy_chl, bac_growth, resbac, graze)
+            call limit_goc_grazing(limiter_dt_days, tr(jpgon), graze)
             call update_grazing_fluxes(tr(jppoc), tr(jpgoc), tr(jphoc), tr(jpsfe), tr(jpbfe), tr(jpufe), &
                tr(jpgon), phy, phy_fe, self%ferat3, self%rn_ggezoo, self%rn_unazoo, reszoo_c, graze, &
                grazoc, grazof, mgezoo, grapoc, grarem, grafer, grazon=grazon)
@@ -656,7 +657,7 @@ contains
             dy(jppoc) = dy(jppoc) + grapoc_to_poc - rempoc - poc_grazed - xagg + xaggdoc + resbac / 3.0_rk
             dy(jpgoc) = dy(jpgoc) + grapoc_to_goc - remgoc - goc_grazed + xagg + xaggdoc2
             dy(jphoc) = dy(jphoc) + grapoc_to_hoc + torgel + torcru - remhoc - hoc_grazed
-            dy(jpgon) = dy(jpgon) + gon_in - remgon - goc_grazed * tr(jpgon) / (tr(jpgoc) + rtrn) &
+            dy(jpgon) = dy(jpgon) + gon_in - remgon - goc_grazed * redfield_nc &
                       + (xagg + xaggdoc2) * redfield_nc
 
             call iron_particle_dy(tr, self%ferat3, sfe_in, bfe_in, ufe_in, &
@@ -800,6 +801,29 @@ contains
 
       _LOOP_END_
    end subroutine do
+
+   subroutine limit_goc_grazing(dt_days, gon, graze)
+      ! Cap zoo grazing on GOC so the Redfield-N demand on the GON pool stays
+      ! within available inventory. Zoo eats GOC food at Redfield N:C (see
+      ! grazing.F90 n_food); if gon < goc_grazed * redfield_nc * dt the GON
+      ! pool would go negative, which the floor clamp would then patch up
+      ! non-conservatively. Scaling graze(2,:) keeps everything balanced and
+      ! gives zoo a Liebig-style ceiling on N-poor detritus.
+      real(rk), intent(in)    :: dt_days, gon
+      real(rk), intent(inout) :: graze(nfood, nzoo)
+
+      real(rk) :: goc_grazed_total, n_demand, available, scale
+      real(rk), parameter :: gon_floor = 1.0e-12_rk
+
+      goc_grazed_total = sum(graze(2, :))
+      if (goc_grazed_total <= 0.0_rk) return
+      n_demand = goc_grazed_total * redfield_nc * dt_days
+      available = max(gon - gon_floor, 0.0_rk)
+      if (n_demand > available) then
+         scale = max(0.0_rk, min(1.0_rk, available / (n_demand + rtrn)))
+         graze(2, :) = graze(2, :) * scale
+      end if
+   end subroutine limit_goc_grazing
 
    subroutine limit_phyto_bacteria_losses(dt_days, phy, phy_fe, phy_chl, bac, growth_c, growth_fe, growth_chl, &
       resphy_c, resphy_fe, resphy_chl, bac_growth, resbac, graze)

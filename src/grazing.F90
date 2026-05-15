@@ -111,8 +111,13 @@ contains
       end do
 
       if (present(grazon)) then
+         ! GOC food N treated at Redfield, not at variable gon/goc. The variable-
+         ! N:C signal cannot close against the Redfield-implicit zoo-biomass
+         ! aggregate (creates N when gon/goc < redfield_nc). limit_goc_grazing in
+         ! planktom.F90 caps graze(2,:) so the Redfield N demand on GON stays
+         ! within the pool. Bac-GOC path keeps the variable-N signal via the
+         ! consump swap (it's conservative on its own).
          n_food = redfield_nc
-         n_food(2) = gon / (goc + rtrn)
       end if
 
       do iz = 1, nzoo
