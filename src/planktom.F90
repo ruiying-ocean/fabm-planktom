@@ -432,9 +432,15 @@ contains
                remsfe, rembfe, remufe, bactge, resbac, ubafer, rbafer, consum_total, remgon=remgon)
             bac_growth = bactge * (remdoc + rempoc + remgoc + remhoc)
             organic_respiration = consum_total + sum(resphy_c) + sum(reszoo_c) + sum(grarem * self%rn_sigzoo)
-            ! consump matches bgcbio.F90:212: PFT respiration + DOC/POC/HOC bacterial uptake,
-            ! with the bulk GOC carbon contribution replaced by the variable-N:C remgon flux
-            ! (remgon/redfield_nc = remgon*ratc2n) minus bacterial GOC assimilation.
+            ! `consump` carries the variable-N:C correction for GOC remineralisation:
+            ! GOC bulk-C contribution is swapped for the GON-derived flux (remgon*ratc2n =
+            ! remgon/redfield_nc). It is used ONLY for DIN regeneration so that the
+            ! preferential-N-remineralisation pathway is preserved on the nitrogen side.
+            ! PO4 regeneration deliberately uses `organic_respiration` (fixed Redfield) so
+            ! that the bacterial GOC -> PO4 release matches what the static aggregate
+            ! `total_phosphorus` measures (see pom.F90 / register_aggregate_contributions).
+            ! This keeps total phosphorus conservative; the cost is dropping the variable-
+            ! N:C signal on the P side, which is the weaker science use of GON.
             consump = organic_respiration - remgoc + remgon / redfield_nc
 
             phy_prod = growth_c + docphy
@@ -446,7 +452,7 @@ contains
             limiter_dt_days = max(max_dt / rday, rtrn)
             nutrient_demand = sum(phy_prod) * redfield_pc
             nutrient_available = max(0.0_rk, (tr(jppo4) - 1.0e-10_rk * redfield_pc) / limiter_dt_days &
-                                      + consump * redfield_pc)
+                                      + organic_respiration * redfield_pc)
             if (nutrient_demand > nutrient_available) then
                limiter_scale = max(0.0_rk, min(1.0_rk, nutrient_available / (nutrient_demand + rtrn)))
                growth_c = growth_c * limiter_scale
@@ -496,7 +502,7 @@ contains
             dy(jpdin) = dy(jpdin) - din_uptake + din_regen - denitr
 
             po4_uptake = sum(phy_prod) * redfield_pc
-            po4_regen = consump * redfield_pc
+            po4_regen = organic_respiration * redfield_pc
             dy(jppo4) = dy(jppo4) - po4_uptake + po4_regen
 
             ! PISCES-v2 BSi dissolution (bgcsnk.F90:218-228), R.Y. Jul 2025.
@@ -643,7 +649,11 @@ contains
             ! gel/cru mortality (torgel/torcru) feeds HOC; iron equivalent goes to UFE.
             ! HOC carries implicit Redfield N, so its remin contributes to DIN via
             ! bacterial consum_total -> din_regen pathway (no GON term needed here).
-            dy(jppoc) = dy(jppoc) + grapoc_to_poc - rempoc - poc_grazed - xagg + xaggdoc
+            ! resbac splits 3 ways in NEMO bgcbio.F90: 1/3 -> DOC (line 408), 1/3 -> POC
+            ! (line 455), 1/3 -> consum (line 201) which feeds DIC/PO4. Without the POC
+            ! third, 1/3 of bacterial respiration carbon (and its Redfield P) is destroyed
+            ! each step.
+            dy(jppoc) = dy(jppoc) + grapoc_to_poc - rempoc - poc_grazed - xagg + xaggdoc + resbac / 3.0_rk
             dy(jpgoc) = dy(jpgoc) + grapoc_to_goc - remgoc - goc_grazed + xagg + xaggdoc2
             dy(jphoc) = dy(jphoc) + grapoc_to_hoc + torgel + torcru - remhoc - hoc_grazed
             dy(jpgon) = dy(jpgon) + gon_in - remgon - goc_grazed * tr(jpgon) / (tr(jpgoc) + rtrn) &

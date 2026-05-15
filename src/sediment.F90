@@ -98,7 +98,12 @@ contains
       o2_sink = min(rem_c * rato2c, max_o2_sink)
 
       sil_flux = rem(jpdsi)
-      po4_flux = (rem(jppoc) + rem(jphoc)) * redfield_pc + rem(jpgon) * (redfield_pc / redfield_nc)
+      ! PO4 flux uses fixed-Redfield C->P on all three particle classes (POC, GOC, HOC) so
+      ! that sediment remineralisation matches what the static aggregate `total_phosphorus`
+      ! measures on the sediment pools (see register_aggregate_contributions). DIN flux,
+      ! by contrast, keeps the variable-N:C signal via rem(jpgon) so the preferential-N
+      ! pathway is preserved on the nitrogen side.
+      po4_flux = (rem(jppoc) + rem(jpgoc) + rem(jphoc)) * redfield_pc
       oxy_flux = -o2_sink
       din_flux = 0.8_rk * (o2_sink - rem_c * rato2c) + (rem(jppoc) + rem(jphoc)) * redfield_nc + rem(jpgon)
       fer_flux = rem(jpsfe) + rem(jpbfe) + rem(jpufe)
