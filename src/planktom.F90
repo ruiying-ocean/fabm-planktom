@@ -14,7 +14,8 @@ module uea_planktom
    use uea_growth, only: phytoplankton_growth
    use uea_grazing, only: zooplankton_grazing, update_grazing_fluxes
    use uea_particles, only: particle_aggregation
-   use uea_iron,      only: iron_demand, iron_particle_dy, iron_pisces_chemistry
+   use uea_iron,      only: iron_demand, iron_particle_dy
+   use uea_pisces_iron, only: iron_pisces_chemistry
    use uea_sediment, only: sediment_remineralisation, limit_sediment_remineralisation, &
       sediment_water_fluxes
 
