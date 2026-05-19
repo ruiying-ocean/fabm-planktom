@@ -8,6 +8,8 @@ module uea_model_library
    use uea_planktom_river
    use uea_planktom_turbocline
    use uea_pom
+   use uea_iron_planktom
+   use uea_iron_pisces
 
    implicit none
 
@@ -34,6 +36,8 @@ contains
          case ('planktom_river', 'river'); allocate(type_uea_planktom_river::model)
          case ('planktom_turbocline', 'turbocline'); allocate(type_uea_planktom_turbocline::model)
          case ('pom'); allocate(type_uea_pom::model)
+         case ('iron_planktom'); allocate(type_uea_iron_planktom::model)
+         case ('iron_pisces');   allocate(type_uea_iron_pisces::model)
          case default
             call self%type_base_model_factory%create(name, model)
       end select
