@@ -154,19 +154,23 @@ contains
          case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jphoc, jpufe, jpcal, jpara, jpdsi)
             ! Owned by uea_pom (pom_small / pom_large / pom_huge) — registered as state dependencies below.
             cycle
-         case (jptal)
-            call self%register_state_variable(self%id(i), trim(names(i)), trim(units(i)), trim(long_names(i)), &
-               initial_value=initial_value(self, i), vertical_movement=vertical_velocity(i), minimum=0.0_rk, &
-               standard_variable=standard_variables%alkalinity_expressed_as_mole_equivalent)
-         case (jpdic)
-            call self%register_state_variable(self%id(i), trim(names(i)), trim(units(i)), trim(long_names(i)), &
-               initial_value=initial_value(self, i), vertical_movement=vertical_velocity(i), minimum=0.0_rk, &
-               standard_variable=standard_variables%mole_concentration_of_dissolved_inorganic_carbon)
+         case (jptal, jpoxy, jpdic, jpdin, jpsil, jppo4, jpfer, jpdoc)
+            ! Owned by uea_tracer instances (Phase 1a) — registered as state dependencies below.
+            cycle
          case default
             call self%register_state_variable(self%id(i), trim(names(i)), trim(units(i)), trim(long_names(i)), &
                initial_value=initial_value(self, i), vertical_movement=vertical_velocity(i), minimum=0.0_rk)
          end select
       end do
+
+      call self%register_state_dependency(self%id(jptal), 'tal', 'mol eq L-1', 'total alkalinity')
+      call self%register_state_dependency(self%id(jpoxy), 'oxy', 'mol O2 L-1', 'oxygen')
+      call self%register_state_dependency(self%id(jpdic), 'dic', 'mol C L-1',  'dissolved inorganic carbon')
+      call self%register_state_dependency(self%id(jpdin), 'din', 'mol N L-1',  'dissolved inorganic nitrogen')
+      call self%register_state_dependency(self%id(jpsil), 'sil', 'mol Si L-1', 'silicate')
+      call self%register_state_dependency(self%id(jppo4), 'po4', 'mol P L-1',  'phosphate')
+      call self%register_state_dependency(self%id(jpfer), 'fer', 'mol Fe L-1', 'dissolved iron')
+      call self%register_state_dependency(self%id(jpdoc), 'doc', 'mol C L-1',  'dissolved organic carbon')
 
       call self%register_state_dependency(self%id_poc, 'poc', 'mol C L-1',  'small particulate organic carbon')
       call self%register_state_dependency(self%id_sfe, 'sfe', 'mol Fe L-1', 'iron in small particulate organic matter')
@@ -811,22 +815,9 @@ contains
       real(rk), parameter :: initial_chl(nphy) = [0.60_rk, 0.45_rk, 0.35_rk, 0.20_rk, 0.60_rk, 0.20_rk]
 
       select case (index)
-      case (jptal)
-         initial_value = 2.4e-3_rk
-      case (jpoxy)
-         initial_value = 200.0e-6_rk
-      case (jpdic)
-         initial_value = 2.3e-3_rk
-      case (jpdin, jpsil)
-         initial_value = 5.0e-6_rk
-      case (jppo4)
-         initial_value = 0.4e-6_rk
-      case (jpfer)
-         initial_value = 0.5e-9_rk
-      case (jpdoc)
-         initial_value = 50.0e-6_rk
       case (jpbac)
          initial_value = 0.5e-6_rk
+      ! tal, oxy, dic, din, sil, po4, fer, doc initial values are set by uea/tracer instances.
       ! poc, sfe, goc, gon, bfe, hoc, ufe, cal, ara, dsi initial values are set by uea_pom.
       case (jppro:jpfix)
          initial_value = 0.05e-6_rk
@@ -855,8 +846,7 @@ contains
 
       integer :: i
 
-      call add_c(self, jpdic, 1.0_rk)
-      call add_c(self, jpdoc, 1.0_rk)
+      ! dic, doc, din, po4, sil, fer contribute via their own uea/tracer instances (Phase 1a).
       ! poc, goc, hoc, cal, ara contribute via uea_pom.
       do i = jpbac, jpfix
          ! Coccolithophores and pteropods carry implicit CaCO3 attached to their organic
@@ -877,26 +867,20 @@ contains
          end if
       end do
 
-      call add_n(self, jpdin, 1.0_rk)
-      call add_n(self, jpdoc, redfield_nc)
       ! gon (1.0), poc (redfield_nc), hoc (redfield_nc) contribute via uea_pom.
       do i = jpbac, jpfix
          call add_n(self, i, redfield_nc)
       end do
 
-      call add_p(self, jppo4, 1.0_rk)
-      call add_p(self, jpdoc, redfield_pc)
       ! poc, goc, hoc Redfield-P contributions are registered by uea_pom.
       do i = jpbac, jpfix
          call add_p(self, i, redfield_pc)
       end do
 
-      call add_si(self, jpsil, 1.0_rk)
       call add_si(self, jpbsi, 1.0_rk)
-      ! dsi contributes via uea_pom.
+      ! sil contributes via uea/tracer; dsi contributes via uea_pom.
 
-      call add_fe(self, jpfer)
-      ! sfe, bfe, ufe contribute via uea_pom.
+      ! fer contributes via uea/tracer; sfe, bfe, ufe contribute via uea_pom.
       do i = jpdfe, jpffe
          call add_fe(self, i)
       end do
