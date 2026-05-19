@@ -23,6 +23,7 @@
 module uea_iron_pisces
 
    use fabm_types
+   use fabm_expressions, only: temporal_mean
    use uea_shared,     only: rtrn, ntracer, &
                              jppoc, jpgoc, jphoc, jpcal, jpdsi
    use uea_pisces_iron, only: iron_pisces_chemistry
@@ -77,15 +78,19 @@ contains
       call self%register_dependency(self%id_par,   standard_variables%downwelling_photosynthetic_radiative_flux)
       call self%register_horizontal_dependency(self%id_lat, standard_variables%latitude)
 
-      ! Optional forcings: shear (s-1), dust column conc (g m-3), daily PAR
-      ! (W m-2), surface ice fraction (-). Each falls back to a safe default
-      ! in do() if not coupled in yaml.
+      ! Optional forcings: shear (s-1), dust column conc (g m-3), surface ice
+      ! fraction (-). Each falls back to a safe default in do() if not coupled.
       call self%register_dependency(self%id_xdiss,     'xdiss',     's-1',   &
          'shear rate for PISCES colloidal pumping', required=.false.)
       call self%register_dependency(self%id_zdust,     'zdust',     'g m-3', &
          'dust concentration for PISCES dust scavenging', required=.false.)
-      call self%register_dependency(self%id_etot_ndcy, 'etot_ndcy', 'W m-2', &
-         'daily-mean PAR for PISCES photolysis', required=.false.)
+      ! Daily-mean PAR for photolysis. Produced internally as a 24-h running
+      ! mean of the host's instantaneous PAR via FABM's temporal_mean wrapper,
+      ! sampled hourly. Mirrors fabm-plus pisces_optics.F90:60. The model is
+      ! self-contained: no external coupling is needed (or possible), so it
+      ! cannot create a circular dependency with the planktom consumer.
+      call self%register_dependency(self%id_etot_ndcy, &
+         temporal_mean(self%id_par, period=86400._rk, resolution=3600._rk))
       call self%register_dependency(self%id_fr_i, standard_variables%ice_area_fraction, required=.false.)
 
       call self%register_diagnostic_variable(self%id_xscave,        'xscave',        'mol Fe L-1 d-1', &
@@ -161,15 +166,7 @@ contains
          else
             zdust_val = self%default_zdust
          end if
-         ! When daily-mean PAR (etot_ndcy) is not explicitly coupled, fall back
-         ! to the current instantaneous PAR. This matches the legacy planktom.F90
-         ! behaviour (former line ~590) which used `par` as the etot_ndcy_val
-         ! fallback. Without this, photolysis is permanently zero.
-         if (_AVAILABLE_(self%id_etot_ndcy)) then
-            _GET_(self%id_etot_ndcy, etot_ndcy_val)
-         else
-            etot_ndcy_val = par_val
-         end if
+         _GET_(self%id_etot_ndcy, etot_ndcy_val)
          if (_AVAILABLE_HORIZONTAL_(self%id_fr_i)) then
             _GET_SURFACE_(self%id_fr_i, fr_i_val)
          else
