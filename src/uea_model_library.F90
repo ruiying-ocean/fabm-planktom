@@ -10,6 +10,9 @@ module uea_model_library
    use uea_pom
    use uea_iron_planktom
    use uea_iron_pisces
+   use uea_carbonate_planktom
+   use uea_caco3_dissolution_planktom
+   use uea_oxygen_planktom
 
    implicit none
 
@@ -38,6 +41,9 @@ contains
          case ('pom'); allocate(type_uea_pom::model)
          case ('iron_planktom'); allocate(type_uea_iron_planktom::model)
          case ('iron_pisces');   allocate(type_uea_iron_pisces::model)
+         case ('carbonate_planktom');        allocate(type_uea_carbonate_planktom::model)
+         case ('caco3_dissolution_planktom'); allocate(type_uea_caco3_dissolution_planktom::model)
+         case ('oxygen_planktom');            allocate(type_uea_oxygen_planktom::model)
          case default
             call self%type_base_model_factory%create(name, model)
       end select
