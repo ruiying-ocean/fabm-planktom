@@ -15,6 +15,7 @@ module uea_model_library
    use uea_oxygen_planktom
    use uea_sediment_planktom
    use uea_bacteria_planktom
+   use uea_aggregation_planktom
 
    implicit none
 
@@ -48,6 +49,7 @@ contains
          case ('oxygen_planktom');            allocate(type_uea_oxygen_planktom::model)
          case ('sediment_planktom');          allocate(type_uea_sediment_planktom::model)
          case ('bacteria_planktom');          allocate(type_uea_bacteria_planktom::model)
+         case ('aggregation_planktom');       allocate(type_uea_aggregation_planktom::model)
          case default
             call self%type_base_model_factory%create(name, model)
       end select

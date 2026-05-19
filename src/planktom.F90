@@ -11,7 +11,6 @@ module uea_planktom
       rday, rtrn, deg_kelvin, redfield_nc, redfield_pc, rato2c, alknut, temzer
    use uea_growth, only: phytoplankton_growth
    use uea_grazing, only: zooplankton_grazing, update_grazing_fluxes
-   use uea_particles, only: particle_aggregation
    use uea_iron,      only: iron_particle_dy
 
    implicit none
@@ -49,6 +48,9 @@ module uea_planktom
       type (type_dependency_id) :: id_bac_bactge, id_bac_resbac, id_bac_ubafer, id_bac_rbafer
       type (type_dependency_id) :: id_bac_growth
 
+      ! Particle aggregation rate channels from uea/aggregation_planktom.
+      type (type_dependency_id) :: id_agg_xagg, id_agg_xaggfe, id_agg_xaggdoc, id_agg_xaggdoc2
+
       type (type_global_dependency_id) :: id_max_dt
       type (type_diagnostic_variable_id) :: id_total_phyto, id_total_zoo, id_total_chl
       type (type_diagnostic_variable_id) :: id_npp, id_diag_par, id_diag_temp
@@ -78,8 +80,6 @@ module uea_planktom
       real(rk) :: rn_bsidia, rn_sildia, rn_munfix, rn_ferbsi, rn_silbsi, rn_kmsbsi
       real(rk) :: rn_remdsi, rn_retdsi, rn_readsi
       real(rk) :: rn_coccal, rn_discal, rn_pteara, rn_disara
-      real(rk) :: rn_ag1poc, rn_ag2poc, rn_ag3poc, rn_ag4poc
-      real(rk) :: rn_ag5doc, rn_ag6doc, rn_ag7doc, rn_turbf
       real(rk) :: rn_snkpoc, rn_snkgoc, rn_snkhoc
    contains
       procedure :: initialize
@@ -233,6 +233,12 @@ contains
       call self%register_dependency(self%id_bac_rbafer, 'bac_rbafer', 'mol Fe L-1 d-1', 'bacterial Fe respiration')
       call self%register_dependency(self%id_bac_growth, 'bac_growth', 'mol C L-1 d-1', &
          'bacterial carbon assimilation = bactge * sum(rem*)')
+
+      ! Particle aggregation rate channels from uea/aggregation_planktom.
+      call self%register_dependency(self%id_agg_xagg, 'agg_xagg', 'mol C L-1 d-1', 'POC->GOC aggregation')
+      call self%register_dependency(self%id_agg_xaggfe, 'agg_xaggfe', 'mol Fe L-1 d-1', 'SFE->BFE aggregation')
+      call self%register_dependency(self%id_agg_xaggdoc, 'agg_xaggdoc', 'mol C L-1 d-1', 'DOC->POC aggregation')
+      call self%register_dependency(self%id_agg_xaggdoc2, 'agg_xaggdoc2', 'mol C L-1 d-1', 'DOC->GOC aggregation')
 
       call self%register_diagnostic_variable(self%id_fe3, 'Fe3', 'mol Fe L-1', 'free inorganic iron (Fe'')')
       call self%register_diagnostic_variable(self%id_fel1, 'FeL1', 'mol Fe L-1', 'ligand-complexed iron')
@@ -469,8 +475,11 @@ contains
             dy(jpbsi) = dy(jpbsi) + si_uptake - bsi_loss
             dy(jpdsi) = dy(jpdsi) + bsi_loss - si_remin
 
-            call particle_aggregation(tr, self%rn_turbf, self%rn_ag1poc, self%rn_ag2poc, self%rn_ag3poc, &
-               self%rn_ag4poc, self%rn_ag5doc, self%rn_ag6doc, self%rn_ag7doc, xagg, xaggfe, xaggdoc, xaggdoc2)
+            ! Aggregation rates come from a coupled uea/aggregation_planktom submodel.
+            _GET_(self%id_agg_xagg,     xagg)
+            _GET_(self%id_agg_xaggfe,   xaggfe)
+            _GET_(self%id_agg_xaggdoc,  xaggdoc)
+            _GET_(self%id_agg_xaggdoc2, xaggdoc2)
 
             ! rbafer already nets bacterial uptake against the remsfe/rembfe/remufe particulate-Fe release;
             ! adding the raw particulate flux as well would double-count remineralised iron.
@@ -1148,23 +1157,6 @@ contains
          'biogenic silica dissolution temperature exponent', default=-11200.0_rk)
       call self%get_parameter(self%rn_readsi, 'rn_readsi', '', &
          'biogenic silica dissolution rate floor', default=0.1_rk, minimum=0.0_rk)
-
-      call self%get_parameter(self%rn_ag1poc, 'rn_ag1poc', 'L mol C-1 d-1', &
-         'POC-POC aggregation kernel coefficient', default=1.2e4_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_ag2poc, 'rn_ag2poc', 'L mol C-1 d-1', &
-         'POC-GOC aggregation kernel coefficient', default=1.0e4_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_ag3poc, 'rn_ag3poc', 'L mol C-1 d-1', &
-         'POC shear-driven aggregation coefficient', default=140.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_ag4poc, 'rn_ag4poc', 'L mol C-1 d-1', &
-         'GOC shear-driven aggregation coefficient', default=150.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_ag5doc, 'rn_ag5doc', 'L mol C-1 d-1', &
-         'DOC-POC aggregation coefficient', default=180.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_ag6doc, 'rn_ag6doc', 'L mol C-1 d-1', &
-         'DOC-DOC aggregation coefficient', default=3.9e3_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_ag7doc, 'rn_ag7doc', 'L mol C-1 d-1', &
-         'DOC-GOC aggregation coefficient', default=1.0e3_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_turbf, 'rn_turbf', 's-1', &
-         'aggregation turbulent shear scaling', default=1.0_rk, minimum=0.0_rk)
 
       call self%get_parameter(self%rn_snkpoc, 'rn_snkpoc', 'm d-1', &
          'small-particle sinking speed (used here only for the poc_export diagnostic; ' // &
