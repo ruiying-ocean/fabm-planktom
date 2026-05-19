@@ -14,8 +14,6 @@ module uea_planktom
    use uea_grazing, only: zooplankton_grazing, update_grazing_fluxes
    use uea_particles, only: particle_aggregation
    use uea_iron,      only: iron_particle_dy
-   use uea_sediment, only: sediment_remineralisation, limit_sediment_remineralisation, &
-      sediment_water_fluxes
 
    implicit none
 
@@ -23,7 +21,6 @@ module uea_planktom
 
    type, extends(type_base_model), public :: type_uea_planktom
       type (type_state_variable_id) :: id(ntracer)
-      type (type_bottom_state_variable_id) :: id_sed(ntracer)
       ! State dependencies for particles owned by uea_pom (pom_small: poc, sfe;
       ! pom_large: goc, gon, bfe, cal, ara, dsi; pom_huge: hoc, ufe). The big
       ! BGC do-loop reads and writes these via state dependencies; FABM
@@ -34,7 +31,7 @@ module uea_planktom
       type (type_state_variable_id) :: id_hoc, id_ufe
       type (type_state_variable_id) :: id_cal, id_ara, id_dsi
 
-      type (type_dependency_id) :: id_temp, id_par, id_etot, id_salt, id_pres, id_dens, id_cell_thickness, id_depth
+      type (type_dependency_id) :: id_temp, id_par, id_etot, id_salt, id_depth
       type (type_horizontal_dependency_id) :: id_lat
       type (type_surface_dependency_id) :: id_iron_deposition
 
@@ -53,10 +50,9 @@ module uea_planktom
       type (type_diagnostic_variable_id) :: id_denitr
       type (type_diagnostic_variable_id) :: id_fe3, id_fel1, id_scav, id_coll, id_precip
 
-      logical :: active_biology, active_sediment
+      logical :: active_biology
       real(rk) :: default_temperature, default_par, iron_source
-      real(rk) :: default_salinity, default_pressure, default_density
-      real(rk) :: default_bottom_cell_thickness, default_maximum_time_step
+      real(rk) :: default_salinity, default_maximum_time_step
       real(rk) :: ferat3
 
       integer  :: nn_morsqu, nn_sizzoo(nzoo)
@@ -79,7 +75,6 @@ module uea_planktom
       real(rk) :: rn_bsidia, rn_sildia, rn_munfix, rn_ferbsi, rn_silbsi, rn_kmsbsi
       real(rk) :: rn_remdsi, rn_retdsi, rn_readsi
       real(rk) :: rn_coccal, rn_discal, rn_pteara, rn_disara
-      real(rk) :: rn_lyscal, rn_lysara, rn_lyoco3
       real(rk) :: rn_ag1poc, rn_ag2poc, rn_ag3poc, rn_ag4poc
       real(rk) :: rn_ag5doc, rn_ag6doc, rn_ag7doc, rn_turbf
       real(rk) :: rn_snkpoc, rn_snkgoc, rn_snkhoc
@@ -87,7 +82,6 @@ module uea_planktom
       procedure :: initialize
       procedure :: do
       procedure :: do_surface
-      procedure :: do_bottom
    end type
 
 contains
@@ -115,11 +109,6 @@ contains
          'mol Fe L-1', 'mol Fe L-1', 'mol Fe L-1', 'mol Fe L-1', 'mol Fe L-1', 'mol Fe L-1', &
          'g Chl L-1', 'g Chl L-1', 'g Chl L-1', 'g Chl L-1', 'g Chl L-1', 'g Chl L-1', 'mol Si L-1']
 
-      character(len=16), parameter :: bottom_units(ntracer) = [character(len=16) :: &
-         '', '', '', '', '', '', '', '', 'mol Si m-2', 'mol C m-2', 'mol C m-2', 'mol N m-2', &
-         'mol Fe m-2', 'mol Fe m-2', 'mol Fe m-2', 'mol C m-2', 'mol C m-2', 'mol C m-2', &
-         '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']
-
       character(len=72), parameter :: long_names(ntracer) = [character(len=72) :: &
          'total alkalinity', 'oxygen', 'dissolved inorganic carbon', &
          'dissolved inorganic nitrogen', 'silicate', 'phosphate', 'dissolved iron', &
@@ -141,8 +130,6 @@ contains
 
       call self%get_parameter(self%active_biology, 'active_biology', '', &
          'activate the ported PlankTOM biological source-minus-sink core', default=.true.)
-      call self%get_parameter(self%active_sediment, 'active_sediment', '', &
-         'activate PlankTOM bottom sediment pools and remineralisation', default=.true.)
 
       call self%get_parameter(self%default_temperature, 'default_temperature', 'degree_Celsius', &
          'temperature used when the host does not provide one', default=14.0_rk)
@@ -150,13 +137,6 @@ contains
          'photosynthetically active radiation used when the host does not provide one', default=35.0_rk)
       call self%get_parameter(self%default_salinity, 'default_salinity', '1e-3', &
          'practical salinity used when the host does not provide one', default=35.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%default_pressure, 'default_pressure', 'dbar', &
-         'pressure used when the host does not provide one', default=0.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%default_density, 'default_density', 'kg m-3', &
-         'seawater density used when the host does not provide one', default=1025.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%default_bottom_cell_thickness, 'default_bottom_cell_thickness', 'm', &
-         'bottom-cell thickness used to convert sediment area pools when the host does not provide cell thickness', &
-         default=1.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%default_maximum_time_step, 'default_maximum_time_step', 's', &
          'fallback time scale used when the host does not supply standard_variables%maximum_time_step', &
          default=86400.0_rk, minimum=0.0_rk)
@@ -196,13 +176,6 @@ contains
       call self%register_state_dependency(self%id_ara, 'ara', 'mol C L-1',  'aragonite')
       call self%register_state_dependency(self%id_dsi, 'dsi', 'mol Si L-1', 'detrital silicate')
 
-      if (self%active_sediment) then
-         do i = jpdsi, jphoc
-            call self%register_state_variable(self%id_sed(i), 'sed_' // trim(names(i)), trim(bottom_units(i)), &
-               'sediment pool of ' // trim(long_names(i)), initial_value=0.0_rk, minimum=0.0_rk)
-         end do
-      end if
-
       call register_aggregate_contributions(self)
 
       call self%register_dependency(self%id_temp, standard_variables%temperature, required=.false.)
@@ -212,9 +185,6 @@ contains
       call self%register_dependency(self%id_etot, 'etot', 'W m-2', &
          'photosynthetically active radiation computed by PlankTOM optics', required=.false.)
       call self%register_dependency(self%id_salt, standard_variables%practical_salinity, required=.false.)
-      call self%register_dependency(self%id_pres, standard_variables%pressure, required=.false.)
-      call self%register_dependency(self%id_dens, standard_variables%density, required=.false.)
-      call self%register_dependency(self%id_cell_thickness, standard_variables%cell_thickness, required=.false.)
       call self%register_dependency(self%id_max_dt, standard_variables%maximum_time_step, required=.false.)
       call self%register_dependency(self%id_iron_deposition, 'iron_deposition_flux', 'mol Fe m-2 s-1', &
          'dissolved iron deposition flux from atmospheric dust', required=.false.)
@@ -794,128 +764,6 @@ contains
       _SURFACE_LOOP_END_
    end subroutine do_surface
 
-   subroutine do_bottom(self, _ARGUMENTS_DO_BOTTOM_)
-      class (type_uea_planktom), intent(in) :: self
-      _DECLARE_ARGUMENTS_DO_BOTTOM_
-
-      integer :: i
-      real(rk) :: tr(ntracer), sed(ntracer), sed_conc(ntracer), rem(ntracer)
-      real(rk) :: dep_area(ntracer), sediment_source(ntracer)
-      real(rk) :: temp, sal, pres, dens, h, max_dt
-      real(rk) :: ws_poc_eff, ws_goc_eff, ws_hoc_eff
-      real(rk) :: sil_flux, po4_flux, oxy_flux, din_flux, fer_flux, dic_flux, tal_flux
-
-      if (.not. self%active_sediment) return
-
-      if (self%id_max_dt%global_index /= -1) then
-         _GET_GLOBAL_(self%id_max_dt, max_dt)
-         max_dt = max(max_dt, rtrn)
-      else
-         max_dt = max(self%default_maximum_time_step, rtrn)
-      end if
-
-      _BOTTOM_LOOP_BEGIN_
-
-         tr = 0.0_rk
-         do i = 1, ntracer
-            select case (i)
-            case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jphoc, jpufe, jpcal, jpara, jpdsi)
-               cycle
-            end select
-            _GET_(self%id(i), tr(i))
-         end do
-         _GET_(self%id_poc, tr(jppoc))
-         _GET_(self%id_sfe, tr(jpsfe))
-         _GET_(self%id_goc, tr(jpgoc))
-         _GET_(self%id_gon, tr(jpgon))
-         _GET_(self%id_bfe, tr(jpbfe))
-         _GET_(self%id_hoc, tr(jphoc))
-         _GET_(self%id_ufe, tr(jpufe))
-         _GET_(self%id_cal, tr(jpcal))
-         _GET_(self%id_ara, tr(jpara))
-         _GET_(self%id_dsi, tr(jpdsi))
-         do i = 1, ntracer
-            tr(i) = max(tr(i), 0.0_rk)
-         end do
-
-         if (_AVAILABLE_(self%id_temp)) then
-            _GET_(self%id_temp, temp)
-         else
-            temp = self%default_temperature
-         end if
-         if (_AVAILABLE_(self%id_salt)) then
-            _GET_(self%id_salt, sal)
-         else
-            sal = self%default_salinity
-         end if
-         if (_AVAILABLE_(self%id_pres)) then
-            _GET_(self%id_pres, pres)
-         else
-            pres = self%default_pressure
-         end if
-         if (_AVAILABLE_(self%id_dens)) then
-            _GET_(self%id_dens, dens)
-         else
-            dens = self%default_density
-         end if
-         if (_AVAILABLE_(self%id_cell_thickness)) then
-            _GET_(self%id_cell_thickness, h)
-         else
-            h = self%default_bottom_cell_thickness
-         end if
-         h = max(h, rtrn)
-
-         sed = 0.0_rk
-         sed_conc = 0.0_rk
-         do i = jpdsi, jphoc
-            _GET_BOTTOM_(self%id_sed(i), sed(i))
-            sed(i) = max(sed(i), 0.0_rk)
-            sed_conc(i) = sed(i) / (1000.0_rk * h)
-         end do
-
-         ! Sediment deposition fluxes are issued by uea_pom%do_bottom on the
-         ! pom_small / pom_large / pom_huge instances. Here we only need
-         ! dep_area (the mol m-2 s-1 deposition rate) as input to the
-         ! remineralisation limiter, mirroring the same constant-ws CFL cap
-         ! pom uses.
-         ws_poc_eff = min(0.99_rk * h / max_dt, self%rn_snkpoc / rday)
-         ws_goc_eff = min(0.99_rk * h / max_dt, self%rn_snkgoc / rday)
-         ws_hoc_eff = min(0.99_rk * h / max_dt, self%rn_snkhoc / rday)
-         dep_area = 0.0_rk
-         dep_area(jppoc) = ws_poc_eff * tr(jppoc) * 1000.0_rk
-         dep_area(jpsfe) = ws_poc_eff * tr(jpsfe) * 1000.0_rk
-         dep_area(jpgoc) = ws_goc_eff * tr(jpgoc) * 1000.0_rk
-         dep_area(jpgon) = ws_goc_eff * tr(jpgon) * 1000.0_rk
-         dep_area(jpbfe) = ws_goc_eff * tr(jpbfe) * 1000.0_rk
-         dep_area(jphoc) = ws_hoc_eff * tr(jphoc) * 1000.0_rk
-         dep_area(jpufe) = ws_hoc_eff * tr(jpufe) * 1000.0_rk
-         dep_area(jpcal) = ws_goc_eff * tr(jpcal) * 1000.0_rk
-         dep_area(jpara) = ws_goc_eff * tr(jpara) * 1000.0_rk
-         dep_area(jpdsi) = ws_goc_eff * tr(jpdsi) * 1000.0_rk
-
-         call sediment_remineralisation(tr, sed_conc, temp, sal, pres, dens, self%rn_mutpft(1), self%rn_mudpft(1), &
-            self%rn_grabac, self%rn_rembac, self%rn_kmobac, self%rn_gbapoc, self%rn_gbagoc, self%rn_gbahoc, &
-            self%rn_gbagon, self%rn_remdsi, self%rn_lyscal, self%rn_lysara, self%rn_lyoco3, rem)
-
-         call limit_sediment_remineralisation(sed, dep_area, h, max_dt, self%rn_gramin, rem, sediment_source)
-         do i = jpdsi, jphoc
-            _ADD_BOTTOM_SOURCE_(self%id_sed(i), sediment_source(i))
-         end do
-
-         call sediment_water_fluxes(tr, max_dt, rem, sil_flux, po4_flux, &
-            oxy_flux, din_flux, fer_flux, dic_flux, tal_flux)
-
-         _ADD_BOTTOM_FLUX_(self%id(jpsil), sil_flux * h / rday)
-         _ADD_BOTTOM_FLUX_(self%id(jppo4), po4_flux * h / rday)
-         _ADD_BOTTOM_FLUX_(self%id(jpoxy), oxy_flux * h / rday)
-         _ADD_BOTTOM_FLUX_(self%id(jpdin), din_flux * h / rday)
-         _ADD_BOTTOM_FLUX_(self%id(jpfer), fer_flux * h / rday)
-         _ADD_BOTTOM_FLUX_(self%id(jpdic), dic_flux * h / rday)
-         _ADD_BOTTOM_FLUX_(self%id(jptal), tal_flux * h / rday)
-
-      _BOTTOM_LOOP_END_
-   end subroutine do_bottom
-
    real(rk) function initial_value(self, index)
       class (type_uea_planktom), intent(in) :: self
       integer, intent(in) :: index
@@ -1017,32 +865,6 @@ contains
          call self%add_to_aggregate_variable(total_chlorophyll, self%id(i), scale_factor=1.0e6_rk)
       end do
 
-      if (self%active_sediment) then
-         call self%add_to_aggregate_variable(standard_variables%total_silicate, self%id_sed(jpdsi), scale_factor=1000.0_rk)
-
-         call self%add_to_aggregate_variable(standard_variables%total_carbon, self%id_sed(jpcal), scale_factor=1000.0_rk)
-         call self%add_to_aggregate_variable(standard_variables%total_carbon, self%id_sed(jpara), scale_factor=1000.0_rk)
-         call self%add_to_aggregate_variable(standard_variables%total_carbon, self%id_sed(jppoc), scale_factor=1000.0_rk)
-         call self%add_to_aggregate_variable(standard_variables%total_carbon, self%id_sed(jpgoc), scale_factor=1000.0_rk)
-         call self%add_to_aggregate_variable(standard_variables%total_carbon, self%id_sed(jphoc), scale_factor=1000.0_rk)
-
-         call self%add_to_aggregate_variable(standard_variables%total_nitrogen, self%id_sed(jpgon), scale_factor=1000.0_rk)
-         call self%add_to_aggregate_variable(standard_variables%total_nitrogen, self%id_sed(jppoc), &
-            scale_factor=redfield_nc * 1000.0_rk)
-         call self%add_to_aggregate_variable(standard_variables%total_nitrogen, self%id_sed(jphoc), &
-            scale_factor=redfield_nc * 1000.0_rk)
-
-         call self%add_to_aggregate_variable(standard_variables%total_phosphorus, self%id_sed(jppoc), &
-            scale_factor=redfield_pc * 1000.0_rk)
-         call self%add_to_aggregate_variable(standard_variables%total_phosphorus, self%id_sed(jpgoc), &
-            scale_factor=redfield_pc * 1000.0_rk)
-         call self%add_to_aggregate_variable(standard_variables%total_phosphorus, self%id_sed(jphoc), &
-            scale_factor=redfield_pc * 1000.0_rk)
-
-         do i = jpsfe, jpufe
-            call self%add_to_aggregate_variable(standard_variables%total_iron, self%id_sed(i), scale_factor=1.0e6_rk)
-         end do
-      end if
    end subroutine register_aggregate_contributions
 
    subroutine add_c(self, index, factor)
@@ -1372,12 +1194,6 @@ contains
       call self%get_parameter(self%rn_disara, 'rn_disara', '', &
          'fraction of aragonite dissolved during pteropod losses', &
          default=0.75_rk, minimum=0.0_rk, maximum=1.0_rk)
-      call self%get_parameter(self%rn_lyoco3, 'rn_lyoco3', '', &
-         'exponent for carbonate dissolution rate', default=2.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_lyscal, 'rn_lyscal', 'd-1 (mol L-1)^(1-rn_lyoco3)', &
-         'subsaturated calcite dissolution rate', default=0.253_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_lysara, 'rn_lysara', 'd-1 (mol L-1)^(1-rn_lyoco3)', &
-         'subsaturated aragonite dissolution rate', default=0.253_rk, minimum=0.0_rk)
    end subroutine load_parameters
 
    subroutine rescale_preferences(self)

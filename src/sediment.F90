@@ -3,10 +3,9 @@
 module uea_sediment
 
    use fabm_types, only: rk
-   use uea_shared, only: ntracer, jptal, jpoxy, jpdic, jpdin, jpsil, jppo4, jpfer, &
+   use uea_shared, only: ntracer, jpoxy, jpsil, &
       jpdsi, jpcal, jpara, jpgon, jpsfe, jpbfe, jpufe, jppoc, jpgoc, jphoc, jpbac, &
       rday, rtrn, deg_kelvin, redfield_nc, redfield_pc, rato2c, alknut
-   use uea_carbonate, only: carbonate_speciation
 
    implicit none
 
@@ -18,19 +17,17 @@ module uea_sediment
 
 contains
 
-   subroutine sediment_remineralisation(tr, sed_conc, temp, sal, pres, dens, rn_mutbac, rn_mudbac, &
-      rn_grabac, rn_rembac, rn_kmobac, rn_gbapoc, rn_gbagoc, rn_gbahoc, rn_gbagon, rn_remdsi, &
-      rn_lyscal, rn_lysara, rn_lyoco3, rem)
+   subroutine sediment_remineralisation(tr, sed_conc, temp, omega_cal, omega_ara, &
+      rn_mutbac, rn_mudbac, rn_grabac, rn_rembac, rn_kmobac, rn_gbapoc, rn_gbagoc, rn_gbahoc, &
+      rn_gbagon, rn_remdsi, rn_lyscal, rn_lysara, rn_lyoco3, rem)
       real(rk), intent(in)  :: tr(ntracer), sed_conc(ntracer)
-      real(rk), intent(in)  :: temp, sal, pres, dens, rn_mutbac, rn_mudbac
+      real(rk), intent(in)  :: temp, omega_cal, omega_ara, rn_mutbac, rn_mudbac
       real(rk), intent(in)  :: rn_grabac, rn_rembac, rn_kmobac, rn_gbapoc, rn_gbagoc, rn_gbahoc, rn_gbagon
       real(rk), intent(in)  :: rn_remdsi, rn_lyscal, rn_lysara, rn_lyoco3
       real(rk), intent(out) :: rem(ntracer)
 
       real(rk) :: tgf_bac, o2fac, remik, zdenom
       real(rk) :: zsi_eq, zsi_sat, si_remin_rate
-      real(rk) :: hi, ph, co3, hco3, omega_cal, omega_ara
-      real(rk) :: ak13, ak23, akb3, akw3, aksp, aksara, borat
 
       rem = 0.0_rk
 
@@ -55,8 +52,6 @@ contains
          + 0.775_rk * ((1.0_rk + temp / 400.0_rk) ** 4 * zsi_sat) ** 9)
       rem(jpdsi) = si_remin_rate * sed_conc(jpdsi)
 
-      call carbonate_speciation(tr(jptal), tr(jpdic), temp, max(sal, 0.0_rk), max(pres, 0.0_rk), &
-         max(dens, rtrn), hi, ph, co3, hco3, omega_cal, omega_ara, ak13, ak23, akb3, akw3, aksp, aksara, borat)
       ! NEMO bgclys.F90:171 / bgcsnk.F90:359 puts /rjjss INSIDE the exponentiation; our
       ! per-day convention requires *rday once after **rn_lyoco3 to compensate.
       rem(jpcal) = (max(sed_conc(jpcal) * rn_lyscal / rday * max(1.0_rk - omega_cal, 0.0_rk), 0.0_rk) &
