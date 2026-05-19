@@ -76,7 +76,10 @@ contains
          max_rem_area = max(sed(i) - sediment_floor, 0.0_rk) / max_dt + dep_area(i)
          rem_area = min(max(rem_area, 0.0_rk), max_rem_area)
          rem(i) = rem_area * rday / (1000.0_rk * h)
-         sediment_source(i) = dep_area(i) - rem_area
+         ! Deposition into sed_* is owned by uea_pom%do_bottom; we only drain via
+         ! remineralisation. The dep_area term above stays as the limiter ceiling
+         ! (a CFL-style cap on rem_area), not as a state source here.
+         sediment_source(i) = -rem_area
       end do
    end subroutine limit_sediment_remineralisation
 

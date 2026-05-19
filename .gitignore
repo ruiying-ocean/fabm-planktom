@@ -6,4 +6,9 @@ build*/
 __pycache__/
 *.py[cod]
 testcases/chaos_runs*/
+testcases/complexity_*/
+testcases/baseline_*.npz
+testcases/**/output.nc
+testcases/**/run.log
+testcases/**/*.bak
 .DS_Store
