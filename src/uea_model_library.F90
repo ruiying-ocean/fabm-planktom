@@ -14,6 +14,7 @@ module uea_model_library
    use uea_caco3_dissolution_planktom
    use uea_oxygen_planktom
    use uea_sediment_planktom
+   use uea_bacteria_planktom
 
    implicit none
 
@@ -46,6 +47,7 @@ contains
          case ('caco3_dissolution_planktom'); allocate(type_uea_caco3_dissolution_planktom::model)
          case ('oxygen_planktom');            allocate(type_uea_oxygen_planktom::model)
          case ('sediment_planktom');          allocate(type_uea_sediment_planktom::model)
+         case ('bacteria_planktom');          allocate(type_uea_bacteria_planktom::model)
          case default
             call self%type_base_model_factory%create(name, model)
       end select

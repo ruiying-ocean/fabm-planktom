@@ -19,6 +19,7 @@ add_library(fabm_models_uea OBJECT
             caco3_dissolution_planktom.F90
             oxygen_planktom.F90
             sediment_planktom.F90
+            bacteria_planktom.F90
             uea_model_library.F90
             planktom.F90
            )

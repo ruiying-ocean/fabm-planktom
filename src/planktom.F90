@@ -9,7 +9,6 @@ module uea_planktom
       jpdia, jpmix, jpcoc, jppic, jppha, jpfix, jpdfe, jpnfe, jpcfe, jppfe, jphfe, jpffe, &
       jpdch, jpnch, jpcch, jppch, jphch, jpfch, jpbsi, &
       rday, rtrn, deg_kelvin, redfield_nc, redfield_pc, rato2c, alknut, temzer
-   use uea_bacteria, only: bacterial_remineralisation
    use uea_growth, only: phytoplankton_growth
    use uea_grazing, only: zooplankton_grazing, update_grazing_fluxes
    use uea_particles, only: particle_aggregation
@@ -43,6 +42,13 @@ module uea_planktom
       type (type_dependency_id) :: id_iron_extra_loss, id_iron_photolysis_gain
       type (type_dependency_id) :: id_iron_dy_sfe_coll, id_iron_dy_bfe_coll, id_iron_dy_ufe_coll
       type (type_dependency_id) :: id_iron_fe3, id_iron_fel1
+
+      ! Bacterial remineralisation rate channels from uea/bacteria_planktom.
+      type (type_dependency_id) :: id_bac_remdoc, id_bac_rempoc, id_bac_remgoc, id_bac_remhoc, id_bac_remgon
+      type (type_dependency_id) :: id_bac_remsfe, id_bac_rembfe, id_bac_remufe
+      type (type_dependency_id) :: id_bac_bactge, id_bac_resbac, id_bac_ubafer, id_bac_rbafer
+      type (type_dependency_id) :: id_bac_growth
+
       type (type_global_dependency_id) :: id_max_dt
       type (type_diagnostic_variable_id) :: id_total_phyto, id_total_zoo, id_total_chl
       type (type_diagnostic_variable_id) :: id_npp, id_diag_par, id_diag_temp
@@ -56,14 +62,11 @@ module uea_planktom
       real(rk) :: ferat3
 
       integer  :: nn_morsqu, nn_sizzoo(nzoo)
-      real(rk) :: rn_bmsdet(4), rn_bmspft(nfood), rn_prfzoo(nfood, nzoo)
+      real(rk) :: rn_bmspft(nfood), rn_prfzoo(nfood, nzoo)
       real(rk) :: rn_ggezoo(nzoo), rn_sigzoo(nzoo), rn_unazoo(nzoo)
       real(rk) :: rn_grazoo(nzoo), rn_grkzoo(nzoo)
       real(rk) :: rn_reszoo(nzoo), rn_retzoo(nzoo)
       real(rk) :: rn_morgel, rn_morcru, rn_motgel, rn_motcru
-      real(rk) :: rn_grabac, rn_ggebac, rn_ggtbac, rn_kmobac, rn_kmfbac
-      real(rk) :: rn_resbac, rn_retbac, rn_rembac
-      real(rk) :: rn_gbadoc, rn_gbapoc, rn_gbagoc, rn_gbahoc, rn_gbagon
       real(rk) :: rn_denno3
       real(rk) :: rn_gramin, rn_holexp
 
@@ -215,6 +218,22 @@ contains
       call self%register_dependency(self%id_iron_fel1, 'iron_fel1', 'mol Fe L-1', &
          'ligand-bound Fe (PISCES only; zero for baseline)')
 
+      ! Bacterial remineralisation rate channels from uea/bacteria_planktom.
+      call self%register_dependency(self%id_bac_remdoc, 'bac_remdoc', 'mol C L-1 d-1', 'bacterial DOC uptake')
+      call self%register_dependency(self%id_bac_rempoc, 'bac_rempoc', 'mol C L-1 d-1', 'bacterial POC uptake')
+      call self%register_dependency(self%id_bac_remgoc, 'bac_remgoc', 'mol C L-1 d-1', 'bacterial GOC uptake')
+      call self%register_dependency(self%id_bac_remhoc, 'bac_remhoc', 'mol C L-1 d-1', 'bacterial HOC uptake')
+      call self%register_dependency(self%id_bac_remgon, 'bac_remgon', 'mol N L-1 d-1', 'bacterial GON uptake')
+      call self%register_dependency(self%id_bac_remsfe, 'bac_remsfe', 'mol Fe L-1 d-1', 'bacterial SFE release')
+      call self%register_dependency(self%id_bac_rembfe, 'bac_rembfe', 'mol Fe L-1 d-1', 'bacterial BFE release')
+      call self%register_dependency(self%id_bac_remufe, 'bac_remufe', 'mol Fe L-1 d-1', 'bacterial UFE release')
+      call self%register_dependency(self%id_bac_bactge, 'bac_bactge', '1', 'bacterial growth efficiency')
+      call self%register_dependency(self%id_bac_resbac, 'bac_resbac', 'mol C L-1 d-1', 'bacterial respiration')
+      call self%register_dependency(self%id_bac_ubafer, 'bac_ubafer', 'mol Fe L-1 d-1', 'bacterial Fe uptake')
+      call self%register_dependency(self%id_bac_rbafer, 'bac_rbafer', 'mol Fe L-1 d-1', 'bacterial Fe respiration')
+      call self%register_dependency(self%id_bac_growth, 'bac_growth', 'mol C L-1 d-1', &
+         'bacterial carbon assimilation = bactge * sum(rem*)')
+
       call self%register_diagnostic_variable(self%id_fe3, 'Fe3', 'mol Fe L-1', 'free inorganic iron (Fe'')')
       call self%register_diagnostic_variable(self%id_fel1, 'FeL1', 'mol Fe L-1', 'ligand-complexed iron')
       call self%register_diagnostic_variable(self%id_scav, 'iron_scav', 'mol Fe L-1 d-1', 'iron scavenging rate')
@@ -342,13 +361,25 @@ contains
                self%rn_motcru, self%rn_gramin, self%rn_holexp, graze, grazoc, grazof, reszoo_c, &
                mgezoo, grapoc, grarem, grafer, torgel, torcru, grazon=grazon)
 
-            call bacterial_remineralisation(tr(jpdoc), tr(jppoc), tr(jpgoc), tr(jphoc), tr(jpsfe), tr(jpbfe), &
-               tr(jpufe), tr(jpgon), tr(jpfer), tr(jpoxy), tr(jpbac), temp, tgf(1), self%ferat3, &
-               self%rn_grabac, self%rn_rembac, self%rn_kmobac, self%rn_gbadoc, self%rn_gbapoc, &
-               self%rn_gbagoc, self%rn_gbahoc, self%rn_gbagon, self%rn_ggebac, self%rn_ggtbac, &
-               self%rn_kmfbac, self%rn_resbac, self%rn_retbac, remdoc, rempoc, remgoc, remhoc, &
-               remsfe, rembfe, remufe, bactge, resbac, ubafer, rbafer, consum_total, remgon=remgon)
-            bac_growth = bactge * (remdoc + rempoc + remgoc + remhoc)
+            ! Bacterial rates come from a coupled uea/bacteria_planktom submodel
+            ! via yaml `coupling:`. The chemistry computes raw per-day rates here;
+            ! the planktom integration applies its joint phyto/bacteria limiter on
+            ! resbac below before integrating dy(jpbac) and the consum_total -> DIC/
+            ! DIN/PO4 pathway.
+            _GET_(self%id_bac_remdoc, remdoc)
+            _GET_(self%id_bac_rempoc, rempoc)
+            _GET_(self%id_bac_remgoc, remgoc)
+            _GET_(self%id_bac_remhoc, remhoc)
+            _GET_(self%id_bac_remgon, remgon)
+            _GET_(self%id_bac_remsfe, remsfe)
+            _GET_(self%id_bac_rembfe, rembfe)
+            _GET_(self%id_bac_remufe, remufe)
+            _GET_(self%id_bac_bactge, bactge)
+            _GET_(self%id_bac_resbac, resbac)
+            _GET_(self%id_bac_ubafer, ubafer)
+            _GET_(self%id_bac_rbafer, rbafer)
+            _GET_(self%id_bac_growth, bac_growth)
+            consum_total = (1.0_rk - bactge) * (remdoc + rempoc + remgoc + remhoc) + resbac / 3.0_rk
             organic_respiration = consum_total + sum(resphy_c) + sum(reszoo_c) + sum(grarem * self%rn_sigzoo)
             ! `consump` carries the variable-N:C correction for GOC remineralisation:
             ! GOC bulk-C contribution is swapped for the GON-derived flux (remgon*ratc2n =
@@ -920,9 +951,6 @@ contains
       character(len=3), parameter :: food_codes(nfood) = [character(len=3) :: &
          'poc', 'goc', 'hoc', 'bac', 'pro', 'pte', 'mes', 'gel', 'cru', &
          'dia', 'mix', 'coc', 'pic', 'pha', 'fix']
-      character(len=3), parameter :: det_codes(4) = [character(len=3) :: &
-         'doc', 'poc', 'goc', 'hoc']
-
       integer,  parameter :: def_sizzoo(nzoo) = [0, 1, 1, 2, 2]
       real(rk), parameter :: def_ggezoo(nzoo) = [0.35_rk, 0.20_rk, 0.25_rk, 0.35_rk, 0.30_rk]
       real(rk), parameter :: def_sigzoo(nzoo) = [0.66_rk, 0.68_rk, 0.68_rk, 0.70_rk, 0.70_rk]
@@ -931,7 +959,6 @@ contains
       real(rk), parameter :: def_grkzoo(nzoo) = [8.9e-6_rk, 10.0e-6_rk, 18.0e-6_rk, 16.5e-6_rk, 20.0e-6_rk]
       real(rk), parameter :: def_reszoo(nzoo) = [0.008_rk, 0.015_rk, 0.008_rk, 0.0293_rk, 0.0121_rk]
       real(rk), parameter :: def_retzoo(nzoo) = [1.0897_rk, 1.0748_rk, 1.0887_rk, 1.0654_rk, 1.0942_rk]
-      real(rk), parameter :: def_bmsdet(4) = [5.1_rk, 0.2_rk, 0.2_rk, 0.2_rk]
       real(rk), parameter :: def_bmspft(nfood) = [1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
                                                   1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
                                                   1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk]
@@ -1024,41 +1051,8 @@ contains
       call self%get_parameter(self%rn_motcru, 'rn_motcru', '', &
          'crustacean zooplankton mortality temperature factor', default=1.1161_rk, minimum=0.0_rk)
 
-      call self%get_parameter(self%rn_grabac, 'rn_grabac', 'd-1', &
-         'maximum specific bacterial uptake rate', default=4.76_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_ggebac, 'rn_ggebac', '', &
-         'bacterial gross growth efficiency at 0 degC', default=0.21_rk, minimum=0.0_rk, maximum=1.0_rk)
-      call self%get_parameter(self%rn_ggtbac, 'rn_ggtbac', 'degree_Celsius-1', &
-         'bacterial gross growth efficiency temperature dependence', default=0.0_rk)
-      call self%get_parameter(self%rn_kmobac, 'rn_kmobac', 'mol O2 L-1', &
-         'bacterial half-saturation for oxygen', default=75.0e-6_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_denno3, 'rn_denno3', 'mol O2 L-1', &
          'oxygen dependence of denitrification', default=10.0e-6_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_kmfbac, 'rn_kmfbac', 'mol Fe L-1', &
-         'bacterial half-saturation for iron', default=2.5e-9_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_resbac, 'rn_resbac', 'd-1', &
-         'bacterial specific basal respiration', default=0.01_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_retbac, 'rn_retbac', '', &
-         'bacterial respiration temperature factor', default=1.1_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_rembac, 'rn_rembac', 'mol C L-1', &
-         'half-saturation of bacterial substrate uptake', default=0.1e-6_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_gbadoc, 'rn_gbadoc', '', &
-         'bacterial uptake preference for DOC (rescaled by rn_bmsdet)', default=0.088_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_gbapoc, 'rn_gbapoc', '', &
-         'bacterial uptake preference for POC (rescaled by rn_bmsdet)', default=8.76_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_gbagoc, 'rn_gbagoc', '', &
-         'bacterial uptake preference for GOC (rescaled by rn_bmsdet)', default=8.76_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_gbahoc, 'rn_gbahoc', '', &
-         'bacterial uptake preference for HOC (rescaled by rn_bmsdet)', default=8.76_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_gbagon, 'rn_gbagon', '', &
-         'bacterial uptake preference for GON (rescaled by rn_bmsdet)', default=11.42_rk, minimum=0.0_rk)
-      do i = 1, 4
-         call self%get_parameter(self%rn_bmsdet(i), 'rn_bmsdet_' // trim(det_codes(i)), '', &
-            'biomass weight applied to ' // trim(det_codes(i)) // ' bacterial uptake preference', &
-            default=def_bmsdet(i), minimum=0.0_rk)
-      end do
-      ! rescale_bacterial_preferences (called from rescale_preferences below) handles
-      ! the bmsdet-weighted normalisation of doc/poc/goc/hoc/gon together.
 
       do ifood = 1, nfood
          call self%get_parameter(self%rn_bmspft(ifood), 'rn_bmspft_' // trim(food_codes(ifood)), '', &
@@ -1200,7 +1194,6 @@ contains
       class (type_uea_planktom), intent(inout) :: self
 
       call rescale_prfzoo(self)
-      call rescale_bacterial_preferences(self)
    end subroutine rescale_preferences
 
    ! PlankTOM trcini_planktom.F90:497-520.
@@ -1225,24 +1218,5 @@ contains
          end if
       end do
    end subroutine rescale_prfzoo
-
-   ! PlankTOM trcini_planktom.F90:522-534.
-   subroutine rescale_bacterial_preferences(self)
-      class (type_uea_planktom), intent(inout) :: self
-      real(rk) :: totbio, biowprf
-
-      totbio = sum(self%rn_bmsdet)
-      biowprf = self%rn_bmsdet(1) * self%rn_gbadoc &
-              + self%rn_bmsdet(2) * self%rn_gbapoc &
-              + self%rn_bmsdet(3) * self%rn_gbagoc &
-              + self%rn_bmsdet(4) * self%rn_gbahoc
-      if (biowprf > rtrn) then
-         self%rn_gbadoc = totbio / biowprf * self%rn_gbadoc
-         self%rn_gbapoc = totbio / biowprf * self%rn_gbapoc
-         self%rn_gbagoc = totbio / biowprf * self%rn_gbagoc
-         self%rn_gbahoc = totbio / biowprf * self%rn_gbahoc
-         self%rn_gbagon = totbio / biowprf * self%rn_gbagon
-      end if
-   end subroutine rescale_bacterial_preferences
 
 end module uea_planktom
