@@ -186,6 +186,76 @@ Reference timing on UVic 2.8° (6,386 wet points, 19 levels): 2-yr integration t
 The `surface_air_pressure` dependency was added to `uea/planktom` in commit `eaf9a33` so TMM/host drivers can supply real surface pressure (Pa) following the PISCES `carbonate_chemistry`/`oxygen` pattern; without it the model falls back to `default_atm_pressure` (default 101325 Pa).
 
 
+## Design principles
+
+Three guidelines, applied as new code is added and old code is refactored.
+
+### 1. Use FABM features instead of re-implementing them
+
+FABM provides facilities that we should reach for before writing our own:
+
+- `temporal_mean(id, period, resolution)` from `fabm_expressions` — running
+  time-averaged dependencies. Used in `iron_pisces` to produce the daily-mean
+  PAR needed for photolysis from the host's instantaneous PAR, without an
+  external producer model or yaml coupling. This is the same pattern as
+  `fabm-plus/extern/pisces/src/optics.F90:60`.
+- Aggregate variables (`add_to_aggregate_variable`) for total C/N/P/Si/Fe/Chl
+  bookkeeping, instead of bespoke summation in `do()` loops.
+- Standard variables (`standard_variables%...`) for host-provided fields,
+  rather than re-registering named dependencies that the host already supplies.
+- `register_state_dependency` with `required=.false.` plus optional couplings,
+  rather than `if (allocated(...))` guards inside `do()`.
+- Built-in vertical operators (`vertical_mean`, `vertical_integral`) and
+  surface/bottom routine kinds (`do_surface`, `do_bottom`, `do_column`)
+  instead of replicating column logic inside `do()`.
+
+When a built-in does the job, the model interface becomes self-contained: no
+external producer is required, no coupling can go wrong, and the dependency
+graph is unambiguous (see `iron_pisces` removing a latent circular dep this
+way in commit `c1a969f`).
+
+### 2. Prefer modular, decoupled components
+
+The long-term goal is a configuration like *PlankTOM biology + PISCES
+biogeochemistry* — wire `uea/planktom`'s plankton food web to PISCES'
+carbonate, nitrification, and iron chemistry through yaml `coupling:` blocks,
+without any source change. That requires each scientific process to be its
+own FABM model with a clean contract:
+
+- Own only what you produce. Read everything else through
+  `register_state_dependency` / `register_dependency`.
+- Publish rates as diagnostics; consumers integrate them. Don't bake
+  consumer-side limiters or routing into the producer.
+- Keep parameter scopes local. A `rn_*` parameter belongs to the model that
+  uses it, not to a shared `planktom` block.
+- Avoid implicit ordering. If a model needs another model's output, declare
+  it; never rely on "biology runs before chemistry" being true.
+
+Current good examples: `uea/pom` (owns particle state and sinking),
+`uea/iron_planktom` / `uea/iron_pisces` (pluggable Fe chemistry backends),
+`uea/planktom_optics`, `uea/turbocline`, `uea/river`. Current weak point:
+`uea/planktom` is still a monolithic orchestration model — see `next.md` for
+the split plan (sediment and carbonate are the cleanest next candidates).
+
+### 3. Use fabm-pisces as the reference implementation
+
+`fabm-plus/extern/pisces/` is a mature, well-factored FABM port of a real
+biogeochemistry model. When uncertain about idiom, layout, or what FABM
+feature to reach for, look there first. It demonstrates:
+
+- One module per process (`iron.F90`, `nitrification.F90`,
+  `nitrogen_fixation.F90`, `optics.F90`, `dom_remineralization.F90`,
+  `calcite_dissolution.F90`, ...) — what our `next.md` refactor is aiming at.
+- Heavy use of `fabm_expressions` (`temporal_mean`, vertical aggregators).
+- Lean `do_column`/`do_surface`/`do_bottom` implementations driven by
+  state dependencies.
+- A `pisces_shared` module that holds only true constants and helpers,
+  not state.
+
+When porting NEMO PlankTOM behaviour, cross-check against the corresponding
+fabm-pisces file as well as `~/PlankTOM/*.F90`. The science comes from NEMO;
+the FABM idiom comes from fabm-pisces.
+
 ## TODO
 small negative ufe value can't pass without repair
 Riverin?
