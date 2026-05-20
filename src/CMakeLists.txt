@@ -2,6 +2,7 @@ add_library(fabm_models_uea OBJECT
             shared.F90
             tracer.F90
             phytoplankton.F90
+            zooplankton.F90
             bacteria.F90
             carbonate.F90
             growth.F90

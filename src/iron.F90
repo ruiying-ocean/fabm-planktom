@@ -53,7 +53,7 @@ contains
       real(rk), intent(in)  :: tr(ntracer), temp, ligand, rn_scmfer, rn_scofer
       real(rk), intent(out) :: xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe
 
-      real(rk) :: xkeq, xfeequi, xlam1b, totprt, lig_b, organic_share
+      real(rk) :: xkeq, xfeequi, xlam1b, totprt, lig_b, organic_total
 
       xkeq = 10.0_rk ** (17.27_rk - 1565.7_rk / (temp + deg_kelvin))
       lig_b = 1.0_rk + ligand * xkeq - xkeq * tr(jpfer)
@@ -62,12 +62,23 @@ contains
       xlam1b = rn_scmfer + rn_scofer * totprt * 1.0e6_rk
       xscave = xfeequi * xlam1b
 
-      ! Fraction of xlam1b attributable to poc/goc/hoc respectively.
-      ! cal/dsi and the rn_scmfer constant are absorbed without redistribution.
-      organic_share = rn_scofer * 1.0e6_rk / max(xlam1b, rtrn)
-      xscave_to_sfe = xscave * organic_share * tr(jppoc)
-      xscave_to_bfe = xscave * organic_share * tr(jpgoc)
-      xscave_to_ufe = xscave * organic_share * tr(jphoc)
+      ! Redistribute ALL xscave proportionally to poc/goc/hoc. cal/dsi (and
+      ! the rn_scmfer constant) act as catalysts for the scavenging rate via
+      ! totprt in xlam1b, but the scavenged Fe lands on organic particles only
+      ! — no mass is lost to mineral binding. This makes scavenging
+      ! mass-conservative on total_iron (paired with the implicit-Fe
+      ! registration on bac + zoo). When poc+goc+hoc ≈ 0 we skip
+      ! redistribution; the xscave rate is still tiny in that limit.
+      organic_total = tr(jppoc) + tr(jpgoc) + tr(jphoc)
+      if (organic_total > rtrn) then
+         xscave_to_sfe = xscave * tr(jppoc) / organic_total
+         xscave_to_bfe = xscave * tr(jpgoc) / organic_total
+         xscave_to_ufe = xscave * tr(jphoc) / organic_total
+      else
+         xscave_to_sfe = 0.0_rk
+         xscave_to_bfe = 0.0_rk
+         xscave_to_ufe = 0.0_rk
+      end if
    end subroutine iron_scavenging_redistribution
 
    subroutine iron_demand(tr, temp, ligand, rn_scmfer, rn_scofer, limiter_dt_days, &

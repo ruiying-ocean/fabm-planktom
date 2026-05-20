@@ -46,7 +46,8 @@ module uea_phytoplankton
 
    use fabm_types
 
-   use uea_shared, only: total_chlorophyll, redfield_nc, redfield_pc, rato2c, alknut, rday, rtrn
+   use uea_shared, only: total_chlorophyll, total_phyto_carbon, &
+                         redfield_nc, redfield_pc, rato2c, alknut, rday, rtrn
 
    implicit none
 
@@ -183,6 +184,10 @@ contains
          scale_factor=1.0e9_rk)
       call self%add_to_aggregate_variable(total_chlorophyll,                   self%id_ch, &
          scale_factor=1.0e6_rk)
+      ! Contribute c to the total phytoplankton aggregate (read by macrozoo
+      ! instances with nn_morsqu=0 for the linear closure-mortality compabio).
+      call self%add_to_aggregate_variable(total_phyto_carbon,                  self%id_c, &
+         scale_factor=1.0_rk)
 
       if (self%diatom) then
          call self%register_state_variable(self%id_si, 'si', 'mol Si L-1', 'biogenic silica', minimum=0.0_rk)

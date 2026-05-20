@@ -20,7 +20,8 @@ module uea_shared
    public :: rday, rtrn, minfer, deg_kelvin
    public :: redfield_nc, redfield_pc, rato2c, alknut, temzer
    public :: moworg, mowco3, mwsio2, rhoorg, rhoco3, rhsio2
-   public :: total_chlorophyll, mixed_layer_thickness_defined_by_vertical_tracer_diffusivity
+   public :: total_chlorophyll, total_phyto_carbon, total_zoo_carbon, total_zoo_fe_regen, &
+             mixed_layer_thickness_defined_by_vertical_tracer_diffusivity
 
    ! HOC (huge particulate organic carbon) sinks at 150 m/d. The original FABM
    ! port had to drop it because operator-split bio + upwind advection plus
@@ -59,6 +60,23 @@ module uea_shared
 
    type (type_universal_standard_variable), parameter :: total_chlorophyll = &
       type_universal_standard_variable(name='total_chlorophyll', units='mg m-3', aggregate_variable=.true.)
+
+   ! Custom aggregates summed across uea/phytoplankton and uea/zooplankton
+   ! instances respectively. Used by macrozoo (gel/cru) with nn_morsqu=0 for
+   ! the linear closure-mortality term `compabio = sum(phy) + sum(zoo)`. Stored
+   ! in the native mol C L-1 (scale_factor=1.0) so no unit conversion is
+   ! needed at the consumer side.
+   type (type_universal_standard_variable), parameter :: total_phyto_carbon = &
+      type_universal_standard_variable(name='total_phytoplankton_carbon', units='mol C L-1', aggregate_variable=.true.)
+   type (type_universal_standard_variable), parameter :: total_zoo_carbon = &
+      type_universal_standard_variable(name='total_zooplankton_carbon', units='mol C L-1', aggregate_variable=.true.)
+
+   ! Summed dissolved-Fe regen across uea/zooplankton instances. The coordinator
+   ! reads this in its iron-availability limiter so the bac (ubafer) + iron-
+   ! chemistry (xscave, fer_extra_loss) drains are bounded against the full
+   ! Fe-supply budget. Units: mol Fe L-1 d-1.
+   type (type_universal_standard_variable), parameter :: total_zoo_fe_regen = &
+      type_universal_standard_variable(name='total_zooplankton_fe_regen', units='mol Fe L-1 d-1', aggregate_variable=.true.)
 
    type (type_surface_standard_variable), parameter :: mixed_layer_thickness_defined_by_vertical_tracer_diffusivity = &
       type_surface_standard_variable(name='mixed_layer_thickness_defined_by_vertical_tracer_diffusivity', units='m')

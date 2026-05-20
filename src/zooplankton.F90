@@ -1,0 +1,579 @@
+#include "fabm_driver.h"
+
+! Generic FABM zooplankton model for PlankTOM. One YAML instance per zoo PFT.
+! Mirrors fabm-pisces zooplankton (src/zooplankton.F90) and ports the per-zoo
+! kernel previously folded into uea_grazing.zooplankton_grazing /
+! update_grazing_fluxes and the per-zoo loop in uea_planktom.do().
+!
+! Feature flags (parameters):
+!   is_macrozoo         enable closure-style mortality (tor*) routed to
+!                       pom_huge (gelatinous, crustacean).
+!   produces_aragonite  pte: implicit aragonite on biomass at ratio rn_pteara,
+!                       written to/from DIC/TAL/ara at growth/resp.
+!   fecal_size_class    fecal-pellet target (0 = pom_small, 1 = pom_large,
+!                       2 = pom_huge). Only one of pom_small / pom_large /
+!                       pom_huge state-deps is wired in YAML per instance.
+!
+! Per-instance state: c (mol C L-1). Fe and N are implicit (carried on c at
+! ferat3 and redfield_nc).
+!
+! Each instance applies (rates in mol/L/day; converted to per-second in do()):
+!   own state    : mgezoo*grazoc - reszoo_c [- tor_macrozoo]
+!   prey C/Fe/Ch : -graze on each prey C; -graze*(fe/c) on prey Fe; -graze*(ch/c)
+!                  on prey Chl. Diatom BSi: -graze_dia*(si/c) on dia_si and
+!                  +graze_dia*(si/c) on dsi (graze-driven BSi loss to detrital).
+!                  GON: -graze_goc * redfield_nc (Redfield-N closure for GOC graze).
+!   inorganic    : reszoo_c + grarem*sigma → DIC + alknut*TAL + redfield_nc DIN
+!                  + redfield_pc PO4 + ferat3 Fe; (1-sigma)*grarem → DOC.
+!                  rato2c*(1-nitrfac)*(reszoo+grarem*sigma) → -OXY (aerobic).
+!                  0.8*rato2c*nitrfac*(reszoo+grarem*sigma) → -DIN (denitr) and
+!                  +TAL (denitr alkalinity bump). grafer → +Fer (dissolved Fe
+!                  regen from grazing). reszoo_c*ferat3 → +Fer (Fe from basal
+!                  respiration on own biomass).
+!   fecal        : grapoc → pom_<target>/c; grapoc*(grazof/grazoc) → pom_<target>/fe;
+!                  if target is pom_large: grapoc*redfield_nc → pom_large/n.
+!   mortality    : if is_macrozoo, tor → pom_huge/c and tor*ferat3 → pom_huge/fe.
+!   CaCO3        : on grazing coc, (1-rn_discal)*rn_coccal*graze_coc → cal,
+!                  rn_discal*rn_coccal*graze_coc → DIC + 2*TAL.
+!   Aragonite    : if produces_aragonite (pte), rn_pteara*mgezoo*grazoc → -DIC,
+!                  -2*TAL (growth-time production); rn_pteara*reszoo_c on resp
+!                  splits into (1-rn_disara)*… → ara, rn_disara*… → DIC + 2*TAL.
+!                  When grazing pte, (1-rn_disara)*rn_pteara*graze_pte → ara,
+!                  rn_disara*rn_pteara*graze_pte → DIC + 2*TAL.
+!
+! No cross-zoo limiter pass: per-instance grazing and losses are independent.
+! FABM minimum=0 on each prey state + the coordinator's positivity guards on
+! the dissolved pools are the only safety nets (matches the Phase 1b decision
+! locked in by §6.1 of the next.md plan).
+!
+! nitrfac is computed locally from the local OXY reading and rn_denno3 so the
+! denitrification split stays scientifically consistent with the monolith
+! (zoo's contribution to the total denitr signal is preserved).
+
+module uea_zooplankton
+
+   use fabm_types
+
+   use uea_shared, only: redfield_nc, redfield_pc, rato2c, alknut, rday, rtrn, minfer, &
+                         total_phyto_carbon, total_zoo_carbon, total_zoo_fe_regen
+
+   implicit none
+
+   private
+
+   integer, parameter :: nfood = 15
+   integer, parameter :: jpoc = 1, jgoc = 2, jhoc = 3, jbac = 4
+   integer, parameter :: jpro = 5, jpte = 6, jmes = 7, jgel = 8, jcru = 9
+   integer, parameter :: jdia = 10, jmix = 11, jcoc = 12, jpic = 13, jpha = 14, jfix = 15
+
+   type, extends(type_base_model), public :: type_uea_zooplankton
+      type (type_state_variable_id) :: id_c
+      ! Prey C state-deps (15)
+      type (type_state_variable_id) :: id_prey_c(nfood)
+      ! Prey Fe state-deps (for POM and phyto only; zoo/bac Fe is implicit at ferat3)
+      type (type_state_variable_id) :: id_sfe, id_bfe, id_ufe
+      type (type_state_variable_id) :: id_phy_fe(6)
+      ! Prey Chl state-deps (for phyto only)
+      type (type_state_variable_id) :: id_phy_ch(6)
+      ! Diatom BSi
+      type (type_state_variable_id) :: id_dia_si, id_dsi
+      ! GON (variable-N on large POM)
+      type (type_state_variable_id) :: id_gon
+      ! CaCO3 / aragonite implicit on coc / pte
+      type (type_state_variable_id) :: id_cal, id_ara
+      ! Dissolved pools (regen targets)
+      type (type_state_variable_id) :: id_din, id_po4, id_fer, id_oxy, id_doc, id_dic, id_tal
+      ! Fecal-pellet target (only one of these wired per instance; the others
+      ! are unused)
+      type (type_state_variable_id) :: id_fec_c, id_fec_fe, id_fec_n
+      ! Macrozoo mortality target (pom_huge)
+      type (type_state_variable_id) :: id_mort_c, id_mort_fe
+      type (type_dependency_id)     :: id_temp
+      type (type_dependency_id)     :: id_total_phy_c, id_total_zoo_c
+      type (type_diagnostic_variable_id) :: id_diag_grazoc, id_diag_reszoo, id_diag_fe_regen
+
+      logical  :: is_macrozoo, produces_aragonite
+      integer  :: fecal_size_class
+      integer  :: nn_morsqu
+      real(rk) :: default_temperature
+      real(rk) :: ferat3
+      real(rk) :: rn_holexp, rn_gramin
+      real(rk) :: rn_grazoo, rn_grkzoo, rn_ggezoo, rn_sigzoo, rn_unazoo
+      real(rk) :: rn_reszoo, rn_retzoo
+      real(rk) :: rn_mortor, rn_motorc          ! mortality rate + T factor (macrozoo only)
+      real(rk) :: rn_mutpft, rn_mudpft
+      real(rk) :: rn_denno3
+      ! Aragonite (produces_aragonite only)
+      real(rk) :: rn_pteara, rn_disara
+      ! Calcite (all zoo: applied when grazing coc)
+      real(rk) :: rn_coccal, rn_discal
+      ! Preferences and biomass weights per prey
+      real(rk) :: xpref(nfood)
+      real(rk) :: bms(nfood)
+   contains
+      procedure :: initialize
+      procedure :: do
+   end type
+
+   character(len=3), parameter :: food_codes(nfood) = [character(len=3) :: &
+      'poc', 'goc', 'hoc', 'bac', 'pro', 'pte', 'mes', 'gel', 'cru', &
+      'dia', 'mix', 'coc', 'pic', 'pha', 'fix']
+
+   character(len=3), parameter :: phy_codes(6) = [character(len=3) :: &
+      'dia', 'mix', 'coc', 'pic', 'pha', 'fix']
+
+contains
+
+   subroutine initialize(self, configunit)
+      class (type_uea_zooplankton), intent(inout), target :: self
+      integer,                      intent(in)            :: configunit
+
+      integer  :: ifood, i
+      real(rk) :: totbio, biowprf
+      real(rk), parameter :: def_bms(nfood) = [0.30_rk, 0.30_rk, 0.30_rk, 0.30_rk, &
+                                                0.24_rk, 0.049_rk, 0.16_rk, 0.15_rk, 0.22_rk, &
+                                                0.11_rk, 0.13_rk, 0.13_rk, 0.25_rk, 0.13_rk, 0.03_rk]
+
+      call self%register_implemented_routines((/source_do/))
+
+      ! ----- Feature flags -----
+      call self%get_parameter(self%is_macrozoo, 'is_macrozoo', '', &
+         'enable closure mortality (tor) routed to pom_huge', default=.false.)
+      call self%get_parameter(self%produces_aragonite, 'produces_aragonite', '', &
+         'enable implicit aragonite on biomass (pteropod)', default=.false.)
+      call self%get_parameter(self%fecal_size_class, 'fecal_size_class', '', &
+         'fecal-pellet target (0 = pom_small, 1 = pom_large, 2 = pom_huge)', &
+         default=1, minimum=0, maximum=2)
+      call self%get_parameter(self%nn_morsqu, 'nn_morsqu', '', &
+         'closure mortality switch (0=linear with compabio, 1=quadratic on own c)', &
+         default=1, minimum=0, maximum=1)
+
+      ! ----- Defaults / fall-back environment -----
+      call self%get_parameter(self%default_temperature, 'default_temperature', 'degree_Celsius', &
+         'temperature used when the host does not provide one', default=14.0_rk)
+
+      ! ----- Stoichiometry & global grazing kernel constants -----
+      call self%get_parameter(self%ferat3, 'ferat3', 'mol Fe mol C-1', &
+         'iron-to-carbon ratio for zoo + bacterial implicit Fe (must match other instances)', &
+         default=2.0e-6_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_holexp, 'rn_holexp', '', &
+         'Holling exponent for grazing', default=2.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_gramin, 'rn_gramin', 'mol C L-1', &
+         'minimum food (and own-biomass) concentration for grazing/respiration/mortality', &
+         default=1.0e-10_rk, minimum=0.0_rk)
+
+      ! ----- Per-instance zoo parameters -----
+      call self%get_parameter(self%rn_grazoo, 'rn_grazoo', 'd-1', &
+         'maximum specific grazing rate', default=1.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_grkzoo, 'rn_grkzoo', 'mol C L-1', &
+         'half-saturation for grazing', default=10.0e-6_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_ggezoo, 'rn_ggezoo', '', &
+         'gross growth efficiency', default=0.30_rk, minimum=0.0_rk, maximum=1.0_rk)
+      call self%get_parameter(self%rn_sigzoo, 'rn_sigzoo', '', &
+         'fraction of unassimilated grazing returned to inorganic pools', &
+         default=0.68_rk, minimum=0.0_rk, maximum=1.0_rk)
+      call self%get_parameter(self%rn_unazoo, 'rn_unazoo', '', &
+         'unassimilated grazing fraction', default=0.30_rk, minimum=0.0_rk, maximum=1.0_rk)
+      call self%get_parameter(self%rn_reszoo, 'rn_reszoo', 'd-1', &
+         'specific basal respiration', default=0.01_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_retzoo, 'rn_retzoo', '', &
+         'temperature factor for basal respiration', default=1.0887_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_mutpft, 'rn_mutpft', 'degree_Celsius', &
+         'optimum temperature for grazing', default=24.0_rk)
+      call self%get_parameter(self%rn_mudpft, 'rn_mudpft', 'degree_Celsius', &
+         'temperature growth window width', default=20.0_rk, minimum=rtrn)
+      call self%get_parameter(self%rn_denno3, 'rn_denno3', 'mol O2 L-1', &
+         'oxygen dependence of denitrification (matches uea/planktom rn_denno3)', &
+         default=10.0e-6_rk, minimum=0.0_rk)
+
+      if (self%is_macrozoo) then
+         call self%get_parameter(self%rn_mortor, 'rn_mortor', &
+            'd-1 (mol C L-1)^(nn_morsqu-1)', &
+            'closure mortality rate constant', default=0.01_rk, minimum=0.0_rk)
+         call self%get_parameter(self%rn_motorc, 'rn_motorc', '', &
+            'mortality temperature factor', default=1.0184_rk, minimum=0.0_rk)
+      end if
+
+      ! Aragonite parameters: all zoo apply graze-driven dissolution when they
+      ! ingest pte (carrying implicit aragonite at ratio rn_pteara). The pte
+      ! instance itself (produces_aragonite=true) ALSO applies growth-time
+      ! production and own-respiration dissolution. Defaults on every zoo must
+      ! match the pte uea/zooplankton instance.
+      call self%get_parameter(self%rn_pteara, 'rn_pteara', 'mol CaCO3 mol C-1', &
+         'aragonite-to-organic-carbon ratio (implicit aragonite on pte biomass)', &
+         default=0.52_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_disara, 'rn_disara', '', &
+         'fraction of aragonite dissolved during loss events', &
+         default=0.75_rk, minimum=0.0_rk, maximum=1.0_rk)
+
+      ! Calcite parameters: all zoo apply graze-driven dissolution when they
+      ! ingest coc. Defaults must match the cocco uea/phytoplankton instance.
+      call self%get_parameter(self%rn_coccal, 'rn_coccal', 'mol CaCO3 mol C-1', &
+         'calcification ratio carried implicitly on cocco biomass (graze-driven dissolution path)', &
+         default=0.6_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_discal, 'rn_discal', '', &
+         'fraction of cocco calcite dissolved when grazed', &
+         default=0.75_rk, minimum=0.0_rk, maximum=1.0_rk)
+
+      ! ----- Per-prey preferences and biomass weights -----
+      do ifood = 1, nfood
+         call self%get_parameter(self%xpref(ifood), 'xpref_' // trim(food_codes(ifood)), '', &
+            'grazing preference for ' // trim(food_codes(ifood)), &
+            default=0.0_rk, minimum=0.0_rk)
+         call self%get_parameter(self%bms(ifood), 'bms_' // trim(food_codes(ifood)), '', &
+            'biomass weight of ' // trim(food_codes(ifood)) // ' for preference rescaling', &
+            default=def_bms(ifood), minimum=0.0_rk)
+      end do
+
+      ! Rescale preferences by biomass weights (matches planktom.F90 rescale_prfzoo)
+      totbio  = 0.0_rk
+      biowprf = 0.0_rk
+      do ifood = 1, nfood
+         if (self%xpref(ifood) > rtrn) then
+            totbio  = totbio  + self%bms(ifood)
+            biowprf = biowprf + self%bms(ifood) * self%xpref(ifood)
+         end if
+      end do
+      if (biowprf > rtrn) self%xpref = self%xpref * totbio / biowprf
+
+      ! ----- Own state -----
+      call self%register_state_variable(self%id_c, 'c', 'mol C L-1', 'carbon', minimum=0.0_rk)
+
+      ! Aggregate contributions. Implicit aragonite is carried at fixed ratio
+      ! rn_pteara on produces_aragonite biomass (preserves the (1 + rn_pteara)
+      ! total_carbon scale used pre-Phase-2). Implicit Fe at ferat3 is NOT
+      ! registered in total_iron (preserves the Phase 1b convention so the
+      ! 30-d closed-cell conservation report stays comparable).
+      if (self%produces_aragonite) then
+         call self%add_to_aggregate_variable(standard_variables%total_carbon,     self%id_c, &
+            scale_factor=(1.0_rk + self%rn_pteara) * 1.0e6_rk)
+      else
+         call self%add_to_aggregate_variable(standard_variables%total_carbon,     self%id_c, &
+            scale_factor=1.0e6_rk)
+      end if
+      call self%add_to_aggregate_variable(standard_variables%total_nitrogen,   self%id_c, &
+         scale_factor=redfield_nc * 1.0e6_rk)
+      call self%add_to_aggregate_variable(standard_variables%total_phosphorus, self%id_c, &
+         scale_factor=redfield_pc * 1.0e6_rk)
+      ! Implicit Fe carried at ferat3 on c. Registering it (PISCES convention)
+      ! closes the total_iron budget by construction: every graze event that
+      ! transfers c between zoo, or between zoo and explicit Fe pools, is now
+      ! tracked in the aggregate via the corresponding c changes. Phase 1b's
+      ! choice to NOT register this caused the documented -7.6% Fe drift; the
+      ! same gap (with opposite sign) is the +50% drift seen in early Phase 2.
+      call self%add_to_aggregate_variable(standard_variables%total_iron,       self%id_c, &
+         scale_factor=self%ferat3 * 1.0e9_rk)
+      ! Contribute to the total zooplankton aggregate (read by macrozoo for the
+      ! linear-mortality compabio sum).
+      call self%add_to_aggregate_variable(total_zoo_carbon, self%id_c, scale_factor=1.0_rk)
+
+      ! ----- Prey state-deps -----
+      do ifood = 1, nfood
+         call self%register_state_dependency(self%id_prey_c(ifood), &
+            trim(food_codes(ifood)) // '_c', 'mol C L-1', &
+            trim(food_codes(ifood)) // ' prey carbon')
+      end do
+
+      call self%register_state_dependency(self%id_sfe, 'sfe', 'mol Fe L-1', 'iron in small POM (poc)')
+      call self%register_state_dependency(self%id_bfe, 'bfe', 'mol Fe L-1', 'iron in large POM (goc)')
+      call self%register_state_dependency(self%id_ufe, 'ufe', 'mol Fe L-1', 'iron in huge POM (hoc)')
+
+      do i = 1, 6
+         call self%register_state_dependency(self%id_phy_fe(i), trim(phy_codes(i)) // '_fe', &
+            'mol Fe L-1', trim(phy_codes(i)) // ' iron')
+         call self%register_state_dependency(self%id_phy_ch(i), trim(phy_codes(i)) // '_ch', &
+            'g Chl L-1', trim(phy_codes(i)) // ' chlorophyll')
+      end do
+
+      call self%register_state_dependency(self%id_dia_si, 'dia_si', 'mol Si L-1', 'diatom biogenic silica')
+      call self%register_state_dependency(self%id_dsi,    'dsi',    'mol Si L-1', 'detrital silicate')
+      call self%register_state_dependency(self%id_gon,    'gon',    'mol N L-1',  'nitrogen in large POM')
+      call self%register_state_dependency(self%id_cal,    'cal',    'mol C L-1',  'calcite')
+      call self%register_state_dependency(self%id_ara,    'ara',    'mol C L-1',  'aragonite')
+
+      ! ----- Dissolved-pool state-deps -----
+      call self%register_state_dependency(self%id_din, 'din', 'mol N L-1',  'dissolved inorganic nitrogen')
+      call self%register_state_dependency(self%id_po4, 'po4', 'mol P L-1',  'phosphate')
+      call self%register_state_dependency(self%id_fer, 'fer', 'mol Fe L-1', 'dissolved iron')
+      call self%register_state_dependency(self%id_oxy, 'oxy', 'mol O2 L-1', 'oxygen')
+      call self%register_state_dependency(self%id_doc, 'doc', 'mol C L-1',  'dissolved organic carbon')
+      call self%register_state_dependency(self%id_dic, &
+         standard_variable=standard_variables%mole_concentration_of_dissolved_inorganic_carbon)
+      call self%register_state_dependency(self%id_tal, &
+         standard_variable=standard_variables%alkalinity_expressed_as_mole_equivalent)
+
+      ! ----- Fecal-pellet target -----
+      call self%register_state_dependency(self%id_fec_c, 'fec_c', 'mol C L-1', &
+         'fecal-pellet carbon target')
+      call self%register_state_dependency(self%id_fec_fe, 'fec_fe', 'mol Fe L-1', &
+         'fecal-pellet iron target')
+      if (self%fecal_size_class == 1) then
+         call self%register_state_dependency(self%id_fec_n, 'fec_n', 'mol N L-1', &
+            'fecal-pellet nitrogen target (pom_large only)')
+      end if
+
+      ! ----- Macrozoo mortality target (pom_huge) -----
+      if (self%is_macrozoo) then
+         call self%register_state_dependency(self%id_mort_c, 'mort_c', 'mol C L-1', &
+            'closure-mortality carbon target (typically pom_huge)')
+         call self%register_state_dependency(self%id_mort_fe, 'mort_fe', 'mol Fe L-1', &
+            'closure-mortality iron target (typically pom_huge)')
+      end if
+
+      ! ----- Environment + cross-instance aggregates -----
+      call self%register_dependency(self%id_temp, standard_variables%temperature, required=.false.)
+      call self%register_dependency(self%id_total_phy_c, total_phyto_carbon)
+      call self%register_dependency(self%id_total_zoo_c, total_zoo_carbon)
+
+      ! ----- Diagnostics -----
+      call self%register_diagnostic_variable(self%id_diag_grazoc, 'grazoc', 'mol C L-1 d-1', &
+         'total carbon ingestion rate')
+      call self%register_diagnostic_variable(self%id_diag_reszoo, 'reszoo', 'mol C L-1 d-1', &
+         'basal respiration rate')
+      ! Published into the cross-instance total_zoo_fe_regen aggregate so the
+      ! coordinator's iron-availability limiter sees the full Fe-supply budget.
+      call self%register_diagnostic_variable(self%id_diag_fe_regen, 'fe_regen', 'mol Fe L-1 d-1', &
+         'dissolved Fe regeneration rate (grafer + reszoo_c * ferat3)')
+      call self%add_to_aggregate_variable(total_zoo_fe_regen, self%id_diag_fe_regen)
+   end subroutine initialize
+
+   subroutine do(self, _ARGUMENTS_DO_)
+      class (type_uea_zooplankton), intent(in) :: self
+      _DECLARE_ARGUMENTS_DO_
+
+      integer  :: ifood, i
+      real(rk) :: c, temp, sfe, bfe, ufe, gon, dia_si
+      real(rk) :: phy_fe(6), phy_ch(6)
+      real(rk) :: food(nfood), cmp_food(nfood), graze(nfood), fec_food(nfood)
+      real(rk) :: oxy, din, po4, fer
+      real(rk) :: tgf, denom, zprozoo
+      real(rk) :: reszoo_c, grazoc, grazof, grazon
+      real(rk) :: mgezoo, grapoc, grarem, grafer
+      real(rk) :: tor, compabio, cmp_self
+      real(rk) :: regen, grarsig, fe_regen, denitr
+      real(rk) :: nitrfac, aerobic_frac, denitr_rate
+      real(rk) :: dy_dic, dy_tal, dy_din, dy_po4, dy_oxy, dy_doc, dy_fer
+      real(rk) :: graze_coc, graze_pte
+      real(rk) :: loscal_graze, losara_graze, proara_grow, losara_resp
+      real(rk) :: fec_fe_ratio, fec_n_flux
+      real(rk) :: total_phy_c, total_zoo_c
+
+      real(rk), parameter :: pi = 3.141592653589793_rk
+
+      _LOOP_BEGIN_
+         _GET_(self%id_c, c)
+         c = max(c, 0.0_rk)
+
+         if (_AVAILABLE_(self%id_temp)) then
+            _GET_(self%id_temp, temp)
+         else
+            temp = self%default_temperature
+         end if
+
+         ! ---- Read prey C ----
+         do ifood = 1, nfood
+            _GET_(self%id_prey_c(ifood), food(ifood))
+            food(ifood) = max(food(ifood), 0.0_rk)
+         end do
+
+         ! ---- Read prey Fe ratios + ancillaries ----
+         _GET_(self%id_sfe, sfe)
+         _GET_(self%id_bfe, bfe)
+         _GET_(self%id_ufe, ufe)
+         _GET_(self%id_gon, gon)
+         _GET_(self%id_dia_si, dia_si)
+         do i = 1, 6
+            _GET_(self%id_phy_fe(i), phy_fe(i))
+            _GET_(self%id_phy_ch(i), phy_ch(i))
+         end do
+         sfe   = max(sfe,   0.0_rk)
+         bfe   = max(bfe,   0.0_rk)
+         ufe   = max(ufe,   0.0_rk)
+         gon   = max(gon,   0.0_rk)
+         dia_si = max(dia_si, 0.0_rk)
+         do i = 1, 6
+            phy_fe(i) = max(phy_fe(i), 0.0_rk)
+            phy_ch(i) = max(phy_ch(i), 0.0_rk)
+         end do
+
+         _GET_(self%id_oxy, oxy)
+         _GET_(self%id_din, din)
+         _GET_(self%id_po4, po4)
+         _GET_(self%id_fer, fer)
+         oxy = max(oxy, 0.0_rk)
+         din = max(din, 0.0_rk)
+         po4 = max(po4, 0.0_rk)
+         fer = max(fer, 0.0_rk)
+
+         ! ---- T factor for grazing (matches uea_grazing tgf(1 + iz) formula) ----
+         tgf = exp(-((temp - self%rn_mutpft) ** 2) / max(self%rn_mudpft ** 2, rtrn))
+
+         ! ---- Grazing kernel ----
+         cmp_food = max(food - self%rn_gramin, 0.0_rk)
+         if (self%rn_holexp == 0.0_rk) then
+            denom = 1.0_rk
+         else
+            denom = self%rn_grkzoo ** self%rn_holexp
+            do ifood = 1, nfood
+               denom = denom + (self%xpref(ifood) * food(ifood)) ** self%rn_holexp
+            end do
+         end if
+         zprozoo = self%rn_grazoo * tgf * c / (denom + rtrn)
+         do ifood = 1, nfood
+            if (self%rn_holexp > 1.0_rk) then
+               graze(ifood) = zprozoo * (self%xpref(ifood) * cmp_food(ifood)) ** self%rn_holexp
+            else
+               graze(ifood) = zprozoo * self%xpref(ifood) * cmp_food(ifood)
+            end if
+         end do
+
+         ! ---- F:C ratio of each prey ----
+         fec_food(jpoc) = sfe / (food(jpoc) + rtrn)
+         fec_food(jgoc) = bfe / (food(jgoc) + rtrn)
+         fec_food(jhoc) = ufe / (food(jhoc) + rtrn)
+         fec_food(jbac:jcru) = self%ferat3
+         do i = 1, 6
+            fec_food(jdia + i - 1) = phy_fe(i) / (food(jdia + i - 1) + rtrn)
+         end do
+
+         ! ---- Aggregate ingestion ----
+         grazoc = sum(graze)
+         grazof = sum(graze * fec_food)
+         grazon = grazoc * redfield_nc           ! n_food = redfield_nc constant
+
+         ! ---- Basal respiration ----
+         reszoo_c = self%rn_reszoo * (self%rn_retzoo ** temp) * max(c - self%rn_gramin, 0.0_rk)
+
+         ! ---- Assimilation efficiency (matches update_grazing_fluxes) ----
+         mgezoo = min(1.0_rk - self%rn_unazoo, &
+                      self%rn_ggezoo + reszoo_c / (grazoc + rtrn))
+         mgezoo = min(mgezoo, &
+                      grazof * (1.0_rk - self%rn_unazoo) / max(grazoc * self%ferat3, minfer))
+         mgezoo = max(mgezoo, 0.0_rk)
+         grapoc = grazoc * self%rn_unazoo
+         grarem = grazoc * (1.0_rk - mgezoo - self%rn_unazoo)
+         grafer = grazof * (1.0_rk - self%rn_unazoo) - self%ferat3 * mgezoo * grazoc
+
+         ! ---- Closure mortality (macrozoo only) ----
+         tor = 0.0_rk
+         if (self%is_macrozoo) then
+            cmp_self = max(c - self%rn_gramin, 0.0_rk)
+            if (self%nn_morsqu == 1) then
+               tor = self%rn_mortor * (self%rn_motorc ** temp) * cmp_self ** 2
+            else
+               _GET_(self%id_total_phy_c, total_phy_c)
+               _GET_(self%id_total_zoo_c, total_zoo_c)
+               compabio = total_phy_c + total_zoo_c
+               tor = self%rn_mortor * (self%rn_motorc ** temp) * cmp_self &
+                     / (20.0e-6_rk + cmp_self + rtrn) * compabio
+            end if
+         end if
+
+         ! ---- Denitrification split (matches phytoplankton.F90 formula) ----
+         nitrfac = max(-0.5_rk, (self%rn_denno3 - oxy) / (2.0_rk * self%rn_denno3 + oxy))
+         nitrfac = (sin(nitrfac * pi) + 1.0_rk) / 2.0_rk
+         aerobic_frac = 1.0_rk - nitrfac
+         denitr_rate  = 0.8_rk * rato2c * nitrfac
+
+         ! ---- Own state dy ----
+         _ADD_SOURCE_(self%id_c, (mgezoo * grazoc - reszoo_c - tor) / rday)
+
+         ! ---- Prey C losses ----
+         do ifood = 1, nfood
+            _ADD_SOURCE_(self%id_prey_c(ifood), -graze(ifood) / rday)
+         end do
+
+         ! ---- Prey Fe losses (POM uses variable F:C; phyto via own state) ----
+         _ADD_SOURCE_(self%id_sfe, -graze(jpoc) * fec_food(jpoc) / rday)
+         _ADD_SOURCE_(self%id_bfe, -graze(jgoc) * fec_food(jgoc) / rday)
+         _ADD_SOURCE_(self%id_ufe, -graze(jhoc) * fec_food(jhoc) / rday)
+         do i = 1, 6
+            _ADD_SOURCE_(self%id_phy_fe(i), -graze(jdia + i - 1) * fec_food(jdia + i - 1) / rday)
+            _ADD_SOURCE_(self%id_phy_ch(i), -graze(jdia + i - 1) * phy_ch(i) / (food(jdia + i - 1) + rtrn) / rday)
+         end do
+
+         ! ---- Diatom BSi: graze-driven loss to detrital silicate ----
+         _ADD_SOURCE_(self%id_dia_si, -graze(jdia) * dia_si / (food(jdia) + rtrn) / rday)
+         _ADD_SOURCE_(self%id_dsi,    +graze(jdia) * dia_si / (food(jdia) + rtrn) / rday)
+
+         ! ---- GON Redfield-N closure for GOC grazing ----
+         _ADD_SOURCE_(self%id_gon, -graze(jgoc) * redfield_nc / rday)
+
+         ! ---- Fecal-pellet flux ----
+         if (grazoc > rtrn) then
+            fec_fe_ratio = grazof / grazoc
+         else
+            fec_fe_ratio = self%ferat3
+         end if
+         _ADD_SOURCE_(self%id_fec_c,  grapoc / rday)
+         _ADD_SOURCE_(self%id_fec_fe, grapoc * fec_fe_ratio / rday)
+         if (self%fecal_size_class == 1) then
+            fec_n_flux = grapoc * redfield_nc
+            _ADD_SOURCE_(self%id_fec_n, fec_n_flux / rday)
+         end if
+
+         ! ---- Closure mortality → pom_huge ----
+         if (self%is_macrozoo) then
+            _ADD_SOURCE_(self%id_mort_c,  tor / rday)
+            _ADD_SOURCE_(self%id_mort_fe, tor * self%ferat3 / rday)
+         end if
+
+         ! ---- Dissolved-pool regeneration ----
+         ! "regen" = total dissolved + inorganic C/N/P/Fe released from
+         ! respiration + unassimilated grazing waste (matches the
+         ! organic_respiration zoo contribution `reszoo_c + grarem*sigma`).
+         grarsig = grarem * self%rn_sigzoo
+         regen   = reszoo_c + grarsig
+
+         dy_dic = regen
+         dy_doc = grarem - grarsig
+         dy_din = regen * redfield_nc - denitr_rate * regen
+         dy_po4 = regen * redfield_pc
+         dy_oxy = -rato2c * regen * aerobic_frac
+         dy_tal = alknut * regen + denitr_rate * regen
+         dy_fer = grafer + reszoo_c * self%ferat3
+
+         ! ---- Calcite from grazing coc ----
+         graze_coc = graze(jcoc)
+         if (graze_coc > 0.0_rk) then
+            loscal_graze = self%rn_coccal * graze_coc
+            _ADD_SOURCE_(self%id_cal, (1.0_rk - self%rn_discal) * loscal_graze / rday)
+            dy_dic = dy_dic + self%rn_discal * loscal_graze
+            dy_tal = dy_tal + 2.0_rk * self%rn_discal * loscal_graze
+         end if
+
+         ! ---- Aragonite from grazing pte ----
+         graze_pte = graze(jpte)
+         if (graze_pte > 0.0_rk) then
+            losara_graze = self%rn_pteara * graze_pte
+            _ADD_SOURCE_(self%id_ara, (1.0_rk - self%rn_disara) * losara_graze / rday)
+            dy_dic = dy_dic + self%rn_disara * losara_graze
+            dy_tal = dy_tal + 2.0_rk * self%rn_disara * losara_graze
+         end if
+
+         ! ---- Aragonite production and own-resp dissolution (pte only) ----
+         if (self%produces_aragonite) then
+            proara_grow = self%rn_pteara * mgezoo * grazoc
+            losara_resp = self%rn_pteara * reszoo_c
+            ! Growth-time aragonite production pulls C and TAL out of the dissolved
+            ! pools and creates implicit aragonite carried on biomass.
+            dy_dic = dy_dic - proara_grow + self%rn_disara * losara_resp
+            dy_tal = dy_tal - 2.0_rk * proara_grow + 2.0_rk * self%rn_disara * losara_resp
+            _ADD_SOURCE_(self%id_ara, (1.0_rk - self%rn_disara) * losara_resp / rday)
+         end if
+
+         _ADD_SOURCE_(self%id_dic, dy_dic / rday)
+         _ADD_SOURCE_(self%id_doc, dy_doc / rday)
+         _ADD_SOURCE_(self%id_din, dy_din / rday)
+         _ADD_SOURCE_(self%id_po4, dy_po4 / rday)
+         _ADD_SOURCE_(self%id_oxy, dy_oxy / rday)
+         _ADD_SOURCE_(self%id_tal, dy_tal / rday)
+         _ADD_SOURCE_(self%id_fer, dy_fer / rday)
+
+         _SET_DIAGNOSTIC_(self%id_diag_grazoc,    grazoc)
+         _SET_DIAGNOSTIC_(self%id_diag_reszoo,    reszoo_c)
+         _SET_DIAGNOSTIC_(self%id_diag_fe_regen,  grafer + reszoo_c * self%ferat3)
+      _LOOP_END_
+   end subroutine do
+
+end module uea_zooplankton

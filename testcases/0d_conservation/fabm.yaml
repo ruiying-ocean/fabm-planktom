@@ -4,176 +4,25 @@ instances:
     parameters:
       # ----- CLOSED SYSTEM for conservation testing -----
       # iron_source=0; iron_deposition_flux=0 in input.yaml; ws=0 on all pom;
-      # carbonate/oxygen default_wind_speed=0 (no env wind) -> no surface flux.
+      # carbonate/oxygen default_wind_speed=0 -> no surface flux.
       active_biology: true
       default_maximum_time_step: 7200.0
       default_temperature: 14.0
       default_par: 35.0
       default_salinity: 35.0
       iron_source: 0.0
-      # ----- stoichiometry & global switches -----
+      # ----- implicit Fe carried on bac biomass at ferat3 (must match the uea/zooplankton + uea/bacteria_planktom values) -----
       ferat3: 2.0e-6
-      nn_morsqu: 0
-      rn_holexp: 1.0
-      rn_gramin: 1.0e-10
-      # ----- zooplankton fecal-pellet routing (0=POC, 1=GOC, 2=HOC) -----
-      nn_sizzoo_pro: 0
-      nn_sizzoo_pte: 1
-      nn_sizzoo_mes: 1
-      nn_sizzoo_gel: 2
-      nn_sizzoo_cru: 2
-      # ----- zooplankton growth/grazing -----
-      rn_ggezoo_pro: 0.29
-      rn_ggezoo_pte: 0.25
-      rn_ggezoo_mes: 0.25
-      rn_ggezoo_gel: 0.30
-      rn_ggezoo_cru: 0.30
-      rn_sigzoo_pro: 0.66
-      rn_sigzoo_pte: 0.68
-      rn_sigzoo_mes: 0.68
-      rn_sigzoo_gel: 0.70
-      rn_sigzoo_cru: 0.70
-      rn_unazoo_pro: 0.50
-      rn_unazoo_pte: 0.50
-      rn_unazoo_mes: 0.50
-      rn_unazoo_gel: 0.50
-      rn_unazoo_cru: 0.50
-      rn_grazoo_pro: 3.86
-      rn_grazoo_pte: 1.20
-      rn_grazoo_mes: 2.84
-      rn_grazoo_gel: 1.20
-      rn_grazoo_cru: 0.53
-      rn_grkzoo_pro: 8.0e-6
-      rn_grkzoo_pte: 8.0e-6
-      rn_grkzoo_mes: 18.0e-6
-      rn_grkzoo_gel: 15.0e-6
-      rn_grkzoo_cru: 15.0e-6
-      rn_reszoo_pro: 0.008
-      rn_reszoo_pte: 0.015
-      rn_reszoo_mes: 0.008
-      rn_reszoo_gel: 0.0293
-      rn_reszoo_cru: 0.0121
-      rn_retzoo_pro: 1.0897
-      rn_retzoo_pte: 1.0748
-      rn_retzoo_mes: 1.0887
-      rn_retzoo_gel: 1.0654
-      rn_retzoo_cru: 1.0942
-      rn_morgel: 0.03
-      rn_morcru: 0.015
-      rn_motgel: 1.0184
-      rn_motcru: 1.1161
-      # ----- prey biomass weights for grazing rescaling -----
-      rn_bmspft_poc: 0.30
-      rn_bmspft_goc: 0.30
-      rn_bmspft_bac: 0.30
-      rn_bmspft_pro: 0.24
-      rn_bmspft_pte: 0.049
-      rn_bmspft_mes: 0.16
-      rn_bmspft_gel: 0.15
-      rn_bmspft_cru: 0.22
-      rn_bmspft_dia: 0.11
-      rn_bmspft_mix: 0.13
-      rn_bmspft_coc: 0.13
-      rn_bmspft_pic: 0.25
-      rn_bmspft_pha: 0.13
-      rn_bmspft_fix: 0.03
-      # ----- predator-prey grazing preferences (rn_prfzoo_<predator>_<prey>) -----
-      rn_prfzoo_pro_poc: 0.1
-      rn_prfzoo_pro_goc: 0.1
-      rn_prfzoo_pro_bac: 3.0
-      rn_prfzoo_pro_pro: 0.0
-      rn_prfzoo_pro_pte: 0.0
-      rn_prfzoo_pro_mes: 0.0
-      rn_prfzoo_pro_gel: 0.0
-      rn_prfzoo_pro_cru: 0.0
-      rn_prfzoo_pro_dia: 1.0
-      rn_prfzoo_pro_mix: 0.7
-      rn_prfzoo_pro_coc: 2.5
-      rn_prfzoo_pro_pic: 3.0
-      rn_prfzoo_pro_pha: 1.0
-      rn_prfzoo_pro_fix: 1.0
-      rn_prfzoo_pte_poc: 0.1
-      rn_prfzoo_pte_goc: 0.1
-      rn_prfzoo_pte_bac: 0.1
-      rn_prfzoo_pte_pro: 1.0
-      rn_prfzoo_pte_pte: 0.0
-      rn_prfzoo_pte_mes: 0.1
-      rn_prfzoo_pte_gel: 0.0
-      rn_prfzoo_pte_cru: 0.0
-      rn_prfzoo_pte_dia: 1.0
-      rn_prfzoo_pte_mix: 0.7
-      rn_prfzoo_pte_coc: 0.3
-      rn_prfzoo_pte_pic: 0.1
-      rn_prfzoo_pte_pha: 1.0
-      rn_prfzoo_pte_fix: 0.1
-      rn_prfzoo_mes_poc: 0.1
-      rn_prfzoo_mes_goc: 0.1
-      rn_prfzoo_mes_bac: 0.1
-      rn_prfzoo_mes_pro: 1.0
-      rn_prfzoo_mes_pte: 0.0
-      rn_prfzoo_mes_mes: 0.0
-      rn_prfzoo_mes_gel: 0.0
-      rn_prfzoo_mes_cru: 0.0
-      rn_prfzoo_mes_dia: 1.0
-      rn_prfzoo_mes_mix: 0.7
-      rn_prfzoo_mes_coc: 0.3
-      rn_prfzoo_mes_pic: 0.1
-      rn_prfzoo_mes_pha: 1.0
-      rn_prfzoo_mes_fix: 0.1
-      rn_prfzoo_gel_poc: 0.1
-      rn_prfzoo_gel_goc: 0.1
-      rn_prfzoo_gel_bac: 0.1
-      rn_prfzoo_gel_pro: 1.0
-      rn_prfzoo_gel_pte: 1.0
-      rn_prfzoo_gel_mes: 3.0
-      rn_prfzoo_gel_gel: 0.0
-      rn_prfzoo_gel_cru: 0.0
-      rn_prfzoo_gel_dia: 1.0
-      rn_prfzoo_gel_mix: 0.7
-      rn_prfzoo_gel_coc: 0.1
-      rn_prfzoo_gel_pic: 0.1
-      rn_prfzoo_gel_pha: 1.0
-      rn_prfzoo_gel_fix: 0.1
-      rn_prfzoo_cru_poc: 0.1
-      rn_prfzoo_cru_goc: 0.1
-      rn_prfzoo_cru_bac: 0.1
-      rn_prfzoo_cru_pro: 0.2
-      rn_prfzoo_cru_pte: 0.2
-      rn_prfzoo_cru_mes: 0.2
-      rn_prfzoo_cru_gel: 0.0
-      rn_prfzoo_cru_cru: 0.0
-      rn_prfzoo_cru_dia: 1.0
-      rn_prfzoo_cru_mix: 0.7
-      rn_prfzoo_cru_coc: 0.1
-      rn_prfzoo_cru_pic: 0.1
-      rn_prfzoo_cru_pha: 1.0
-      rn_prfzoo_cru_fix: 0.1
-      # ----- temperature growth window for bac + 5 zoo (phyto window per uea/phytoplankton instance) -----
-      rn_mutpft_pro: 16.70
-      rn_mutpft_pte: 25.00
-      rn_mutpft_mes: 28.40
-      rn_mutpft_gel: 26.60
-      rn_mutpft_cru: 16.90
-      rn_mudpft_pro: 14.1
-      rn_mudpft_pte: 15.05
-      rn_mudpft_mes: 22.7
-      rn_mudpft_gel: 20.0
-      rn_mudpft_cru: 15.8
-      # ----- denitrification oxygen sensitivity (also set on each uea/phytoplankton instance) -----
+      # ----- denitrification oxygen sensitivity (also set on each uea/zooplankton and uea/phytoplankton instance) -----
       rn_denno3: 10.0e-6
       # ----- DSi remineralisation (PISCES-v2 bgcsnk.F90:218-228) -----
       rn_remdsi: 0.03
       rn_retdsi: -11200.0
       rn_readsi: 0.1
-      # ----- particle sinking (also configured on the pom_small / pom_large / pom_huge instances) -----
+      # ----- particle sinking (used only for the poc_export diagnostic; actual sinking on pom_*) -----
       rn_snkpoc: 10.0
       rn_snkgoc: 50.0
       rn_snkhoc: 150.0
-      # ----- calcium carbonate -----
-      rn_coccal: 0.6
-      rn_discal: 0.75
-      rn_pteara: 0.52
-      rn_disara: 0.75
     coupling:
       tal: tal/tal
       oxy: oxy/oxy
@@ -190,8 +39,6 @@ instances:
       bfe: pom_large/fe
       hoc: pom_huge/c
       ufe: pom_huge/fe
-      cal: pom_large/cal
-      ara: pom_large/ara
       dsi: pom_large/si
       bac_remdoc: bacteria/remdoc
       bac_rempoc: bacteria/rempoc
@@ -221,38 +68,24 @@ instances:
       dy_ufe_coll:          iron/dy_ufe_coll
       iron_fe3:             iron/fe3
       iron_fel1:            iron/fel1
-      # Phytoplankton state read for zoo grazing (Phase 1b). Each PFT is a
-      # uea/phytoplankton instance below; coordinator writes graze losses to
-      # these state variables.
+      # Phyto and zoo carbon read for total_phyto / total_zoo / total_chl diagnostics only.
       dia_c: dia/c
-      dia_fe: dia/fe
-      dia_ch: dia/ch
-      dia_si: dia/si
       mix_c: mix/c
-      mix_fe: mix/fe
-      mix_ch: mix/ch
       coc_c: coc/c
-      coc_fe: coc/fe
-      coc_ch: coc/ch
       pic_c: pic/c
-      pic_fe: pic/fe
-      pic_ch: pic/ch
       pha_c: pha/c
-      pha_fe: pha/fe
-      pha_ch: pha/ch
       fix_c: fix/c
-      fix_fe: fix/fe
+      dia_ch: dia/ch
+      mix_ch: mix/ch
+      coc_ch: coc/ch
+      pic_ch: pic/ch
+      pha_ch: pha/ch
       fix_ch: fix/ch
-    # Unit convention: PO4 (po4) and PO4 half-saturation are mol P/L.
-    # This differs from the original PlankTOM (~/PlankTOM/namelist.trc.sms*), which
-    # tracks PO4 in mol C-equivalent/L. Convert original C-eq values by /122 (Redfield C:P).
-    initialization:
-      bac: 0.5e-6
-      pro: 0.05e-6
-      pte: 0.05e-6
-      mes: 0.05e-6
-      gel: 0.05e-6
-      cru: 0.05e-6
+      pro_c: pro/c
+      pte_c: pte/c
+      mes_c: mes/c
+      gel_c: gel/c
+      cru_c: cru/c
   # Inorganic state — one uea/tracer instance per dissolved channel (Phase 1a).
   tal:
     model: uea/tracer
@@ -290,7 +123,7 @@ instances:
     parameters:
       has_phosphorus: true
     initialization:
-      p: 0.4e-6   # mol P/L (~0.4 µM-P)
+      p: 0.4e-6
   fer:
     model: uea/tracer
     parameters:
@@ -305,11 +138,7 @@ instances:
       has_phosphorus: true
     initialization:
       c: 50.0e-6
-  # Phytoplankton: one uea/phytoplankton instance per PFT (Phase 1b). Each
-  # instance owns its c/fe/ch state (+si for diatom) and applies its own
-  # growth, respiration, exudation, nutrient uptake, and (calcify/N2-fix/
-  # diatom)-specific source-sink to the dissolved pools. Zoo grazing on
-  # each PFT is applied by the planktom coordinator via state_dependency.
+  # Phytoplankton: one uea/phytoplankton instance per PFT (Phase 1b).
   dia:
     model: uea/phytoplankton
     parameters:
@@ -511,6 +340,509 @@ instances:
       fer: fer/fe
       doc: doc/c
       oxy: oxy/oxy
+  # Zooplankton: one uea/zooplankton instance per zoo PFT (Phase 2). Each
+  # instance owns its c state and applies its own grazing, basal respiration,
+  # closure mortality (macrozoo), and (calcify/aragonite)-specific source-sink
+  # to the dissolved + POM + CaCO3/aragonite pools. Default xpref values come
+  # from the legacy planktom def_prfzoo matrix combined with the user
+  # overrides previously in the planktom block.
+  pro:
+    model: uea/zooplankton
+    parameters:
+      is_macrozoo: false
+      produces_aragonite: false
+      fecal_size_class: 0
+      nn_morsqu: 0
+      ferat3: 2.0e-6
+      rn_holexp: 1.0
+      rn_gramin: 1.0e-10
+      rn_denno3: 10.0e-6
+      rn_grazoo: 3.86
+      rn_grkzoo: 8.0e-6
+      rn_ggezoo: 0.29
+      rn_sigzoo: 0.66
+      rn_unazoo: 0.50
+      rn_reszoo: 0.008
+      rn_retzoo: 1.0897
+      rn_mutpft: 16.70
+      rn_mudpft: 14.1
+      rn_coccal: 0.6
+      rn_discal: 0.75
+      xpref_poc: 0.1
+      xpref_goc: 0.1
+      xpref_hoc: 0.15
+      xpref_bac: 3.0
+      xpref_pro: 0.0
+      xpref_pte: 0.0
+      xpref_mes: 0.0
+      xpref_gel: 0.0
+      xpref_cru: 0.0
+      xpref_dia: 1.0
+      xpref_mix: 0.7
+      xpref_coc: 2.5
+      xpref_pic: 3.0
+      xpref_pha: 1.0
+      xpref_fix: 1.0
+      bms_poc: 0.30
+      bms_goc: 0.30
+      bms_hoc: 1.0
+      bms_bac: 0.30
+      bms_pro: 0.24
+      bms_pte: 0.049
+      bms_mes: 0.16
+      bms_gel: 0.15
+      bms_cru: 0.22
+      bms_dia: 0.11
+      bms_mix: 0.13
+      bms_coc: 0.13
+      bms_pic: 0.25
+      bms_pha: 0.13
+      bms_fix: 0.03
+    initialization:
+      c: 0.05e-6
+    coupling:
+      poc_c: pom_small/c
+      goc_c: pom_large/c
+      hoc_c: pom_huge/c
+      bac_c: planktom/bac
+      pro_c: pro/c
+      pte_c: pte/c
+      mes_c: mes/c
+      gel_c: gel/c
+      cru_c: cru/c
+      dia_c: dia/c
+      mix_c: mix/c
+      coc_c: coc/c
+      pic_c: pic/c
+      pha_c: pha/c
+      fix_c: fix/c
+      sfe: pom_small/fe
+      bfe: pom_large/fe
+      ufe: pom_huge/fe
+      dia_fe: dia/fe
+      mix_fe: mix/fe
+      coc_fe: coc/fe
+      pic_fe: pic/fe
+      pha_fe: pha/fe
+      fix_fe: fix/fe
+      dia_ch: dia/ch
+      mix_ch: mix/ch
+      coc_ch: coc/ch
+      pic_ch: pic/ch
+      pha_ch: pha/ch
+      fix_ch: fix/ch
+      dia_si: dia/si
+      dsi: pom_large/si
+      gon: pom_large/n
+      cal: pom_large/cal
+      ara: pom_large/ara
+      din: din/n
+      po4: po4/p
+      fer: fer/fe
+      oxy: oxy/oxy
+      doc: doc/c
+      fec_c:  pom_small/c
+      fec_fe: pom_small/fe
+  pte:
+    model: uea/zooplankton
+    parameters:
+      is_macrozoo: false
+      produces_aragonite: true
+      fecal_size_class: 1
+      nn_morsqu: 0
+      ferat3: 2.0e-6
+      rn_holexp: 1.0
+      rn_gramin: 1.0e-10
+      rn_denno3: 10.0e-6
+      rn_grazoo: 1.20
+      rn_grkzoo: 8.0e-6
+      rn_ggezoo: 0.25
+      rn_sigzoo: 0.68
+      rn_unazoo: 0.50
+      rn_reszoo: 0.015
+      rn_retzoo: 1.0748
+      rn_mutpft: 25.00
+      rn_mudpft: 15.05
+      rn_pteara: 0.52
+      rn_disara: 0.75
+      rn_coccal: 0.6
+      rn_discal: 0.75
+      xpref_poc: 0.1
+      xpref_goc: 0.1
+      xpref_hoc: 0.1
+      xpref_bac: 0.1
+      xpref_pro: 1.0
+      xpref_pte: 0.0
+      xpref_mes: 0.1
+      xpref_gel: 0.0
+      xpref_cru: 0.0
+      xpref_dia: 1.0
+      xpref_mix: 0.7
+      xpref_coc: 0.3
+      xpref_pic: 0.1
+      xpref_pha: 1.0
+      xpref_fix: 0.1
+      bms_poc: 0.30
+      bms_goc: 0.30
+      bms_hoc: 1.0
+      bms_bac: 0.30
+      bms_pro: 0.24
+      bms_pte: 0.049
+      bms_mes: 0.16
+      bms_gel: 0.15
+      bms_cru: 0.22
+      bms_dia: 0.11
+      bms_mix: 0.13
+      bms_coc: 0.13
+      bms_pic: 0.25
+      bms_pha: 0.13
+      bms_fix: 0.03
+    initialization:
+      c: 0.05e-6
+    coupling:
+      poc_c: pom_small/c
+      goc_c: pom_large/c
+      hoc_c: pom_huge/c
+      bac_c: planktom/bac
+      pro_c: pro/c
+      pte_c: pte/c
+      mes_c: mes/c
+      gel_c: gel/c
+      cru_c: cru/c
+      dia_c: dia/c
+      mix_c: mix/c
+      coc_c: coc/c
+      pic_c: pic/c
+      pha_c: pha/c
+      fix_c: fix/c
+      sfe: pom_small/fe
+      bfe: pom_large/fe
+      ufe: pom_huge/fe
+      dia_fe: dia/fe
+      mix_fe: mix/fe
+      coc_fe: coc/fe
+      pic_fe: pic/fe
+      pha_fe: pha/fe
+      fix_fe: fix/fe
+      dia_ch: dia/ch
+      mix_ch: mix/ch
+      coc_ch: coc/ch
+      pic_ch: pic/ch
+      pha_ch: pha/ch
+      fix_ch: fix/ch
+      dia_si: dia/si
+      dsi: pom_large/si
+      gon: pom_large/n
+      cal: pom_large/cal
+      ara: pom_large/ara
+      din: din/n
+      po4: po4/p
+      fer: fer/fe
+      oxy: oxy/oxy
+      doc: doc/c
+      fec_c:  pom_large/c
+      fec_fe: pom_large/fe
+      fec_n:  pom_large/n
+  mes:
+    model: uea/zooplankton
+    parameters:
+      is_macrozoo: false
+      produces_aragonite: false
+      fecal_size_class: 1
+      nn_morsqu: 0
+      ferat3: 2.0e-6
+      rn_holexp: 1.0
+      rn_gramin: 1.0e-10
+      rn_denno3: 10.0e-6
+      rn_grazoo: 2.84
+      rn_grkzoo: 18.0e-6
+      rn_ggezoo: 0.25
+      rn_sigzoo: 0.68
+      rn_unazoo: 0.50
+      rn_reszoo: 0.008
+      rn_retzoo: 1.0887
+      rn_mutpft: 28.40
+      rn_mudpft: 22.7
+      rn_coccal: 0.6
+      rn_discal: 0.75
+      xpref_poc: 0.1
+      xpref_goc: 0.1
+      xpref_hoc: 0.1
+      xpref_bac: 0.1
+      xpref_pro: 1.0
+      xpref_pte: 0.0
+      xpref_mes: 0.0
+      xpref_gel: 0.0
+      xpref_cru: 0.0
+      xpref_dia: 1.0
+      xpref_mix: 0.7
+      xpref_coc: 0.3
+      xpref_pic: 0.1
+      xpref_pha: 1.0
+      xpref_fix: 0.1
+      bms_poc: 0.30
+      bms_goc: 0.30
+      bms_hoc: 1.0
+      bms_bac: 0.30
+      bms_pro: 0.24
+      bms_pte: 0.049
+      bms_mes: 0.16
+      bms_gel: 0.15
+      bms_cru: 0.22
+      bms_dia: 0.11
+      bms_mix: 0.13
+      bms_coc: 0.13
+      bms_pic: 0.25
+      bms_pha: 0.13
+      bms_fix: 0.03
+    initialization:
+      c: 0.05e-6
+    coupling:
+      poc_c: pom_small/c
+      goc_c: pom_large/c
+      hoc_c: pom_huge/c
+      bac_c: planktom/bac
+      pro_c: pro/c
+      pte_c: pte/c
+      mes_c: mes/c
+      gel_c: gel/c
+      cru_c: cru/c
+      dia_c: dia/c
+      mix_c: mix/c
+      coc_c: coc/c
+      pic_c: pic/c
+      pha_c: pha/c
+      fix_c: fix/c
+      sfe: pom_small/fe
+      bfe: pom_large/fe
+      ufe: pom_huge/fe
+      dia_fe: dia/fe
+      mix_fe: mix/fe
+      coc_fe: coc/fe
+      pic_fe: pic/fe
+      pha_fe: pha/fe
+      fix_fe: fix/fe
+      dia_ch: dia/ch
+      mix_ch: mix/ch
+      coc_ch: coc/ch
+      pic_ch: pic/ch
+      pha_ch: pha/ch
+      fix_ch: fix/ch
+      dia_si: dia/si
+      dsi: pom_large/si
+      gon: pom_large/n
+      cal: pom_large/cal
+      ara: pom_large/ara
+      din: din/n
+      po4: po4/p
+      fer: fer/fe
+      oxy: oxy/oxy
+      doc: doc/c
+      fec_c:  pom_large/c
+      fec_fe: pom_large/fe
+      fec_n:  pom_large/n
+  gel:
+    model: uea/zooplankton
+    parameters:
+      is_macrozoo: true
+      produces_aragonite: false
+      fecal_size_class: 2
+      nn_morsqu: 0
+      ferat3: 2.0e-6
+      rn_holexp: 1.0
+      rn_gramin: 1.0e-10
+      rn_denno3: 10.0e-6
+      rn_grazoo: 1.20
+      rn_grkzoo: 15.0e-6
+      rn_ggezoo: 0.30
+      rn_sigzoo: 0.70
+      rn_unazoo: 0.50
+      rn_reszoo: 0.0293
+      rn_retzoo: 1.0654
+      rn_mutpft: 26.60
+      rn_mudpft: 20.0
+      rn_mortor: 0.03
+      rn_motorc: 1.0184
+      rn_coccal: 0.6
+      rn_discal: 0.75
+      xpref_poc: 0.1
+      xpref_goc: 0.1
+      xpref_hoc: 0.0
+      xpref_bac: 0.1
+      xpref_pro: 1.0
+      xpref_pte: 1.0
+      xpref_mes: 3.0
+      xpref_gel: 0.0
+      xpref_cru: 0.0
+      xpref_dia: 1.0
+      xpref_mix: 0.7
+      xpref_coc: 0.1
+      xpref_pic: 0.1
+      xpref_pha: 1.0
+      xpref_fix: 0.1
+      bms_poc: 0.30
+      bms_goc: 0.30
+      bms_hoc: 1.0
+      bms_bac: 0.30
+      bms_pro: 0.24
+      bms_pte: 0.049
+      bms_mes: 0.16
+      bms_gel: 0.15
+      bms_cru: 0.22
+      bms_dia: 0.11
+      bms_mix: 0.13
+      bms_coc: 0.13
+      bms_pic: 0.25
+      bms_pha: 0.13
+      bms_fix: 0.03
+    initialization:
+      c: 0.05e-6
+    coupling:
+      poc_c: pom_small/c
+      goc_c: pom_large/c
+      hoc_c: pom_huge/c
+      bac_c: planktom/bac
+      pro_c: pro/c
+      pte_c: pte/c
+      mes_c: mes/c
+      gel_c: gel/c
+      cru_c: cru/c
+      dia_c: dia/c
+      mix_c: mix/c
+      coc_c: coc/c
+      pic_c: pic/c
+      pha_c: pha/c
+      fix_c: fix/c
+      sfe: pom_small/fe
+      bfe: pom_large/fe
+      ufe: pom_huge/fe
+      dia_fe: dia/fe
+      mix_fe: mix/fe
+      coc_fe: coc/fe
+      pic_fe: pic/fe
+      pha_fe: pha/fe
+      fix_fe: fix/fe
+      dia_ch: dia/ch
+      mix_ch: mix/ch
+      coc_ch: coc/ch
+      pic_ch: pic/ch
+      pha_ch: pha/ch
+      fix_ch: fix/ch
+      dia_si: dia/si
+      dsi: pom_large/si
+      gon: pom_large/n
+      cal: pom_large/cal
+      ara: pom_large/ara
+      din: din/n
+      po4: po4/p
+      fer: fer/fe
+      oxy: oxy/oxy
+      doc: doc/c
+      fec_c:  pom_huge/c
+      fec_fe: pom_huge/fe
+      mort_c:  pom_huge/c
+      mort_fe: pom_huge/fe
+  cru:
+    model: uea/zooplankton
+    parameters:
+      is_macrozoo: true
+      produces_aragonite: false
+      fecal_size_class: 2
+      nn_morsqu: 0
+      ferat3: 2.0e-6
+      rn_holexp: 1.0
+      rn_gramin: 1.0e-10
+      rn_denno3: 10.0e-6
+      rn_grazoo: 0.53
+      rn_grkzoo: 15.0e-6
+      rn_ggezoo: 0.30
+      rn_sigzoo: 0.70
+      rn_unazoo: 0.50
+      rn_reszoo: 0.0121
+      rn_retzoo: 1.0942
+      rn_mutpft: 16.90
+      rn_mudpft: 15.8
+      rn_mortor: 0.015
+      rn_motorc: 1.1161
+      rn_coccal: 0.6
+      rn_discal: 0.75
+      xpref_poc: 0.1
+      xpref_goc: 0.1
+      xpref_hoc: 0.1
+      xpref_bac: 0.1
+      xpref_pro: 0.2
+      xpref_pte: 0.2
+      xpref_mes: 0.2
+      xpref_gel: 0.0
+      xpref_cru: 0.0
+      xpref_dia: 1.0
+      xpref_mix: 0.7
+      xpref_coc: 0.1
+      xpref_pic: 0.1
+      xpref_pha: 1.0
+      xpref_fix: 0.1
+      bms_poc: 0.30
+      bms_goc: 0.30
+      bms_hoc: 1.0
+      bms_bac: 0.30
+      bms_pro: 0.24
+      bms_pte: 0.049
+      bms_mes: 0.16
+      bms_gel: 0.15
+      bms_cru: 0.22
+      bms_dia: 0.11
+      bms_mix: 0.13
+      bms_coc: 0.13
+      bms_pic: 0.25
+      bms_pha: 0.13
+      bms_fix: 0.03
+    initialization:
+      c: 0.05e-6
+    coupling:
+      poc_c: pom_small/c
+      goc_c: pom_large/c
+      hoc_c: pom_huge/c
+      bac_c: planktom/bac
+      pro_c: pro/c
+      pte_c: pte/c
+      mes_c: mes/c
+      gel_c: gel/c
+      cru_c: cru/c
+      dia_c: dia/c
+      mix_c: mix/c
+      coc_c: coc/c
+      pic_c: pic/c
+      pha_c: pha/c
+      fix_c: fix/c
+      sfe: pom_small/fe
+      bfe: pom_large/fe
+      ufe: pom_huge/fe
+      dia_fe: dia/fe
+      mix_fe: mix/fe
+      coc_fe: coc/fe
+      pic_fe: pic/fe
+      pha_fe: pha/fe
+      fix_fe: fix/fe
+      dia_ch: dia/ch
+      mix_ch: mix/ch
+      coc_ch: coc/ch
+      pic_ch: pic/ch
+      pha_ch: pha/ch
+      fix_ch: fix/ch
+      dia_si: dia/si
+      dsi: pom_large/si
+      gon: pom_large/n
+      cal: pom_large/cal
+      ara: pom_large/ara
+      din: din/n
+      po4: po4/p
+      fer: fer/fe
+      oxy: oxy/oxy
+      doc: doc/c
+      fec_c:  pom_huge/c
+      fec_fe: pom_huge/fe
+      mort_c:  pom_huge/c
+      mort_fe: pom_huge/fe
   pom_small:
     model: uea/pom
     parameters:
@@ -521,7 +853,7 @@ instances:
       has_si: false
       ws: 0.0           # closed: no sinking
       initial_c: 0.5e-6
-      initial_fe: 1.0e-12   # 0.5e-6 * ferat3 (2e-6)
+      initial_fe: 1.0e-12
     coupling:
       bc: sediment/sed_poc
       bfe: sediment/sed_sfe
@@ -536,7 +868,7 @@ instances:
       ws: 0.0           # closed: no sinking
       initial_c: 0.1e-6
       initial_n: 0.0
-      initial_fe: 2.0e-13   # 0.1e-6 * ferat3 (2e-6)
+      initial_fe: 2.0e-13
       initial_cal: 0.0
       initial_ara: 0.0
       initial_si: 0.5e-6
@@ -554,12 +886,10 @@ instances:
       has_fe: true
       ws: 0.0           # closed: no sinking
       initial_c: 0.05e-6
-      initial_fe: 1.0e-13   # 0.05e-6 * ferat3 (2e-6)
+      initial_fe: 1.0e-13
     coupling:
       bc:  sediment/sed_hoc
       bfe: sediment/sed_ufe
-  # Carbonate chemistry: speciation in do() publishes pH, omega_cal/ara, and
-  # CO2 gas exchange in do_surface() adds the surface flux to dic.
   carbonate:
     model: uea/carbonate_planktom
     parameters:
@@ -574,7 +904,6 @@ instances:
     coupling:
       dic: dic/c
       tal: tal/tal
-  # O2 air-sea exchange (Wanninkhof piston velocity x Schmidt-number correction).
   oxygen:
     model: uea/oxygen_planktom
     parameters:
@@ -586,8 +915,6 @@ instances:
       default_atm_pressure: 101325.0
     coupling:
       oxy: oxy/oxy
-  # CaCO3 dissolution from undersaturation. Reads omegas from the carbonate
-  # chemistry submodel and writes sources onto cal, ara, dic, tal.
   caco3_dissolution:
     model: uea/caco3_dissolution_planktom
     parameters:
@@ -601,10 +928,6 @@ instances:
       tal: tal/tal
       omega_cal: carbonate/omega_cal
       omega_ara: carbonate/omega_ara
-  # Iron chemistry (PlankTOM baseline: organic-particle scavenging + ligand-
-  # complexed Fe). Publishes 11 rate channels consumed by planktom's biology
-  # loop via the coupling block above. Swap `uea/iron_planktom` for
-  # `uea/iron_pisces` to enable photolysis + precipitation + colloidal pumping.
   iron:
     model: uea/iron_planktom
     parameters:
@@ -622,8 +945,6 @@ instances:
       hoc: pom_huge/c
       cal: pom_large/cal
       dsi: pom_large/si
-  # Particle aggregation: reads DOC/POC/GOC/SFE, publishes 4 per-day rate
-  # channels (xagg, xaggfe, xaggdoc, xaggdoc2) routed by planktom's biology loop.
   aggregation:
     model: uea/aggregation_planktom
     parameters:
@@ -640,10 +961,6 @@ instances:
       poc: pom_small/c
       goc: pom_large/c
       sfe: pom_small/fe
-  # Bacterial remineralisation chemistry: reads DOC/POC/GOC/HOC/GON/SFE/BFE/UFE/
-  # FER/OXY/BAC + temperature, publishes per-day rate channels (remdoc/poc/goc/
-  # hoc/gon/sfe/bfe/ufe, bactge, resbac, ubafer, rbafer, bac_growth) that
-  # planktom's biology loop integrates.
   bacteria:
     model: uea/bacteria_planktom
     parameters:
@@ -679,9 +996,6 @@ instances:
       fer: fer/fe
       oxy: oxy/oxy
       bac: planktom/bac
-  # Sediment pools + bottom remineralisation. Receives POM deposition from
-  # pom_small/pom_large/pom_huge (their bc/bn/bfe/bcal/bara/bsi target
-  # sediment/sed_*), returns inorganic fluxes to the water column.
   sediment:
     model: uea/sediment_planktom
     parameters:

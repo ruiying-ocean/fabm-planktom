@@ -24,7 +24,7 @@ contains
       real(rk), intent(out) :: bactge, resbac, ubafer, rbafer, consum_total
       real(rk), intent(out), optional :: remgon
 
-      real(rk) :: o2fac, remik_doc, remik_part, denom_bac, demand_fe, avail_fe
+      real(rk) :: o2fac, remik_doc, remik_part, denom_bac, demand_fe, avail_fe, eff_demand_fe
 
       o2fac = (oxy + 3.0e-6_rk) / (10.0e-6_rk + oxy + rtrn)
       remik_doc = rn_grabac * tgf_bac * o2fac * bac
@@ -45,8 +45,14 @@ contains
       if (demand_fe > minfer) bactge = min(bactge, avail_fe / max(demand_fe, minfer))
       bactge = max(bactge, 0.0_rk)
       resbac = rn_resbac * (rn_retbac ** temp) * max(bac - 1.0e-10_rk, 0.0_rk)
-      ubafer = max(demand_fe - (remsfe + rembfe + remufe), 0.0_rk) * fer / (fer + rn_kmfbac + rtrn)
-      rbafer = max(-(demand_fe - (remsfe + rembfe + remufe)), 0.0_rk)
+      ! Compute Fe transfers from the POST-CLAMP demand. With implicit bac Fe
+      ! registered in total_iron at ferat3 (Phase 2 PISCES convention), the bac
+      ! biomass gains exactly ferat3 * bac_growth = eff_demand_fe each step.
+      ! Setting ubafer/rbafer so the explicit drains match this keeps total_iron
+      ! conservative for the bacterial pathway.
+      eff_demand_fe = bactge * ferat3 * (remdoc + rempoc + remgoc + remhoc)
+      ubafer = max(eff_demand_fe - (remsfe + rembfe + remufe), 0.0_rk)
+      rbafer = max(-(eff_demand_fe - (remsfe + rembfe + remufe)), 0.0_rk)
       consum_total = (1.0_rk - bactge) * (remdoc + rempoc + remgoc + remhoc) + resbac / 3.0_rk
    end subroutine bacterial_remineralisation
 
