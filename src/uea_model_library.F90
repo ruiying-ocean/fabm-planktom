@@ -17,6 +17,7 @@ module uea_model_library
    use uea_bacteria_planktom
    use uea_aggregation_planktom
    use uea_tracer
+   use uea_phytoplankton
 
    implicit none
 
@@ -52,6 +53,7 @@ contains
          case ('bacteria_planktom');          allocate(type_uea_bacteria_planktom::model)
          case ('aggregation_planktom');       allocate(type_uea_aggregation_planktom::model)
          case ('tracer');                     allocate(type_uea_tracer::model)
+         case ('phytoplankton');              allocate(type_uea_phytoplankton::model)
          case default
             call self%type_base_model_factory%create(name, model)
       end select

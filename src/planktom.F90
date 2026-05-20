@@ -9,56 +9,57 @@ module uea_planktom
       jpdia, jpmix, jpcoc, jppic, jppha, jpfix, jpdfe, jpnfe, jpcfe, jppfe, jphfe, jpffe, &
       jpdch, jpnch, jpcch, jppch, jphch, jpfch, jpbsi, &
       rday, rtrn, deg_kelvin, redfield_nc, redfield_pc, rato2c, alknut, temzer
-   use uea_growth, only: phytoplankton_growth
    use uea_grazing, only: zooplankton_grazing, update_grazing_fluxes
-   use uea_iron,      only: iron_particle_dy
+   use uea_iron,    only: iron_particle_dy
 
    implicit none
 
    private
 
    type, extends(type_base_model), public :: type_uea_planktom
+      ! State variables we still own: bac + 5 zoo. Phyto (jpdia..jpfix, jpdfe..jpffe,
+      ! jpdch..jpfch, jpbsi) are now owned by uea/phytoplankton instances (Phase 1b);
+      ! dissolved (jptal..jpdoc) by uea/tracer (Phase 1a); POM particles by uea/pom.
       type (type_state_variable_id) :: id(ntracer)
-      ! State dependencies for particles owned by uea_pom (pom_small: poc, sfe;
-      ! pom_large: goc, gon, bfe, cal, ara, dsi; pom_huge: hoc, ufe). The big
-      ! BGC do-loop reads and writes these via state dependencies; FABM
-      ! aggregates _ADD_SOURCE_ calls to a state_dependency into the
-      ! underlying state variable.
+
+      ! State dependencies for tracers we read but don't own.
       type (type_state_variable_id) :: id_poc, id_sfe
       type (type_state_variable_id) :: id_goc, id_gon, id_bfe
       type (type_state_variable_id) :: id_hoc, id_ufe
       type (type_state_variable_id) :: id_cal, id_ara, id_dsi
 
+      ! Phyto state dependencies (Phase 1b). Each id_phy_c/fe/ch(i) is wired by
+      ! the YAML coupling block to the matching uea/phytoplankton instance's c,
+      ! fe, ch state variable. id_dia_si is only wired (and read) when the
+      ! diatom instance carries an si state.
+      type (type_state_variable_id) :: id_phy_c(nphy), id_phy_fe(nphy), id_phy_ch(nphy)
+      type (type_state_variable_id) :: id_dia_si
+
       type (type_dependency_id) :: id_temp, id_par, id_etot, id_salt, id_depth
       type (type_horizontal_dependency_id) :: id_lat
       type (type_surface_dependency_id) :: id_iron_deposition
 
-      ! Iron chemistry diagnostics consumed from a coupled iron submodel
-      ! (uea/iron_planktom or uea/iron_pisces). Yaml `coupling:` binds these
-      ! to the chosen backend.
       type (type_dependency_id) :: id_iron_xscave
       type (type_dependency_id) :: id_iron_xscave_to_sfe, id_iron_xscave_to_bfe, id_iron_xscave_to_ufe
       type (type_dependency_id) :: id_iron_extra_loss, id_iron_photolysis_gain
       type (type_dependency_id) :: id_iron_dy_sfe_coll, id_iron_dy_bfe_coll, id_iron_dy_ufe_coll
       type (type_dependency_id) :: id_iron_fe3, id_iron_fel1
 
-      ! Bacterial remineralisation rate channels from uea/bacteria_planktom.
       type (type_dependency_id) :: id_bac_remdoc, id_bac_rempoc, id_bac_remgoc, id_bac_remhoc, id_bac_remgon
       type (type_dependency_id) :: id_bac_remsfe, id_bac_rembfe, id_bac_remufe
       type (type_dependency_id) :: id_bac_bactge, id_bac_resbac, id_bac_ubafer, id_bac_rbafer
       type (type_dependency_id) :: id_bac_growth
 
-      ! Particle aggregation rate channels from uea/aggregation_planktom.
       type (type_dependency_id) :: id_agg_xagg, id_agg_xaggfe, id_agg_xaggdoc, id_agg_xaggdoc2
 
       type (type_global_dependency_id) :: id_max_dt
       type (type_diagnostic_variable_id) :: id_total_phyto, id_total_zoo, id_total_chl
-      type (type_diagnostic_variable_id) :: id_npp, id_diag_par, id_diag_temp
+      type (type_diagnostic_variable_id) :: id_diag_par, id_diag_temp
       type (type_diagnostic_variable_id) :: id_poc_export
       type (type_diagnostic_variable_id) :: id_denitr
       type (type_diagnostic_variable_id) :: id_fe3, id_fel1, id_scav, id_coll, id_precip
 
-      logical :: active_biology
+      logical  :: active_biology
       real(rk) :: default_temperature, default_par, iron_source
       real(rk) :: default_salinity, default_maximum_time_step
       real(rk) :: ferat3
@@ -72,13 +73,19 @@ module uea_planktom
       real(rk) :: rn_denno3
       real(rk) :: rn_gramin, rn_holexp
 
+      ! Per-PFT temperature growth window. After Phase 1b only the zoo
+      ! indices (2..6 = pro/pte/mes/gel/cru) are referenced — phyto tgf is
+      ! per-instance in uea/phytoplankton and bac tgf in uea/bacteria_planktom.
+      ! Kept as a npft array so the zooplankton_grazing interface (which takes
+      ! tgf(npft)) does not need a change for Phase 1b.
       real(rk) :: rn_mutpft(npft), rn_mudpft(npft)
-      real(rk) :: rn_mumpft(nphy), rn_resphy(nphy), rn_docphy(nphy), rn_domphy(nphy)
-      real(rk) :: rn_kmnphy(nphy), rn_kmpphy(nphy), rn_kmfphy(nphy)
-      real(rk) :: rn_qmaphy(nphy), rn_qmiphy(nphy), rn_qopphy(nphy), rn_rhfphy(nphy)
-      real(rk) :: rn_alpphy(nphy), rn_thmphy(nphy)
-      real(rk) :: rn_bsidia, rn_sildia, rn_munfix, rn_ferbsi, rn_silbsi, rn_kmsbsi
+
       real(rk) :: rn_remdsi, rn_retdsi, rn_readsi
+      ! Calcite (cocco) and aragonite (pte) parameters. After Phase 1b cocco's
+      ! growth-time prcaca and respiration-time loscal are applied in the cocco
+      ! phytoplankton instance; this coordinator still applies the grazing-driven
+      ! cocco loscal (zoo grazing rates are computed here until Phase 2). The
+      ! cocco YAML instance must set rn_coccal / rn_discal to the same values.
       real(rk) :: rn_coccal, rn_discal, rn_pteara, rn_disara
       real(rk) :: rn_snkpoc, rn_snkgoc, rn_snkhoc
    contains
@@ -131,6 +138,9 @@ contains
          'coccolithophore chlorophyll', 'picophytoplankton chlorophyll', &
          'phaeocystis chlorophyll', 'diazotroph chlorophyll', 'diatom biogenic silica']
 
+      character(len=3), parameter :: phy_codes(nphy) = [character(len=3) :: &
+         'dia', 'mix', 'coc', 'pic', 'pha', 'fix']
+
       call self%get_parameter(self%active_biology, 'active_biology', '', &
          'activate the ported PlankTOM biological source-minus-sink core', default=.true.)
 
@@ -152,10 +162,13 @@ contains
       do i = 1, ntracer
          select case (i)
          case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jphoc, jpufe, jpcal, jpara, jpdsi)
-            ! Owned by uea_pom (pom_small / pom_large / pom_huge) — registered as state dependencies below.
+            ! Owned by uea_pom (pom_small / pom_large / pom_huge) — state dependencies below.
             cycle
          case (jptal, jpoxy, jpdic, jpdin, jpsil, jppo4, jpfer, jpdoc)
-            ! Owned by uea_tracer instances (Phase 1a) — registered as state dependencies below.
+            ! Owned by uea_tracer instances (Phase 1a) — state dependencies below.
+            cycle
+         case (jpdia:jpfix, jpdfe:jpffe, jpdch:jpfch, jpbsi)
+            ! Owned by uea/phytoplankton instances (Phase 1b) — state dependencies below.
             cycle
          case default
             call self%register_state_variable(self%id(i), trim(names(i)), trim(units(i)), trim(long_names(i)), &
@@ -183,6 +196,18 @@ contains
       call self%register_state_dependency(self%id_ara, 'ara', 'mol C L-1',  'aragonite')
       call self%register_state_dependency(self%id_dsi, 'dsi', 'mol Si L-1', 'detrital silicate')
 
+      ! Phyto state dependencies (one set of c/fe/ch per PFT). The YAML coupling
+      ! block resolves these to the uea/phytoplankton instances.
+      do i = 1, nphy
+         call self%register_state_dependency(self%id_phy_c(i),  trim(phy_codes(i)) // '_c', &
+            'mol C L-1', trim(long_names(jpdia + i - 1)))
+         call self%register_state_dependency(self%id_phy_fe(i), trim(phy_codes(i)) // '_fe', &
+            'mol Fe L-1', trim(long_names(jpdfe + i - 1)))
+         call self%register_state_dependency(self%id_phy_ch(i), trim(phy_codes(i)) // '_ch', &
+            'g Chl L-1', trim(long_names(jpdch + i - 1)))
+      end do
+      call self%register_state_dependency(self%id_dia_si, 'dia_si', 'mol Si L-1', 'diatom biogenic silica')
+
       call register_aggregate_contributions(self)
 
       call self%register_dependency(self%id_temp, standard_variables%temperature, required=.false.)
@@ -197,8 +222,7 @@ contains
          'dissolved iron deposition flux from atmospheric dust', required=.false.)
 
       ! Iron chemistry diagnostics from a coupled iron submodel
-      ! (uea/iron_planktom or uea/iron_pisces). The yaml `coupling:` block
-      ! binds these to the chosen backend's diagnostic outputs.
+      ! (uea/iron_planktom or uea/iron_pisces).
       call self%register_dependency(self%id_iron_xscave, 'xscave', 'mol Fe L-1 d-1', &
          'total Fe scavenging loss from dissolved pool')
       call self%register_dependency(self%id_iron_xscave_to_sfe, 'xscave_to_sfe', 'mol Fe L-1 d-1', &
@@ -222,7 +246,6 @@ contains
       call self%register_dependency(self%id_iron_fel1, 'iron_fel1', 'mol Fe L-1', &
          'ligand-bound Fe (PISCES only; zero for baseline)')
 
-      ! Bacterial remineralisation rate channels from uea/bacteria_planktom.
       call self%register_dependency(self%id_bac_remdoc, 'bac_remdoc', 'mol C L-1 d-1', 'bacterial DOC uptake')
       call self%register_dependency(self%id_bac_rempoc, 'bac_rempoc', 'mol C L-1 d-1', 'bacterial POC uptake')
       call self%register_dependency(self%id_bac_remgoc, 'bac_remgoc', 'mol C L-1 d-1', 'bacterial GOC uptake')
@@ -238,7 +261,6 @@ contains
       call self%register_dependency(self%id_bac_growth, 'bac_growth', 'mol C L-1 d-1', &
          'bacterial carbon assimilation = bactge * sum(rem*)')
 
-      ! Particle aggregation rate channels from uea/aggregation_planktom.
       call self%register_dependency(self%id_agg_xagg, 'agg_xagg', 'mol C L-1 d-1', 'POC->GOC aggregation')
       call self%register_dependency(self%id_agg_xaggfe, 'agg_xaggfe', 'mol Fe L-1 d-1', 'SFE->BFE aggregation')
       call self%register_dependency(self%id_agg_xaggdoc, 'agg_xaggdoc', 'mol C L-1 d-1', 'DOC->POC aggregation')
@@ -253,9 +275,8 @@ contains
       call self%register_diagnostic_variable(self%id_total_phyto, 'total_phyto', 'mol C L-1', 'total phytoplankton carbon')
       call self%register_diagnostic_variable(self%id_total_zoo, 'total_zoo', 'mol C L-1', 'total zooplankton carbon')
       call self%register_diagnostic_variable(self%id_total_chl, 'total_chl', 'g Chl L-1', 'total chlorophyll')
-      call self%register_diagnostic_variable(self%id_npp, 'npp', 'mol C L-1 d-1', 'net primary production')
       call self%register_diagnostic_variable(self%id_denitr, 'denitr', 'mol N L-1 d-1', &
-         'denitrification rate')
+         'denitrification rate (bac+zoo respiration; phyto-resp denitrification is per-phyto)')
       call self%register_diagnostic_variable(self%id_poc_export, 'poc_export', 'mol C m-2 s-1', &
          'downward POC + GOC sinking flux')
       call self%register_diagnostic_variable(self%id_diag_par, 'par', 'W m-2', 'photosynthetically active radiation')
@@ -269,30 +290,33 @@ contains
       integer :: i, iz
       real(rk) :: tr(ntracer), dy(ntracer)
       real(rk) :: zoo(nzoo), phy(nphy), phy_fe(nphy), phy_chl(nphy)
-      real(rk) :: temp, par, sal, total_phyto, total_zoo, total_chl, npp
+      real(rk) :: dia_si
+      real(rk) :: temp, par, sal, total_phyto, total_zoo, total_chl
       real(rk) :: ws_poc, ws_goc, ws_hoc, poc_export
-      real(rk) :: tgf(npft), xlim6(nphy), quota_chl(nphy)
-      real(rk) :: growth_c(nphy), growth_fe(nphy), growth_chl(nphy), docphy(nphy), phy_prod(nphy)
-      real(rk) :: resphy_c(nphy), resphy_fe(nphy), resphy_chl(nphy)
+      real(rk) :: tgf(npft)
       real(rk) :: graze(nfood, nzoo), grazoc(nzoo), grazof(nzoo), grazon(nzoo)
       real(rk) :: reszoo_c(nzoo), mgezoo(nzoo), grapoc(nzoo), grarem(nzoo), grafer(nzoo)
       real(rk) :: torgel, torcru
       real(rk) :: remdoc, rempoc, remgoc, remhoc, remsfe, rembfe, remufe, remgon
       real(rk) :: bactge, resbac, ubafer, rbafer
-      real(rk) :: consum_total, organic_respiration, consump, bac_growth, si_uptake, si_remin, dsi_remin_rate
+      real(rk) :: consum_total, organic_respiration, consump, bac_growth
+      real(rk) :: si_remin, dsi_remin_rate
       real(rk) :: nitrfac, delo2, denitr
       real(rk) :: zsi_eq, zsi_sat, xagg, xaggfe, xaggdoc, xaggdoc2
       real(rk) :: xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe
       real(rk) :: fer_extra_loss, fer_photolysis_gain, dy_sfe_coll, dy_bfe_coll, dy_ufe_coll
       real(rk) :: pisces_fe3, pisces_fel1, pisces_scav_d, pisces_coll_d, pisces_precip_d
-      real(rk) :: din_uptake, din_regen, po4_uptake, po4_regen
+      real(rk) :: din_regen, po4_regen
       real(rk) :: limiter_dt_days, nutrient_demand, nutrient_available, limiter_scale, max_dt
-      real(rk) :: fe_uptake, fe_regen, grarem_doc, phy_grazed, fe_grazed, chl_grazed
+      real(rk) :: fe_regen
+      real(rk) :: grarem_doc, phy_grazed, fe_grazed, chl_grazed
       real(rk) :: poc_grazed, goc_grazed, hoc_grazed
       real(rk) :: grapoc_to_poc, grapoc_to_goc, grapoc_to_hoc
-      real(rk) :: sfe_in, bfe_in, ufe_in, gon_in, z_grazed, dinlim_fix, fix_from_din
-      real(rk) :: bsi, bsi_loss, caco3_prod, caco3_diss, loscal, losara, prcaca, proara
-      real(rk) :: dy_zoo(nzoo), dy_phy(nphy), dy_phy_fe(nphy), dy_phy_chl(nphy)
+      real(rk) :: sfe_in, bfe_in, ufe_in, gon_in, z_grazed
+      real(rk) :: bsi_graze_loss, caco3_prod, caco3_diss, loscal_graze
+      real(rk) :: losara, proara
+      real(rk) :: dy_zoo(nzoo)
+      real(rk) :: dy_phy_c(nphy), dy_phy_fe(nphy), dy_phy_chl(nphy)
 
       if (self%id_max_dt%global_index /= -1) then
          _GET_GLOBAL_(self%id_max_dt, max_dt)
@@ -308,6 +332,8 @@ contains
             select case (i)
             case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jphoc, jpufe, jpcal, jpara, jpdsi)
                cycle
+            case (jpdia:jpfix, jpdfe:jpffe, jpdch:jpfch, jpbsi)
+               cycle
             end select
             _GET_(self%id(i), tr(i))
          end do
@@ -321,6 +347,14 @@ contains
          _GET_(self%id_cal, tr(jpcal))
          _GET_(self%id_ara, tr(jpara))
          _GET_(self%id_dsi, tr(jpdsi))
+
+         do i = 1, nphy
+            _GET_(self%id_phy_c(i),  tr(jpdia + i - 1))
+            _GET_(self%id_phy_fe(i), tr(jpdfe + i - 1))
+            _GET_(self%id_phy_ch(i), tr(jpdch + i - 1))
+         end do
+         _GET_(self%id_dia_si, tr(jpbsi))
+
          do i = 1, ntracer
             tr(i) = max(tr(i), 0.0_rk)
          end do
@@ -328,10 +362,11 @@ contains
             zoo(iz) = tr(jppro + iz - 1)
          end do
          do i = 1, nphy
-            phy(i) = tr(jpdia + i - 1)
-            phy_fe(i) = tr(jpdfe + i - 1)
+            phy(i)     = tr(jpdia + i - 1)
+            phy_fe(i)  = tr(jpdfe + i - 1)
             phy_chl(i) = tr(jpdch + i - 1)
          end do
+         dia_si = tr(jpbsi)
 
          if (_AVAILABLE_(self%id_temp)) then
             _GET_(self%id_temp, temp)
@@ -352,17 +387,21 @@ contains
          end if
          sal = max(sal, 0.0_rk)
 
-         dy = 0.0_rk
-         npp = 0.0_rk
-         denitr = 0.0_rk
+         dy        = 0.0_rk
+         denitr    = 0.0_rk
+         dy_phy_c  = 0.0_rk
+         dy_phy_fe = 0.0_rk
+         dy_phy_chl= 0.0_rk
+         bsi_graze_loss = 0.0_rk
+         limiter_dt_days = max(max_dt / rday, rtrn)
 
          if (self%active_biology) then
-            call phytoplankton_growth(tr, phy, phy_fe, phy_chl, temp, par, self%rn_mutpft, self%rn_mudpft, &
-               self%rn_kmpphy, self%rn_kmnphy, self%rn_sildia, self%rn_munfix, self%rn_qmiphy, &
-               self%rn_qmaphy, self%rn_qopphy, self%rn_rhfphy, self%rn_kmfphy, self%rn_mumpft, &
-               self%rn_resphy, self%rn_alpphy, self%rn_thmphy, self%rn_docphy, self%rn_domphy, &
-               self%rn_ferbsi, self%rn_silbsi, self%rn_kmsbsi, self%rn_bsidia, tgf, xlim6, quota_chl, &
-               growth_c, growth_fe, growth_chl, docphy, resphy_c, resphy_fe, resphy_chl, si_uptake)
+            ! Per-PFT T factor for the grazing kernel (zoo indices 2..6 = pro/pte/mes/gel/cru).
+            ! Bac (index 1) and phyto (7..12) are computed in their own submodels.
+            tgf = 0.0_rk
+            do i = 2, nzoo + 1
+               tgf(i) = exp(-((temp - self%rn_mutpft(i)) ** 2) / max(self%rn_mudpft(i) ** 2, rtrn))
+            end do
 
             call zooplankton_grazing(tr(jppoc), tr(jpgoc), tr(jphoc), tr(jpbac), tr(jpsfe), tr(jpbfe), &
                tr(jpufe), tr(jpgon), zoo, phy, phy_fe, temp, tgf, self%ferat3, self%nn_morsqu, &
@@ -371,11 +410,6 @@ contains
                self%rn_motcru, self%rn_gramin, self%rn_holexp, graze, grazoc, grazof, reszoo_c, &
                mgezoo, grapoc, grarem, grafer, torgel, torcru, grazon=grazon)
 
-            ! Bacterial rates come from a coupled uea/bacteria_planktom submodel
-            ! via yaml `coupling:`. The chemistry computes raw per-day rates here;
-            ! the planktom integration applies its joint phyto/bacteria limiter on
-            ! resbac below before integrating dy(jpbac) and the consum_total -> DIC/
-            ! DIN/PO4 pathway.
             _GET_(self%id_bac_remdoc, remdoc)
             _GET_(self%id_bac_rempoc, rempoc)
             _GET_(self%id_bac_remgoc, remgoc)
@@ -389,54 +423,18 @@ contains
             _GET_(self%id_bac_ubafer, ubafer)
             _GET_(self%id_bac_rbafer, rbafer)
             _GET_(self%id_bac_growth, bac_growth)
+
+            ! organic_respiration covers bac + zoo only after Phase 1b. Each phyto
+            ! instance applies its own resphy_c contribution to DIC/OXY/TAL/DIN
+            ! (including the denitrification split) locally, so this aggregate
+            ! intentionally does NOT include sum(resphy_c).
             consum_total = (1.0_rk - bactge) * (remdoc + rempoc + remgoc + remhoc) + resbac / 3.0_rk
-            organic_respiration = consum_total + sum(resphy_c) + sum(reszoo_c) + sum(grarem * self%rn_sigzoo)
-            ! `consump` carries the variable-N:C correction for GOC remineralisation:
-            ! GOC bulk-C contribution is swapped for the GON-derived flux (remgon*ratc2n =
-            ! remgon/redfield_nc). It is used ONLY for DIN regeneration so that the
-            ! preferential-N-remineralisation pathway is preserved on the nitrogen side.
-            ! PO4 regeneration deliberately uses `organic_respiration` (fixed Redfield) so
-            ! that the bacterial GOC -> PO4 release matches what the static aggregate
-            ! `total_phosphorus` measures (see pom.F90 / register_aggregate_contributions).
-            ! This keeps total phosphorus conservative; the cost is dropping the variable-
-            ! N:C signal on the P side, which is the weaker science use of GON.
+            organic_respiration = consum_total + sum(reszoo_c) + sum(grarem * self%rn_sigzoo)
             consump = organic_respiration - remgoc + remgon / redfield_nc
 
-            phy_prod = growth_c + docphy
-            dinlim_fix = tr(jpdin) / (tr(jpdin) + self%rn_kmnphy(6) + rtrn)
-            fix_from_din = dinlim_fix / (xlim6(6) + rtrn)
-
-            ! PlankTOM bgcnul.F90 protects nutrient pools before source terms are applied.
-            ! FABM source terms are per day, so compare one biology-step demand with inventory.
-            limiter_dt_days = max(max_dt / rday, rtrn)
-            nutrient_demand = sum(phy_prod) * redfield_pc
-            nutrient_available = max(0.0_rk, (tr(jppo4) - 1.0e-10_rk * redfield_pc) / limiter_dt_days &
-                                      + organic_respiration * redfield_pc)
-            if (nutrient_demand > nutrient_available) then
-               limiter_scale = max(0.0_rk, min(1.0_rk, nutrient_available / (nutrient_demand + rtrn)))
-               growth_c = growth_c * limiter_scale
-               growth_fe = growth_fe * limiter_scale
-               growth_chl = growth_chl * limiter_scale
-               docphy = docphy * limiter_scale
-               si_uptake = si_uptake * limiter_scale
-               phy_prod = growth_c + docphy
-            end if
-
-            nutrient_demand = sum(phy_prod(1:5)) * redfield_nc + phy_prod(6) * redfield_nc * fix_from_din
-            nutrient_available = max(0.0_rk, (tr(jpdin) - 1.0e-10_rk) / limiter_dt_days + consump * redfield_nc)
-            if (nutrient_demand > nutrient_available) then
-               limiter_scale = max(0.0_rk, min(1.0_rk, nutrient_available / (nutrient_demand + rtrn)))
-               growth_c = growth_c * limiter_scale
-               growth_fe = growth_fe * limiter_scale
-               growth_chl = growth_chl * limiter_scale
-               docphy = docphy * limiter_scale
-               si_uptake = si_uptake * limiter_scale
-               phy_prod = growth_c + docphy
-            end if
-
-            call limit_phyto_bacteria_losses(limiter_dt_days, phy, phy_fe, phy_chl, tr(jpbac), &
-               growth_c, growth_fe, growth_chl, resphy_c, resphy_fe, resphy_chl, bac_growth, resbac, graze)
             call limit_goc_grazing(limiter_dt_days, tr(jpgon), graze)
+            call limit_phyto_grazing(limiter_dt_days, phy, graze)
+            call limit_bacteria_losses(limiter_dt_days, tr(jpbac), bac_growth, resbac, graze)
             call update_grazing_fluxes(tr(jppoc), tr(jpgoc), tr(jphoc), tr(jpsfe), tr(jpbfe), tr(jpufe), &
                tr(jpgon), phy, phy_fe, self%ferat3, self%rn_ggezoo, self%rn_unazoo, reszoo_c, graze, &
                grazoc, grazof, mgezoo, grapoc, grarem, grafer, grazon=grazon)
@@ -444,57 +442,51 @@ contains
                graze, torgel, torcru)
 
             consum_total = (1.0_rk - bactge) * (remdoc + rempoc + remgoc + remhoc) + resbac / 3.0_rk
-            organic_respiration = consum_total + sum(resphy_c) + sum(reszoo_c) + sum(grarem * self%rn_sigzoo)
+            organic_respiration = consum_total + sum(reszoo_c) + sum(grarem * self%rn_sigzoo)
             consump = organic_respiration - remgoc + remgon / redfield_nc
 
-            ! Denitrification (NEMO bgcnul.F90:69-76, bgcbio.F90:216-219).
-            ! Smooth O2-limited switch: nitrfac -> 0 at high O2, -> 1 at suboxia.
-            ! 0.8 HNO3 + (CH2O)x -> 0.4 N2 + O2 + ...  =>  denitr = 0.8 * (rato2c*resp - delo2).
+            ! Denitrification (NEMO bgcnul.F90:69-76, bgcbio.F90:216-219) — covers
+            ! bac+zoo respiration only. Each phyto applies its own denitrification
+            ! split using the same rn_denno3 formula, so the total denitr signal
+            ! equals organic_respiration_total * 0.8 * rato2c * nitrfac.
             nitrfac = max(-0.5_rk, (self%rn_denno3 - tr(jpoxy)) &
                / (2.0_rk * self%rn_denno3 + tr(jpoxy)))
             nitrfac = (sin(nitrfac * 3.141592653589793_rk) + 1.0_rk) / 2.0_rk
             delo2  = rato2c * organic_respiration * (1.0_rk - nitrfac)
             denitr = 0.8_rk * rato2c * organic_respiration * nitrfac
 
-            din_uptake = sum(phy_prod) * redfield_nc
-            din_uptake = din_uptake - phy_prod(6) * redfield_nc * (1.0_rk - fix_from_din)
             din_regen = consump * redfield_nc
-            dy(jpdin) = dy(jpdin) - din_uptake + din_regen - denitr
+            dy(jpdin) = dy(jpdin) + din_regen - denitr
 
-            po4_uptake = sum(phy_prod) * redfield_pc
             po4_regen = organic_respiration * redfield_pc
-            dy(jppo4) = dy(jppo4) - po4_uptake + po4_regen
+            dy(jppo4) = dy(jppo4) + po4_regen
 
-            ! PISCES-v2 BSi dissolution (bgcsnk.F90:218-228), R.Y. Jul 2025.
-            ! zsi_eq is in umol/L; tr(jpsil) is in mol/L, hence the 1e6 conversion.
+            ! DSi remineralisation (PISCES-v2 bgcsnk.F90:218-228). BSi uptake and
+            ! resp-driven BSi loss are applied by the diatom phytoplankton instance;
+            ! this coordinator handles only the standing-pool DSi -> Sil conversion
+            ! and the graze-driven BSi loss.
             zsi_eq = 10.0_rk ** (6.44_rk - 968.0_rk / (temp + deg_kelvin))
             zsi_sat = max(0.0_rk, (zsi_eq - tr(jpsil) * 1.0e6_rk) / zsi_eq)
             dsi_remin_rate = self%rn_remdsi * ( &
                0.225_rk * (1.0_rk + temp / 15.0_rk) * zsi_sat &
                + 0.775_rk * ((1.0_rk + temp / 400.0_rk) ** 4 * zsi_sat) ** 9)
             si_remin = dsi_remin_rate * tr(jpdsi)
-            bsi = tr(jpbsi)
-            bsi_loss = (resphy_c(1) + sum(graze(10, :))) * bsi / (phy(1) + rtrn)
-            dy(jpsil) = dy(jpsil) - si_uptake + si_remin
-            dy(jpbsi) = dy(jpbsi) + si_uptake - bsi_loss
-            dy(jpdsi) = dy(jpdsi) + bsi_loss - si_remin
+            dy(jpsil) = dy(jpsil) + si_remin
+            dy(jpdsi) = dy(jpdsi) - si_remin
 
-            ! Aggregation rates come from a coupled uea/aggregation_planktom submodel.
+            bsi_graze_loss = sum(graze(10, :)) * dia_si / (phy(1) + rtrn)
+            dy(jpdsi) = dy(jpdsi) + bsi_graze_loss
+
             _GET_(self%id_agg_xagg,     xagg)
             _GET_(self%id_agg_xaggfe,   xaggfe)
             _GET_(self%id_agg_xaggdoc,  xaggdoc)
             _GET_(self%id_agg_xaggdoc2, xaggdoc2)
 
-            ! rbafer already nets bacterial uptake against the remsfe/rembfe/remufe particulate-Fe release;
-            ! adding the raw particulate flux as well would double-count remineralised iron.
-            fe_regen = sum(grafer) + sum(resphy_fe) + sum(reszoo_c) * self%ferat3 + rbafer
-            fe_uptake = sum(growth_fe)
+            ! Iron regen / sinks for the coordinator path only — phyto growth_fe
+            ! is per-instance now. rbafer already nets bacterial uptake against
+            ! the remsfe/rembfe/remufe particulate-Fe release.
+            fe_regen = sum(grafer) + sum(reszoo_c) * self%ferat3 + rbafer
 
-            ! Iron chemistry rates come from the coupled iron submodel via
-            ! yaml `coupling:` (uea/iron_planktom or uea/iron_pisces). The
-            ! submodel publishes raw, unbounded rates; the unified
-            ! Fe-availability limiter below scales them against biological
-            ! demand so fer stays above its 1e-13 floor.
             _GET_(self%id_iron_xscave,         xscave)
             _GET_(self%id_iron_xscave_to_sfe,  xscave_to_sfe)
             _GET_(self%id_iron_xscave_to_bfe,  xscave_to_bfe)
@@ -510,11 +502,11 @@ contains
             pisces_coll_d   = dy_sfe_coll + dy_bfe_coll + dy_ufe_coll
             pisces_precip_d = fer_extra_loss
 
-            ! Unified Fe-availability limiter (backend-agnostic). Bounds the
-            ! explicit fer drains by what fer can supply per day. For the
-            ! PlankTOM-baseline backend, fer_extra_loss / fer_photolysis_gain
-            ! are zero so this reduces to the legacy iron_demand limiter.
-            nutrient_demand    = fe_uptake + ubafer + xscave + fer_extra_loss
+            ! Coordinator-side Fe-availability limiter. After Phase 1b the
+            ! per-phyto growth_fe drain is applied by each phytoplankton instance
+            ! and is not in this cap; the cap protects the bac (ubafer) and
+            ! iron-chemistry (xscave, fer_extra_loss) drains against fer supply.
+            nutrient_demand    = ubafer + xscave + fer_extra_loss
             nutrient_available = max(0.0_rk, (tr(jpfer) - 1.0e-13_rk) / max(limiter_dt_days, rtrn) &
                                              + fe_regen + fer_photolysis_gain)
             if (nutrient_demand > nutrient_available) then
@@ -525,23 +517,13 @@ contains
                xscave_to_ufe  = xscave_to_ufe  * limiter_scale
                fer_extra_loss = fer_extra_loss * limiter_scale
                ubafer         = ubafer         * limiter_scale
-            else
-               limiter_scale = 1.0_rk
             end if
-
-            if (limiter_scale < 1.0_rk) then
-               growth_c   = growth_c   * limiter_scale
-               growth_fe  = growth_fe  * limiter_scale
-               growth_chl = growth_chl * limiter_scale
-               si_uptake  = si_uptake  * limiter_scale
-               phy_prod   = growth_c + docphy
-               fe_uptake  = sum(growth_fe)
-            end if
-            dy(jpfer) = dy(jpfer) - fe_uptake + fe_regen - ubafer - xscave &
+            dy(jpfer) = dy(jpfer) + fe_regen - ubafer - xscave &
                                   - fer_extra_loss + fer_photolysis_gain
 
+            ! DOC: phyto docphy is applied by each phyto instance.
             grarem_doc = sum(grarem * (1.0_rk - self%rn_sigzoo))
-            dy(jpdoc) = dy(jpdoc) + sum(docphy) + grarem_doc + resbac / 3.0_rk - remdoc &
+            dy(jpdoc) = dy(jpdoc) + grarem_doc + resbac / 3.0_rk - remdoc &
                       - xaggdoc - xaggdoc2
 
             grapoc_to_poc = 0.0_rk
@@ -569,13 +551,6 @@ contains
             poc_grazed = sum(graze(1, :))
             goc_grazed = sum(graze(2, :))
             hoc_grazed = sum(graze(3, :))
-            ! gel/cru mortality (torgel/torcru) feeds HOC; iron equivalent goes to UFE.
-            ! HOC carries implicit Redfield N, so its remin contributes to DIN via
-            ! bacterial consum_total -> din_regen pathway (no GON term needed here).
-            ! resbac splits 3 ways in NEMO bgcbio.F90: 1/3 -> DOC (line 408), 1/3 -> POC
-            ! (line 455), 1/3 -> consum (line 201) which feeds DIC/PO4. Without the POC
-            ! third, 1/3 of bacterial respiration carbon (and its Redfield P) is destroyed
-            ! each step.
             dy(jppoc) = dy(jppoc) + grapoc_to_poc - rempoc - poc_grazed - xagg + xaggdoc + resbac / 3.0_rk
             dy(jpgoc) = dy(jpgoc) + grapoc_to_goc - remgoc - goc_grazed + xagg + xaggdoc2
             dy(jphoc) = dy(jphoc) + grapoc_to_hoc + torgel + torcru - remhoc - hoc_grazed
@@ -586,7 +561,6 @@ contains
                remsfe, rembfe, remufe, xaggfe, torgel, torcru, poc_grazed, goc_grazed, hoc_grazed, &
                xscave_to_sfe, xscave_to_bfe, xscave_to_ufe, dy(jpsfe), dy(jpbfe), dy(jpufe))
 
-            ! Colloidal pumping of FeL to particles (PISCES eq 61a/b). Zero in baseline mode.
             dy(jpsfe) = dy(jpsfe) + dy_sfe_coll
             dy(jpbfe) = dy(jpbfe) + dy_bfe_coll
             dy(jpufe) = dy(jpufe) + dy_ufe_coll
@@ -604,48 +578,38 @@ contains
                dy(jppro + iz - 1) = dy(jppro + iz - 1) + dy_zoo(iz)
             end do
 
-            dy_phy = 0.0_rk
-            dy_phy_fe = 0.0_rk
-            dy_phy_chl = 0.0_rk
+            ! Zoo-grazing loss applied to phyto state via state_dependency. Each
+            ! phyto handles its own growth and respiration internally; the only
+            ! source from the coordinator is the negative grazing flux.
             do i = 1, nphy
                phy_grazed = sum(graze(9 + i, :))
-               dy_phy(i) = dy_phy(i) + growth_c(i) - resphy_c(i) - phy_grazed
-               fe_grazed = phy_grazed * phy_fe(i) / (phy(i) + rtrn)
-               chl_grazed = phy_grazed * phy_chl(i) / (phy(i) + rtrn)
-               dy_phy_fe(i) = dy_phy_fe(i) + growth_fe(i) - resphy_fe(i) - fe_grazed
-               dy_phy_chl(i) = dy_phy_chl(i) + growth_chl(i) - resphy_chl(i) - chl_grazed
-            end do
-            do i = 1, nphy
-               dy(jpdia + i - 1) = dy(jpdia + i - 1) + dy_phy(i)
-               dy(jpdfe + i - 1) = dy(jpdfe + i - 1) + dy_phy_fe(i)
-               dy(jpdch + i - 1) = dy(jpdch + i - 1) + dy_phy_chl(i)
+               dy_phy_c(i) = -phy_grazed
+               fe_grazed   = phy_grazed * phy_fe(i)  / (phy(i) + rtrn)
+               chl_grazed  = phy_grazed * phy_chl(i) / (phy(i) + rtrn)
+               dy_phy_fe(i)  = -fe_grazed
+               dy_phy_chl(i) = -chl_grazed
             end do
 
-            prcaca = self%rn_coccal * growth_c(3)
-            loscal = self%rn_coccal * (resphy_c(3) + sum(graze(12, :)))
-            proara = self%rn_pteara * mgezoo(2) * grazoc(2)
-            losara = self%rn_pteara * (reszoo_c(2) + sum(graze(6, 3:nzoo)))
-            caco3_prod = prcaca + proara
-            caco3_diss = self%rn_discal * loscal + self%rn_disara * losara
-            dy(jpcal) = dy(jpcal) + (1.0_rk - self%rn_discal) * loscal
+            ! Pteropod aragonite (still in this coordinator until Phase 2 extracts zoo)
+            ! plus coccolithophore grazing-driven calcite dissolution. The cocco's
+            ! growth-time prcaca and resp-time loscal are applied in the cocco
+            ! phytoplankton instance.
+            proara       = self%rn_pteara * mgezoo(2) * grazoc(2)
+            losara       = self%rn_pteara * (reszoo_c(2) + sum(graze(6, 3:nzoo)))
+            loscal_graze = self%rn_coccal * sum(graze(12, :))
+
+            caco3_prod = proara
+            caco3_diss = self%rn_discal * loscal_graze + self%rn_disara * losara
+            dy(jpcal) = dy(jpcal) + (1.0_rk - self%rn_discal) * loscal_graze
             dy(jpara) = dy(jpara) + (1.0_rk - self%rn_disara) * losara
-            dy(jpdic) = dy(jpdic) - sum(phy_prod) + organic_respiration - caco3_prod + caco3_diss
-            dy(jptal) = dy(jptal) + alknut * (sum(phy_prod) - organic_respiration) &
+            dy(jpdic) = dy(jpdic) + organic_respiration - caco3_prod + caco3_diss
+            dy(jptal) = dy(jptal) - alknut * organic_respiration &
                - 2.0_rk * caco3_prod + 2.0_rk * caco3_diss + denitr
-            dy(jpoxy) = dy(jpoxy) + rato2c * sum(phy_prod) - delo2 &
-               - phy_prod(6) * redfield_nc * (1.0_rk - fix_from_din) * 1.25_rk
-
-            npp = sum(phy_prod) - sum(resphy_c)
+            dy(jpoxy) = dy(jpoxy) - delo2
          end if
 
-         ! Posthoc positivity guards for dissolved tracers — keep dy from
-         ! draining a cell below its floor in one BGC step. The upstream
-         ! limiters at the start of the do-loop don't see every sink (e.g.
-         ! denitrification on din, aerobic respiration on oxy when nitrfac
-         ! is mid-transition); these guards close that gap so the BGC source
-         ! is positivity-preserving on its own. Required to keep the iron
-         ! runaway feedback (fer-leak → biology → particles → sediment → fer)
-         ! from bootstrapping under FABMOS check_state(repair=True).
+         ! Coordinator-side positivity guards (cap our own contribution; phyto
+         ! drains are bounded by FABM minimum=0 on each phyto state variable).
          dy(jpdin) = max(dy(jpdin), -(tr(jpdin) - 1.0e-10_rk) / max(limiter_dt_days, rtrn))
          dy(jpoxy) = max(dy(jpoxy), -(tr(jpoxy) - 1.0e-10_rk) / max(limiter_dt_days, rtrn))
          dy(jppo4) = max(dy(jppo4), -(tr(jppo4) - 1.0e-10_rk * redfield_pc) / max(limiter_dt_days, rtrn))
@@ -655,6 +619,8 @@ contains
          do i = 1, ntracer
             select case (i)
             case (jppoc, jpsfe, jpgoc, jpgon, jpbfe, jphoc, jpufe, jpcal, jpara, jpdsi)
+               cycle
+            case (jpdia:jpfix, jpdfe:jpffe, jpdch:jpfch, jpbsi)
                cycle
             end select
             _ADD_SOURCE_(self%id(i), dy(i) / rday)
@@ -670,9 +636,16 @@ contains
          _ADD_SOURCE_(self%id_ara, dy(jpara) / rday)
          _ADD_SOURCE_(self%id_dsi, dy(jpdsi) / rday)
 
+         do i = 1, nphy
+            _ADD_SOURCE_(self%id_phy_c(i),  dy_phy_c(i)   / rday)
+            _ADD_SOURCE_(self%id_phy_fe(i), dy_phy_fe(i)  / rday)
+            _ADD_SOURCE_(self%id_phy_ch(i), dy_phy_chl(i) / rday)
+         end do
+         _ADD_SOURCE_(self%id_dia_si, -bsi_graze_loss / rday)
+
          total_phyto = sum(phy)
-         total_zoo = sum(zoo)
-         total_chl = sum(phy_chl)
+         total_zoo   = sum(zoo)
+         total_chl   = sum(phy_chl)
          ws_poc = self%rn_snkpoc / rday
          ws_goc = self%rn_snkgoc / rday
          ws_hoc = self%rn_snkhoc / rday
@@ -681,7 +654,6 @@ contains
          _SET_DIAGNOSTIC_(self%id_total_phyto, total_phyto)
          _SET_DIAGNOSTIC_(self%id_total_zoo, total_zoo)
          _SET_DIAGNOSTIC_(self%id_total_chl, total_chl)
-         _SET_DIAGNOSTIC_(self%id_npp, npp)
          _SET_DIAGNOSTIC_(self%id_denitr, denitr)
          _SET_DIAGNOSTIC_(self%id_poc_export, poc_export)
          _SET_DIAGNOSTIC_(self%id_diag_par, par)
@@ -696,12 +668,8 @@ contains
    end subroutine do
 
    subroutine limit_goc_grazing(dt_days, gon, graze)
-      ! Cap zoo grazing on GOC so the Redfield-N demand on the GON pool stays
-      ! within available inventory. Zoo eats GOC food at Redfield N:C (see
-      ! grazing.F90 n_food); if gon < goc_grazed * redfield_nc * dt the GON
-      ! pool would go negative, which the floor clamp would then patch up
-      ! non-conservatively. Scaling graze(2,:) keeps everything balanced and
-      ! gives zoo a Liebig-style ceiling on N-poor detritus.
+      ! Cap zoo grazing on GOC so the Redfield-N demand on GON stays within
+      ! the available inventory. Identical to the pre-Phase-1b limiter.
       real(rk), intent(in)    :: dt_days, gon
       real(rk), intent(inout) :: graze(nfood, nzoo)
 
@@ -718,38 +686,41 @@ contains
       end if
    end subroutine limit_goc_grazing
 
-   subroutine limit_phyto_bacteria_losses(dt_days, phy, phy_fe, phy_chl, bac, growth_c, growth_fe, growth_chl, &
-      resphy_c, resphy_fe, resphy_chl, bac_growth, resbac, graze)
-      real(rk), intent(in)    :: dt_days, phy(nphy), phy_fe(nphy), phy_chl(nphy), bac
-      real(rk), intent(in)    :: growth_c(nphy), growth_fe(nphy), growth_chl(nphy), bac_growth
-      real(rk), intent(inout) :: resphy_c(nphy), resphy_fe(nphy), resphy_chl(nphy), resbac
+   subroutine limit_phyto_grazing(dt_days, phy, graze)
+      ! Soft cap on zoo grazing per phyto. After Phase 1b each phyto applies
+      ! its own growth/respiration internally, so the cap is on grazing only:
+      ! if the per-step graze would draw a phyto biomass below 1e-12 mol/L,
+      ! scale graze on that PFT proportionally. Prevents FABM's minimum=0
+      ! clamp (which is non-conservative) from being triggered by grazing
+      ! alone; phyto growth is allowed to add back independently.
+      real(rk), intent(in)    :: dt_days, phy(nphy)
       real(rk), intent(inout) :: graze(nfood, nzoo)
 
       integer :: i
-      real(rk) :: candidate, loss, available, scale
+      real(rk) :: loss, available, scale
+      real(rk), parameter :: phy_floor = 1.0e-12_rk
 
       do i = 1, nphy
-         loss = resphy_c(i) + sum(graze(9 + i, :))
-         candidate = phy(i) + (growth_c(i) - loss) * dt_days
-         if (candidate < 0.0_rk) then
-            resphy_c(i) = 0.0_rk
-            graze(9 + i, :) = 0.0_rk
-         end if
-
-         loss = resphy_fe(i) + sum(graze(9 + i, :)) * phy_fe(i) / (phy(i) + rtrn)
-         candidate = phy_fe(i) + (growth_fe(i) - loss) * dt_days
-         if (candidate < 0.0_rk) then
-            resphy_fe(i) = 0.0_rk
-            graze(9 + i, :) = 0.0_rk
-         end if
-
-         loss = resphy_chl(i) + sum(graze(9 + i, :)) * phy_chl(i) / (phy(i) + rtrn)
-         candidate = phy_chl(i) + (growth_chl(i) - loss) * dt_days
-         if (candidate < 0.0_rk) then
-            resphy_chl(i) = 0.0_rk
-            graze(9 + i, :) = 0.0_rk
+         loss = sum(graze(9 + i, :))
+         if (loss <= 0.0_rk) cycle
+         available = max(phy(i) - phy_floor, 0.0_rk)
+         if (loss * dt_days > available) then
+            scale = max(0.0_rk, min(1.0_rk, available / (loss * dt_days + rtrn)))
+            graze(9 + i, :) = graze(9 + i, :) * scale
          end if
       end do
+   end subroutine limit_phyto_grazing
+
+   subroutine limit_bacteria_losses(dt_days, bac, bac_growth, resbac, graze)
+      ! Cap bacterial respiration + zoo grazing on bac against bac inventory
+      ! and bac_growth supply. Pre-Phase-1b version also capped per-phyto
+      ! resp/graze (that logic now lives inside each uea/phytoplankton
+      ! instance and a soft graze cap in limit_phyto_grazing).
+      real(rk), intent(in)    :: dt_days, bac, bac_growth
+      real(rk), intent(inout) :: resbac
+      real(rk), intent(inout) :: graze(nfood, nzoo)
+
+      real(rk) :: loss, available, scale
 
       loss = resbac + sum(graze(4, :))
       available = bac + bac_growth * dt_days - 1.0e-10_rk
@@ -758,7 +729,7 @@ contains
          resbac = resbac * scale
          graze(4, :) = graze(4, :) * scale
       end if
-   end subroutine limit_phyto_bacteria_losses
+   end subroutine limit_bacteria_losses
 
    subroutine limit_zoo_losses(dt_days, biomass_floor, zoo, reszoo_c, mgezoo, grazoc, graze, torgel, torcru)
       real(rk), intent(in)    :: dt_days, biomass_floor, zoo(nzoo), mgezoo(nzoo), grazoc(nzoo)
@@ -789,16 +760,11 @@ contains
       class (type_uea_planktom), intent(in) :: self
       _DECLARE_ARGUMENTS_DO_SURFACE_
 
-      ! FABM surface fluxes use [state-unit * m s-1]; PlankTOM tracers are mol L-1,
-      ! so mol m-2 s-1 fluxes are multiplied by 1e-3 m3 L-1.
       real(rk), parameter :: surface_flux_conv = 1.0e-3_rk
 
       real(rk) :: iron_dep_flux, fe_deposition_flux
 
       _SURFACE_LOOP_BEGIN_
-         ! iron_source is a constant prescribed Fe deposition (e.g. atmospheric
-         ! background), independent of dust. Dust-derived Fe and Si are handled
-         ! by the uea/planktom_dust module.
          fe_deposition_flux = self%iron_source / rday
          if (_AVAILABLE_HORIZONTAL_(self%id_iron_deposition)) then
             _GET_SURFACE_(self%id_iron_deposition, iron_dep_flux)
@@ -812,21 +778,14 @@ contains
       class (type_uea_planktom), intent(in) :: self
       integer, intent(in) :: index
 
-      real(rk), parameter :: initial_chl(nphy) = [0.60_rk, 0.45_rk, 0.35_rk, 0.20_rk, 0.60_rk, 0.20_rk]
-
       select case (index)
       case (jpbac)
          initial_value = 0.5e-6_rk
-      ! tal, oxy, dic, din, sil, po4, fer, doc initial values are set by uea/tracer instances.
-      ! poc, sfe, goc, gon, bfe, hoc, ufe, cal, ara, dsi initial values are set by uea_pom.
-      case (jppro:jpfix)
+      ! Dissolved inorganic state initial values set by uea/tracer instances.
+      ! POM particle initial values set by uea_pom.
+      ! Phytoplankton state initial values set by uea/phytoplankton instances.
+      case (jppro:jpcru)
          initial_value = 0.05e-6_rk
-      case (jpdfe:jpffe)
-         initial_value = 0.05e-6_rk * self%rn_qopphy(index - jpdfe + 1)
-      case (jpdch:jpfch)
-         initial_value = 0.05e-6_rk * initial_chl(index - jpdch + 1)
-      case (jpbsi)
-         initial_value = 0.05e-6_rk * self%rn_bsidia
       case default
          initial_value = 0.0_rk
       end select
@@ -835,9 +794,9 @@ contains
    elemental real(rk) function vertical_velocity(index)
       integer, intent(in) :: index
 
-      ! Tracers that uea_planktom owns are non-sinking (dissolved, biota, chl,
-      ! biota-Fe, internal Si). Sinking particles are owned by uea_pom which
-      ! registers a constant vertical_movement = -ws/rday on its state vars.
+      ! Coordinator-owned tracers (bac + zoo) are non-sinking. Phyto (now owned
+      ! by uea/phytoplankton) and sinking particles (owned by uea_pom) define
+      ! their own vertical movement on their respective instances.
       vertical_velocity = 0.0_rk
    end function vertical_velocity
 
@@ -846,49 +805,32 @@ contains
 
       integer :: i
 
-      ! dic, doc, din, po4, sil, fer contribute via their own uea/tracer instances (Phase 1a).
-      ! poc, goc, hoc, cal, ara contribute via uea_pom.
-      do i = jpbac, jpfix
-         ! Coccolithophores and pteropods carry implicit CaCO3 attached to their organic
-         ! biomass: caco3_prod pulls C from DIC at growth time (planktom.F90:705) and
-         ! loscal/losara releases it to CAL/ARA + DIC at death/grazing time. Between
-         ! those events the carbonate C rides on the plankton at fixed ratio
-         ! (rn_coccal, rn_pteara), so the aggregate scale must be 1 + that ratio for
-         ! these two PFTs or the inventory drifts as biomass changes. NOTE: FABM's
-         ! add_to_aggregate_variable REPLACES the scale_factor on duplicate ids, so
-         ! the implicit-CaCO3 share has to be folded into the single registration
-         ! here rather than added separately.
-         if (i == jpcoc) then
-            call add_c(self, i, 1.0_rk + self%rn_coccal)
-         else if (i == jppte) then
+      ! Dic, doc, din, po4, sil, fer contribute via uea/tracer instances.
+      ! Phyto C/N/P/Fe/Chl/Si contribute via uea/phytoplankton instances.
+      ! POM particles (poc, goc, hoc, sfe, bfe, ufe, gon, dsi, cal, ara)
+      ! contribute via uea_pom. Only the coordinator-owned bac + 5 zoo
+      ! states still need to register here.
+      !
+      ! Pteropod carries implicit CaCO3 (aragonite) on its biomass at fixed
+      ! ratio rn_pteara: proara pulls C from DIC at grazing time and losara
+      ! releases it to ARA + DIC at mortality/grazing. Between those events
+      ! the carbonate C rides on the pte biomass, so total_carbon scale is
+      ! 1 + rn_pteara for pte (matches pre-Phase-1b behaviour).
+      !
+      ! Bac and zoo carry iron implicitly at fixed ratio ferat3 but the
+      ! pre-Phase-1b aggregate (and so the conservation baseline) did not
+      ! include this implicit Fe in total_iron. We preserve that convention
+      ! here so the 30-d closed-cell conservation report stays comparable.
+
+      do i = jpbac, jpcru
+         if (i == jppte) then
             call add_c(self, i, 1.0_rk + self%rn_pteara)
          else
             call add_c(self, i, 1.0_rk)
          end if
-      end do
-
-      ! gon (1.0), poc (redfield_nc), hoc (redfield_nc) contribute via uea_pom.
-      do i = jpbac, jpfix
          call add_n(self, i, redfield_nc)
-      end do
-
-      ! poc, goc, hoc Redfield-P contributions are registered by uea_pom.
-      do i = jpbac, jpfix
          call add_p(self, i, redfield_pc)
       end do
-
-      call add_si(self, jpbsi, 1.0_rk)
-      ! sil contributes via uea/tracer; dsi contributes via uea_pom.
-
-      ! fer contributes via uea/tracer; sfe, bfe, ufe contribute via uea_pom.
-      do i = jpdfe, jpffe
-         call add_fe(self, i)
-      end do
-
-      do i = jpdch, jpfch
-         call self%add_to_aggregate_variable(total_chlorophyll, self%id(i), scale_factor=1.0e6_rk)
-      end do
-
    end subroutine register_aggregate_contributions
 
    subroutine add_c(self, index, factor)
@@ -915,28 +857,12 @@ contains
       call self%add_to_aggregate_variable(standard_variables%total_phosphorus, self%id(index), scale_factor=factor * 1.0e6_rk)
    end subroutine add_p
 
-   subroutine add_si(self, index, factor)
-      class (type_uea_planktom), intent(inout) :: self
-      integer, intent(in) :: index
-      real(rk), intent(in) :: factor
-
-      call self%add_to_aggregate_variable(standard_variables%total_silicate, self%id(index), scale_factor=factor * 1.0e6_rk)
-   end subroutine add_si
-
-   subroutine add_fe(self, index)
-      class (type_uea_planktom), intent(inout) :: self
-      integer, intent(in) :: index
-
-      call self%add_to_aggregate_variable(standard_variables%total_iron, self%id(index), scale_factor=1.0e9_rk)
-   end subroutine add_fe
-
-   ! Reads every PlankTOM parameter from fabm.yaml. Defaults match the JT03 regime;
-   ! see testcases/fabm_jt02.yaml for the JT02 preset.
+   ! Reads every PlankTOM parameter from fabm.yaml that the coordinator still
+   ! owns after Phase 1b (zoo + bac-context tgf indices + global carbonate +
+   ! particle sinking + denitrification + DSi remineralisation).
    subroutine load_parameters(self)
       class (type_uea_planktom), intent(inout) :: self
 
-      character(len=3), parameter :: phy_codes(nphy) = [character(len=3) :: &
-         'dia', 'mix', 'coc', 'pic', 'pha', 'fix']
       character(len=3), parameter :: zoo_codes(nzoo) = [character(len=3) :: &
          'pro', 'pte', 'mes', 'gel', 'cru']
       character(len=3), parameter :: pft_codes(npft) = [character(len=3) :: &
@@ -955,8 +881,6 @@ contains
       real(rk), parameter :: def_bmspft(nfood) = [1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
                                                   1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, &
                                                   1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk, 1.0_rk]
-      ! Defaults for zoo grazing on 15 food classes
-      ! (poc/goc/hoc/bac/pro/pte/mes/gel/cru/dia/mix/coc/pic/pha/fix).
       real(rk), parameter :: def_prfzoo(nfood, nzoo) = transpose(reshape([ &
          0.15_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
          0.15_rk, 0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk, &
@@ -974,21 +898,6 @@ contains
          0.1_rk,  1.0_rk, 1.0_rk, 0.2_rk, 1.0_rk, &
          1.0_rk,  0.1_rk, 0.1_rk, 0.1_rk, 0.1_rk], [nzoo, nfood]))
 
-      real(rk), parameter :: def_kmnphy(nphy) = [0.5e-6_rk, 0.4e-6_rk, 0.3e-6_rk, 0.1e-6_rk, 0.5e-6_rk, 1.0e-6_rk]
-      ! mol P/L (= original PlankTOM C-equivalent default / 122). Source: namelist.trc.sms.JT03.
-      real(rk), parameter :: def_kmpphy(nphy) = &
-         [4.9180e-10_rk, 4.9180e-10_rk, 2.8689e-10_rk, 8.1967e-11_rk, 4.9180e-10_rk, 1.6393e-10_rk]
-      real(rk), parameter :: def_resphy(nphy) = [0.12_rk, 0.15_rk, 0.15_rk, 0.15_rk, 0.15_rk, 0.15_rk]
-      real(rk), parameter :: def_docphy(nphy) = [0.05_rk, 0.05_rk, 0.05_rk, 0.05_rk, 0.05_rk, 0.05_rk]
-      real(rk), parameter :: def_domphy(nphy) = [0.45_rk, 0.45_rk, 0.45_rk, 0.45_rk, 0.45_rk, 0.45_rk]
-      real(rk), parameter :: def_mumpft(nphy) = [1.67_rk, 1.27_rk, 1.27_rk, 1.43_rk, 1.81_rk, 0.26_rk]
-      real(rk), parameter :: def_kmfphy(nphy) = [10.0e-9_rk, 10.0e-9_rk, 5.0e-9_rk, 5.0e-9_rk, 15.0e-9_rk, 15.0e-9_rk]
-      real(rk), parameter :: def_rhfphy(nphy) = [29.0_rk, 29.0_rk, 29.0_rk, 29.0_rk, 29.0_rk, 29.0_rk]
-      real(rk), parameter :: def_qmaphy(nphy) = [20.0e-6_rk, 20.0e-6_rk, 20.0e-6_rk, 20.0e-6_rk, 20.0e-6_rk, 20.0e-6_rk]
-      real(rk), parameter :: def_qmiphy(nphy) = [4.0e-6_rk, 4.0e-6_rk, 4.0e-6_rk, 4.0e-6_rk, 4.0e-6_rk, 4.0e-6_rk]
-      real(rk), parameter :: def_qopphy(nphy) = [8.6e-6_rk, 8.6e-6_rk, 8.6e-6_rk, 8.6e-6_rk, 8.6e-6_rk, 8.6e-6_rk]
-      real(rk), parameter :: def_alpphy(nphy) = [1.2e-6_rk, 1.0e-6_rk, 1.0e-6_rk, 1.0e-6_rk, 1.2e-6_rk, 1.0e-6_rk]
-      real(rk), parameter :: def_thmphy(nphy) = [0.60_rk, 0.45_rk, 0.35_rk, 0.20_rk, 0.60_rk, 0.20_rk]
       real(rk), parameter :: def_mutpft(npft) = [15.20_rk, 16.70_rk, 25.00_rk, 28.40_rk, 26.60_rk, 16.90_rk, &
                                                  24.60_rk, 24.20_rk, 20.30_rk, 27.70_rk, 15.00_rk, 27.80_rk]
       real(rk), parameter :: def_mudpft(npft) = [30.5_rk, 14.1_rk, 15.05_rk, 22.7_rk, 20.0_rk, 15.8_rk, &
@@ -1045,7 +954,8 @@ contains
          'crustacean zooplankton mortality temperature factor', default=1.1161_rk, minimum=0.0_rk)
 
       call self%get_parameter(self%rn_denno3, 'rn_denno3', 'mol O2 L-1', &
-         'oxygen dependence of denitrification', default=10.0e-6_rk, minimum=0.0_rk)
+         'oxygen dependence of denitrification (set the same on each uea/phytoplankton instance)', &
+         default=10.0e-6_rk, minimum=0.0_rk)
 
       do ifood = 1, nfood
          call self%get_parameter(self%rn_bmspft(ifood), 'rn_bmspft_' // trim(food_codes(ifood)), '', &
@@ -1071,70 +981,21 @@ contains
          if (biowprf > rtrn) self%rn_prfzoo(:, iz) = self%rn_prfzoo(:, iz) * totbio / biowprf
       end do
 
-      do i = 1, nphy
-         call self%get_parameter(self%rn_kmnphy(i), 'rn_kmnphy_' // trim(phy_codes(i)), 'mol N L-1', &
-            'half-saturation for DIN uptake (' // trim(phy_codes(i)) // ')', &
-            default=def_kmnphy(i), minimum=0.0_rk)
-         call self%get_parameter(self%rn_kmpphy(i), 'rn_kmpphy_' // trim(phy_codes(i)), 'mol P L-1', &
-            'half-saturation for phosphate uptake (' // trim(phy_codes(i)) // ')', &
-            default=def_kmpphy(i), minimum=0.0_rk)
-         call self%get_parameter(self%rn_resphy(i), 'rn_resphy_' // trim(phy_codes(i)), '', &
-            'respiration fraction for ' // trim(phy_codes(i)), &
-            default=def_resphy(i), minimum=0.0_rk)
-         call self%get_parameter(self%rn_docphy(i), 'rn_docphy_' // trim(phy_codes(i)), '', &
-            'baseline DOC exudation fraction for ' // trim(phy_codes(i)), &
-            default=def_docphy(i), minimum=0.0_rk)
-         call self%get_parameter(self%rn_domphy(i), 'rn_domphy_' // trim(phy_codes(i)), '', &
-            'limitation-driven DOC exudation fraction for ' // trim(phy_codes(i)), &
-            default=def_domphy(i), minimum=0.0_rk)
-         call self%get_parameter(self%rn_mumpft(i), 'rn_mumpft_' // trim(phy_codes(i)), 'd-1', &
-            'maximum specific growth rate for ' // trim(phy_codes(i)), &
-            default=def_mumpft(i), minimum=0.0_rk)
-         call self%get_parameter(self%rn_kmfphy(i), 'rn_kmfphy_' // trim(phy_codes(i)), 'mol Fe L-1', &
-            'half-saturation for iron uptake (' // trim(phy_codes(i)) // ')', &
-            default=def_kmfphy(i), minimum=0.0_rk)
-         call self%get_parameter(self%rn_rhfphy(i), 'rn_rhfphy_' // trim(phy_codes(i)), '', &
-            'iron luxury uptake factor for ' // trim(phy_codes(i)), &
-            default=def_rhfphy(i), minimum=0.0_rk)
-         call self%get_parameter(self%rn_qmaphy(i), 'rn_qmaphy_' // trim(phy_codes(i)), 'mol Fe mol C-1', &
-            'maximum Fe quota for ' // trim(phy_codes(i)), &
-            default=def_qmaphy(i), minimum=0.0_rk)
-         call self%get_parameter(self%rn_qmiphy(i), 'rn_qmiphy_' // trim(phy_codes(i)), 'mol Fe mol C-1', &
-            'minimum Fe quota for ' // trim(phy_codes(i)), &
-            default=def_qmiphy(i), minimum=0.0_rk)
-         call self%get_parameter(self%rn_qopphy(i), 'rn_qopphy_' // trim(phy_codes(i)), 'mol Fe mol C-1', &
-            'optimal Fe quota for ' // trim(phy_codes(i)), &
-            default=def_qopphy(i), minimum=0.0_rk)
-         call self%get_parameter(self%rn_alpphy(i), 'rn_alpphy_' // trim(phy_codes(i)), &
-            '(W m-2)-1 (g Chl g C-1)-1 d-1', &
-            'photosynthetic efficiency at low light for ' // trim(phy_codes(i)), &
-            default=def_alpphy(i), minimum=0.0_rk)
-         call self%get_parameter(self%rn_thmphy(i), 'rn_thmphy_' // trim(phy_codes(i)), 'g Chl g C-1', &
-            'maximum chlorophyll-to-carbon ratio for ' // trim(phy_codes(i)), &
-            default=def_thmphy(i), minimum=0.0_rk)
-      end do
-
+      ! rn_mutpft/rn_mudpft entries 2..6 are the zoo growth temperature window
+      ! used by zooplankton_grazing. Bac (1) and phyto (7..12) entries are
+      ! unused by this coordinator after Phase 1b (bac uses its own
+      ! rn_mutbac/rn_mudbac inside uea/bacteria_planktom; phyto uses
+      ! per-instance rn_mutpft/rn_mudpft).
       do i = 1, npft
          call self%get_parameter(self%rn_mutpft(i), 'rn_mutpft_' // trim(pft_codes(i)), 'degree_Celsius', &
-            'optimum growth temperature for ' // trim(pft_codes(i)), &
+            'optimum growth temperature for ' // trim(pft_codes(i)) // &
+            ' (phyto/bac entries are unused after Phase 1b; their submodels carry their own)', &
             default=def_mutpft(i))
          call self%get_parameter(self%rn_mudpft(i), 'rn_mudpft_' // trim(pft_codes(i)), 'degree_Celsius', &
             'temperature growth window width for ' // trim(pft_codes(i)), &
             default=def_mudpft(i), minimum=0.0_rk)
       end do
 
-      call self%get_parameter(self%rn_bsidia, 'rn_bsidia', 'mol Si mol C-1', &
-         'reference Si:C ratio for diatom biogenic silica', default=0.13_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_sildia, 'rn_sildia', 'mol Si L-1', &
-         'half-saturation for diatom silicate uptake', default=2.0e-6_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_munfix, 'rn_munfix', '', &
-         'diazotroph nitrogen fixation efficiency', default=0.56_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_ferbsi, 'rn_ferbsi', '', &
-         'iron-stress factor in diatom Si:C', default=1.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_silbsi, 'rn_silbsi', '', &
-         'silicate-availability factor in diatom Si:C', default=4.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_kmsbsi, 'rn_kmsbsi', 'mol Si L-1', &
-         'half-saturation for diatom Si:C silicate response', default=100.0e-6_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_remdsi, 'rn_remdsi', 'd-1', &
          'reference biogenic silica dissolution rate', default=0.03_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_retdsi, 'rn_retdsi', 'K', &
@@ -1149,15 +1010,16 @@ contains
          'large-particle sinking speed (used here only for the poc_export diagnostic; ' // &
          'the actual sinking is done by the uea/pom pom_large instance)', default=50.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_snkhoc, 'rn_snkhoc', 'm d-1', &
-         'huge-particle sinking speed (used here only for the poc_export diagnostic; ' // &
-         'the actual sinking is done by the uea/pom pom_huge instance, and is CFL-capped ' // &
-         'at rn_cfl_safety * dz / dt; on coarse-dt hosts the cap will silently slow HOC ' // &
-         'toward GOC speed)', default=150.0_rk, minimum=0.0_rk)
+         'huge-particle sinking speed (used here only for the poc_export diagnostic)', &
+         default=150.0_rk, minimum=0.0_rk)
 
       call self%get_parameter(self%rn_coccal, 'rn_coccal', 'mol CaCO3 mol C-1', &
-         'calcification to photosynthesis ratio for coccolithophores', default=0.6_rk, minimum=0.0_rk)
+         'calcification to photosynthesis ratio for coccolithophores ' // &
+         '(must match the value on the cocco uea/phytoplankton instance; this ' // &
+         'coordinator uses it for the grazing-driven cocco CaCO3 loss path)', &
+         default=0.6_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_discal, 'rn_discal', '', &
-         'fraction of calcite dissolved during coccolithophore losses', &
+         'fraction of calcite dissolved during coccolithophore losses (must match the cocco instance)', &
          default=0.75_rk, minimum=0.0_rk, maximum=1.0_rk)
       call self%get_parameter(self%rn_pteara, 'rn_pteara', 'mol CaCO3 mol C-1', &
          'aragonite production to pteropod organic carbon ratio', default=0.52_rk, minimum=0.0_rk)
@@ -1172,7 +1034,6 @@ contains
       call rescale_prfzoo(self)
    end subroutine rescale_preferences
 
-   ! PlankTOM trcini_planktom.F90:497-520.
    subroutine rescale_prfzoo(self)
       class (type_uea_planktom), intent(inout) :: self
       integer  :: iz, ifood
