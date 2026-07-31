@@ -310,36 +310,8 @@ instances:
       rn_mudpft: 14.1
       rn_coccal: 1.0
       rn_discal: 0.75
-      xpref_poc: 0.1
-      xpref_goc: 0.1
-      xpref_hoc: 0.1
-      xpref_bac: 1.0
-      xpref_pro: 0.0
-      xpref_pte: 0.0
-      xpref_mes: 0.0
-      xpref_gel: 0.0
-      xpref_cru: 0.0
-      xpref_dia: 0.3
-      xpref_mix: 0.3
-      xpref_coc: 1.0
-      xpref_pic: 0.3
-      xpref_pha: 0.3
-      xpref_fix: 0.1
-      bms_poc: 0.3
-      bms_goc: 0.3
-      bms_hoc: 0.03
-      bms_bac: 0.3
-      bms_pro: 0.24
-      bms_pte: 0.049
-      bms_mes: 0.16
-      bms_gel: 0.15
-      bms_cru: 0.22
-      bms_dia: 0.11
-      bms_mix: 0.13
-      bms_coc: 0.13
-      bms_pic: 0.25
-      bms_pha: 0.13
-      bms_fix: 0.03
+      rn_prfzoo: 0.1,0.1,0.1,1.0,0.0,0.0,0.0,0.0,0.0,0.3,0.3,1.0,0.3,0.3,0.1
+      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
     initialization:
       c: 5.0e-08
     coupling:
@@ -409,36 +381,8 @@ instances:
       rn_disara: 0.75
       rn_coccal: 1.0
       rn_discal: 0.75
-      xpref_poc: 0.1
-      xpref_goc: 0.1
-      xpref_hoc: 0.1
-      xpref_bac: 0.1
-      xpref_pro: 0.0
-      xpref_pte: 0.0
-      xpref_mes: 0.0
-      xpref_gel: 0.0
-      xpref_cru: 0.0
-      xpref_dia: 1.0
-      xpref_mix: 0.7
-      xpref_coc: 0.0
-      xpref_pic: 0.1
-      xpref_pha: 1.0
-      xpref_fix: 0.1
-      bms_poc: 0.3
-      bms_goc: 0.3
-      bms_hoc: 0.03
-      bms_bac: 0.3
-      bms_pro: 0.24
-      bms_pte: 0.049
-      bms_mes: 0.16
-      bms_gel: 0.15
-      bms_cru: 0.22
-      bms_dia: 0.11
-      bms_mix: 0.13
-      bms_coc: 0.13
-      bms_pic: 0.25
-      bms_pha: 0.13
-      bms_fix: 0.03
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.0,0.0,0.0,0.0,0.0,1.0,0.7,0.0,0.1,1.0,0.1
+      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
     initialization:
       c: 5.0e-08
     coupling:
@@ -507,36 +451,8 @@ instances:
       rn_mudpft: 22.7
       rn_coccal: 1.0
       rn_discal: 0.75
-      xpref_poc: 0.1
-      xpref_goc: 0.1
-      xpref_hoc: 0.1
-      xpref_bac: 0.1
-      xpref_pro: 1.0
-      xpref_pte: 0.0
-      xpref_mes: 0.0
-      xpref_gel: 0.0
-      xpref_cru: 0.0
-      xpref_dia: 1.0
-      xpref_mix: 0.7
-      xpref_coc: 0.0
-      xpref_pic: 0.1
-      xpref_pha: 1.0
-      xpref_fix: 0.1
-      bms_poc: 0.3
-      bms_goc: 0.3
-      bms_hoc: 0.03
-      bms_bac: 0.3
-      bms_pro: 0.24
-      bms_pte: 0.049
-      bms_mes: 0.16
-      bms_gel: 0.15
-      bms_cru: 0.22
-      bms_dia: 0.11
-      bms_mix: 0.13
-      bms_coc: 0.13
-      bms_pic: 0.25
-      bms_pha: 0.13
-      bms_fix: 0.03
+      rn_prfzoo: 0.1,0.1,0.1,0.1,1.0,0.0,0.0,0.0,0.0,1.0,0.7,0.0,0.1,1.0,0.1
+      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
     initialization:
       c: 5.0e-08
     coupling:
@@ -607,36 +523,8 @@ instances:
       rn_motorc: 1.0184
       rn_coccal: 1.0
       rn_discal: 0.75
-      xpref_poc: 0.1
-      xpref_goc: 0.1
-      xpref_hoc: 0.1
-      xpref_bac: 0.1
-      xpref_pro: 0.0
-      xpref_pte: 3.0
-      xpref_mes: 3.0
-      xpref_gel: 0.0
-      xpref_cru: 0.0
-      xpref_dia: 0.1
-      xpref_mix: 0.1
-      xpref_coc: 0.0
-      xpref_pic: 0.1
-      xpref_pha: 0.1
-      xpref_fix: 0.1
-      bms_poc: 0.3
-      bms_goc: 0.3
-      bms_hoc: 0.03
-      bms_bac: 0.3
-      bms_pro: 0.24
-      bms_pte: 0.049
-      bms_mes: 0.16
-      bms_gel: 0.15
-      bms_cru: 0.22
-      bms_dia: 0.11
-      bms_mix: 0.13
-      bms_coc: 0.13
-      bms_pic: 0.25
-      bms_pha: 0.13
-      bms_fix: 0.03
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.0,3.0,3.0,0.0,0.0,0.1,0.1,0.0,0.1,0.1,0.1
+      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
     initialization:
       c: 5.0e-08
     coupling:
@@ -708,36 +596,8 @@ instances:
       rn_motorc: 1.1161
       rn_coccal: 1.0
       rn_discal: 0.75
-      xpref_poc: 0.1
-      xpref_goc: 0.1
-      xpref_hoc: 0.1
-      xpref_bac: 0.1
-      xpref_pro: 0.0
-      xpref_pte: 0.1
-      xpref_mes: 0.1
-      xpref_gel: 0.0
-      xpref_cru: 0.0
-      xpref_dia: 1.0
-      xpref_mix: 0.7
-      xpref_coc: 0.1
-      xpref_pic: 0.1
-      xpref_pha: 1.0
-      xpref_fix: 0.1
-      bms_poc: 0.3
-      bms_goc: 0.3
-      bms_hoc: 0.03
-      bms_bac: 0.3
-      bms_pro: 0.24
-      bms_pte: 0.049
-      bms_mes: 0.16
-      bms_gel: 0.15
-      bms_cru: 0.22
-      bms_dia: 0.11
-      bms_mix: 0.13
-      bms_coc: 0.13
-      bms_pic: 0.25
-      bms_pha: 0.13
-      bms_fix: 0.03
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.0,0.1,0.1,0.0,0.0,1.0,0.7,0.1,0.1,1.0,0.1
+      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
     initialization:
       c: 5.0e-08
     coupling:

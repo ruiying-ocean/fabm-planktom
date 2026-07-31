@@ -28,6 +28,11 @@ CONFIGS = (
     ROOT / "testcases/0d_conservation/fabm.yaml",
 )
 PHYTOPLANKTON = ("dia", "mix", "coc", "pic", "pha", "fix")
+ZOOPLANKTON = ("pro", "pte", "mes", "gel", "cru")
+FOODS = (
+    "poc", "goc", "hoc", "bac", "pro", "pte", "mes", "gel", "cru",
+    "dia", "mix", "coc", "pic", "pha", "fix",
+)
 ENVIRONMENT = {
     "cell_thickness": 10.0,
     "depth": 5.0,
@@ -46,6 +51,13 @@ ENVIRONMENT = {
 }
 
 pyfabm.logger = logging.getLogger("pyfabm")
+
+
+def parse_parameter_vector(value: str) -> list[float]:
+    values = [float(token) for token in value.split(",")]
+    if len(values) != len(FOODS):
+        raise AssertionError(f"expected {len(FOODS)} comma-separated values, got {len(values)}")
+    return values
 
 
 def find_library(explicit: Path | None) -> Path:
@@ -115,6 +127,14 @@ def integrate(model: pyfabm.Model, *, days: int = 30, dt: float = 300.0, invento
 def semantic_hash(path: Path) -> str:
     with path.open() as stream:
         data = yaml.safe_load(stream)
+    for instance in ZOOPLANKTON:
+        parameters = data["instances"][instance]["parameters"]
+        if "rn_prfzoo" not in parameters:
+            continue
+        preferences = parse_parameter_vector(parameters.pop("rn_prfzoo"))
+        biomass = parse_parameter_vector(parameters.pop("rn_bmspft"))
+        parameters.update({f"xpref_{food}": value for food, value in zip(FOODS, preferences)})
+        parameters.update({f"bms_{food}": value for food, value in zip(FOODS, biomass)})
     canonical = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(canonical).hexdigest()
 
@@ -148,6 +168,13 @@ def check_namelist_translation() -> None:
         if not np.isclose(actual, expected, rtol=1.0e-12, atol=1.0e-18):
             raise AssertionError(f"{instance}.{parameter}: {actual} != namelist value {expected}")
         checked += 1
+
+    def check_vector(instance: str, parameter: str, expected: list[float]) -> None:
+        nonlocal checked
+        actual = parse_parameter_vector(instances[instance]["parameters"][parameter])
+        if not np.allclose(actual, expected, rtol=1.0e-12, atol=1.0e-18):
+            raise AssertionError(f"{instance}.{parameter}: {actual} != namelist values {expected}")
+        checked += len(expected)
 
     phyto = ("dia", "mix", "coc", "pic", "pha", "fix")
     phyto_fields = (
@@ -184,13 +211,11 @@ def check_namelist_translation() -> None:
     ):
         check(instance, field, namelist[field][0])
 
-    zoo = ("pro", "pte", "mes", "gel", "cru")
     zoo_fields = ("rn_ggezoo", "rn_sigzoo", "rn_unazoo", "rn_grazoo", "rn_grkzoo", "rn_reszoo", "rn_retzoo")
-    foods = ("poc", "goc", "hoc", "bac", "pro", "pte", "mes", "gel", "cru", "dia", "mix", "coc", "pic", "pha", "fix")
     for field in zoo_fields:
-        for index, instance in enumerate(zoo):
+        for index, instance in enumerate(ZOOPLANKTON):
             check(instance, field, namelist[field][index])
-    for zoo_index, instance in enumerate(zoo):
+    for zoo_index, instance in enumerate(ZOOPLANKTON):
         check(instance, "nn_morsqu", namelist["nn_morsqu"][0])
         check(instance, "fecal_size_class", namelist["nn_sizzoo"][zoo_index])
         check(instance, "rn_mutpft", namelist["rn_mutpft"][zoo_index + 1])
@@ -199,9 +224,12 @@ def check_namelist_translation() -> None:
         check(instance, "rn_denno3", namelist["rn_denno3"][0])
         check(instance, "rn_coccal", namelist["rn_coccal"][0])
         check(instance, "rn_discal", namelist["rn_discal"][0])
-        for food_index, food in enumerate(foods):
-            check(instance, f"xpref_{food}", namelist["rn_prfzoo"][food_index * len(zoo) + zoo_index])
-            check(instance, f"bms_{food}", namelist["rn_bmspft"][food_index])
+        check_vector(
+            instance,
+            "rn_prfzoo",
+            namelist["rn_prfzoo"][zoo_index::len(ZOOPLANKTON)],
+        )
+        check_vector(instance, "rn_bmspft", namelist["rn_bmspft"])
     for instance, rate, temperature_factor in (
         ("gel", "rn_morgel", "rn_motgel"),
         ("cru", "rn_morcru", "rn_motcru"),
@@ -264,6 +292,20 @@ def check_configs(library: Path) -> None:
         if len(paths) != 53 or any(path.startswith("planktom/") for path in paths):
             raise AssertionError(f"{path}: expected 53 coordinator-free states")
     print(f"PASS {len(CONFIGS)} canonical configurations load with 53 states")
+
+
+def check_grazing_vector_validation(library: Path) -> None:
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        config = yaml.safe_load(stream)
+    config["instances"]["pro"]["parameters"]["rn_prfzoo"] = "0.1,0.2"
+    try:
+        pyfabm.Model(config, libname=str(library))
+    except pyfabm.FABMException as error:
+        if "rn_prfzoo must contain exactly 15" not in str(error):
+            raise
+    else:
+        raise AssertionError("malformed grazing vector was accepted")
+    print("PASS malformed grazing vectors are rejected")
 
 
 def run_reference(library: Path):
@@ -417,6 +459,7 @@ def main() -> int:
     check_generated_configs()
     check_namelist_translation()
     check_configs(library)
+    check_grazing_vector_validation(library)
     check_reference(library)
     check_conservation(library)
     check_pisces(library)

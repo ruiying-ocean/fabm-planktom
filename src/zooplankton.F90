@@ -52,6 +52,7 @@
 module uea_zooplankton
 
    use fabm_types
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 
    use uea_shared, only: redfield_nc, redfield_pc, rato2c, alknut, rday, rtrn, minfer, &
                          total_phyto_carbon, total_zoo_carbon, total_zoo_fe_regen
@@ -121,7 +122,36 @@ module uea_zooplankton
    character(len=3), parameter :: phy_codes(6) = [character(len=3) :: &
       'dia', 'mix', 'coc', 'pic', 'pha', 'fix']
 
+   character(len=*), parameter :: zero_food_vector = &
+      '0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0'
+   character(len=*), parameter :: default_bms_vector = &
+      '0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03'
+
 contains
+
+   subroutine get_food_vector(self, values, name, long_name, default)
+      class (type_uea_zooplankton), intent(inout) :: self
+      real(rk),                     intent(out)   :: values(nfood)
+      character(len=*),             intent(in)    :: name, long_name, default
+
+      character(len=512) :: raw
+      integer :: i, ios, ncomma
+
+      call self%get_parameter(raw, name, '', long_name, default=default)
+
+      ncomma = 0
+      do i = 1, len_trim(raw)
+         if (raw(i:i) == ',') ncomma = ncomma + 1
+      end do
+      values = -1.0_rk
+      read(raw, *, iostat=ios) values
+      if (ios /= 0 .or. ncomma /= nfood - 1 .or. &
+          any(.not. ieee_is_finite(values)) .or. any(values < 0.0_rk)) then
+         call self%fatal_error('initialize', trim(name) // &
+            ' must contain exactly 15 comma-separated non-negative values in this order: ' // &
+            'poc, goc, hoc, bac, pro, pte, mes, gel, cru, dia, mix, coc, pic, pha, fix')
+      end if
+   end subroutine get_food_vector
 
    subroutine initialize(self, configunit)
       class (type_uea_zooplankton), intent(inout), target :: self
@@ -129,9 +159,6 @@ contains
 
       integer  :: ifood, i
       real(rk) :: totbio, biowprf
-      real(rk), parameter :: def_bms(nfood) = [0.30_rk, 0.30_rk, 0.03_rk, 0.30_rk, &
-                                                0.24_rk, 0.049_rk, 0.16_rk, 0.15_rk, 0.22_rk, &
-                                                0.11_rk, 0.13_rk, 0.13_rk, 0.25_rk, 0.13_rk, 0.03_rk]
 
       call self%register_implemented_routines((/source_do/))
 
@@ -215,14 +242,10 @@ contains
          default=0.75_rk, minimum=0.0_rk, maximum=1.0_rk)
 
       ! ----- Per-prey preferences and biomass weights -----
-      do ifood = 1, nfood
-         call self%get_parameter(self%xpref(ifood), 'xpref_' // trim(food_codes(ifood)), '', &
-            'grazing preference for ' // trim(food_codes(ifood)), &
-            default=0.0_rk, minimum=0.0_rk)
-         call self%get_parameter(self%bms(ifood), 'bms_' // trim(food_codes(ifood)), '', &
-            'biomass weight of ' // trim(food_codes(ifood)) // ' for preference rescaling', &
-            default=def_bms(ifood), minimum=0.0_rk)
-      end do
+      call get_food_vector(self, self%xpref, 'rn_prfzoo', &
+         'grazing preferences in PlankTOM food order', zero_food_vector)
+      call get_food_vector(self, self%bms, 'rn_bmspft', &
+         'biomass weights in PlankTOM food order', default_bms_vector)
 
       ! Rescale preferences by biomass weights (matches the legacy rescale_prfzoo).
       totbio  = 0.0_rk
