@@ -149,7 +149,7 @@ contains
       call self%get_parameter(self%rn_rembac, 'rn_rembac', 'mol C L-1', &
          'bacteria floor for the sediment remineralisation rate', default=0.65e-6_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_kmobac, 'rn_kmobac', 'mol O2 L-1', &
-         'half-saturation constant of bacterial substrate uptake', default=75.0e-6_rk, minimum=0.0_rk)
+         'half-saturation constant of bacterial substrate uptake', default=45.0e-6_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_gbapoc, 'rn_gbapoc', '', &
          'POC bacterial uptake preference', default=8.76_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_gbagoc, 'rn_gbagoc', '', &
@@ -159,7 +159,7 @@ contains
       call self%get_parameter(self%rn_gbagon, 'rn_gbagon', '', &
          'GON bacterial uptake preference', default=11.42_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_remdsi, 'rn_remdsi', 'd-1', &
-         'biogenic silica remineralisation rate constant', default=0.03_rk, minimum=0.0_rk)
+         'biogenic silica remineralisation rate constant', default=0.2_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_lyoco3, 'rn_lyoco3', '', &
          'CaCO3 dissolution rate exponent on (1 - omega)', default=2.0_rk)
       call self%get_parameter(self%rn_lyscal, 'rn_lyscal', 'd-1 (mol L-1)^(1-rn_lyoco3)', &

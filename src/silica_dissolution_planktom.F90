@@ -38,7 +38,7 @@ contains
          'detrital silica dissolution rate')
 
       call self%get_parameter(self%rn_remdsi, 'rn_remdsi', 'd-1', &
-         'reference biogenic silica dissolution rate', default=0.03_rk, minimum=0.0_rk)
+         'reference biogenic silica dissolution rate', default=0.2_rk, minimum=0.0_rk)
       call self%get_parameter(self%default_temperature, 'default_temperature', 'degree_Celsius', &
          'temperature used when the host does not provide one', default=14.0_rk)
    end subroutine initialize

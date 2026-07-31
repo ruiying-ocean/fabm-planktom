@@ -104,9 +104,9 @@ contains
       call self%register_diagnostic_variable(self%id_ligfer, 'ligfer', 'mol Fe L-1', 'local iron-binding ligand concentration')
 
       call self%get_parameter(self%rn_scofer, 'rn_scofer', 'd-1 umol-1 L', &
-         'organic-particle scavenging rate constant', default=3.0e-5_rk, minimum=0.0_rk)
+         'organic-particle scavenging rate constant', default=3.0e-3_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_scmfer, 'rn_scmfer', 'd-1', &
-         'constant minimum scavenging rate', default=0.005_rk, minimum=0.0_rk)
+         'constant minimum scavenging rate', default=0.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_ligfrn, 'rn_ligfrn', 'mol L-1', &
          'subsurface iron-binding ligand concentration north of rn_liglat', &
          default=0.8e-9_rk, minimum=0.0_rk)

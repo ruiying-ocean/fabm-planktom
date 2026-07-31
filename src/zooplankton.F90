@@ -129,7 +129,7 @@ contains
 
       integer  :: ifood, i
       real(rk) :: totbio, biowprf
-      real(rk), parameter :: def_bms(nfood) = [0.30_rk, 0.30_rk, 0.30_rk, 0.30_rk, &
+      real(rk), parameter :: def_bms(nfood) = [0.30_rk, 0.30_rk, 0.03_rk, 0.30_rk, &
                                                 0.24_rk, 0.049_rk, 0.16_rk, 0.15_rk, 0.22_rk, &
                                                 0.11_rk, 0.13_rk, 0.13_rk, 0.25_rk, 0.13_rk, 0.03_rk]
 
@@ -145,7 +145,7 @@ contains
          default=1, minimum=0, maximum=2)
       call self%get_parameter(self%nn_morsqu, 'nn_morsqu', '', &
          'closure mortality switch (0=linear with compabio, 1=quadratic on own c)', &
-         default=1, minimum=0, maximum=1)
+         default=0, minimum=0, maximum=1)
 
       ! ----- Defaults / fall-back environment -----
       call self%get_parameter(self%default_temperature, 'default_temperature', 'degree_Celsius', &
@@ -209,7 +209,7 @@ contains
       ! ingest coc. Defaults must match the cocco uea/phytoplankton instance.
       call self%get_parameter(self%rn_coccal, 'rn_coccal', 'mol CaCO3 mol C-1', &
          'calcification ratio carried implicitly on cocco biomass (graze-driven dissolution path)', &
-         default=0.6_rk, minimum=0.0_rk)
+         default=1.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_discal, 'rn_discal', '', &
          'fraction of cocco calcite dissolved when grazed', &
          default=0.75_rk, minimum=0.0_rk, maximum=1.0_rk)

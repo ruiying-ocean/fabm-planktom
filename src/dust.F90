@@ -76,7 +76,7 @@ contains
 
       call self%get_parameter(self%rn_fersol, 'rn_fersol', '1', &
          'fraction of dust-borne Fe solubilised at the surface', &
-         default=0.02_rk, minimum=0.0_rk, maximum=1.0_rk)
+         default=0.01_rk, minimum=0.0_rk, maximum=1.0_rk)
       call self%get_parameter(self%rn_silsol, 'rn_silsol', '1', &
          'fraction of dust-borne Si solubilised at the surface', &
          default=0.075_rk, minimum=0.0_rk, maximum=1.0_rk)

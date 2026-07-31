@@ -40,7 +40,7 @@ contains
          'diatom', 'mixed phytoplankton', 'coccolithophore', &
          'picophytoplankton', 'phaeocystis', 'diazotroph']
 
-      ! JT03 defaults (PlankTOM 12 namelist.trc.sms.JT03, &natlit)
+      ! Reference defaults (namelist.trc.sms, &natlit)
       real(rk), parameter :: kgr_default(nphy) = [0.0118_rk, 0.0257_rk, 0.0257_rk, 0.0696_rk, 0.0257_rk, 0.0657_rk]
       real(rk), parameter :: krd_default(nphy) = [0.0056_rk, 0.0098_rk, 0.0098_rk, 0.0197_rk, 0.0098_rk, 0.0181_rk]
 

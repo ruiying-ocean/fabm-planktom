@@ -110,7 +110,7 @@ contains
       call self%get_parameter(self%rn_rembac, 'rn_rembac', 'mol C L-1', &
          'bacteria floor for the particulate remineralisation rate', default=0.65e-6_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_kmobac, 'rn_kmobac', 'mol O2 L-1', &
-         'half-saturation constant of bacterial substrate uptake', default=75.0e-6_rk, minimum=0.0_rk)
+         'half-saturation constant of bacterial substrate uptake', default=45.0e-6_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_kmfbac, 'rn_kmfbac', 'mol Fe L-1', &
          'half-saturation constant for bacterial Fe uptake', default=2.5e-9_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_ggebac, 'rn_ggebac', '', &

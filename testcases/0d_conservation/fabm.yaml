@@ -1,3 +1,6 @@
+# Closed-system variant of ../fabm_0d.yaml. Biological parameters are
+# translated from ../../namelist.trc.sms; only sinking and external Fe input
+# differ here so the elemental inventories can be checked.
 instances:
   # Inorganic state — one uea/tracer instance per dissolved channel (Phase 1a).
   tal:
@@ -60,13 +63,13 @@ instances:
       default_par: 35.0
       rn_mumpft: 1.67
       rn_kmnphy: 0.2e-6
-      rn_kmpphy: 4.9180e-10
+      rn_kmpphy: 4.918032786885246e-10
       rn_kmfphy: 10.0e-9
       rn_rhfphy: 29.0
       rn_qmaphy: 20.0e-6
       rn_qmiphy: 4.0e-6
       rn_qopphy: 8.6e-6
-      rn_alpphy: 1.2e-6
+      rn_alpphy: 1.0e-6
       rn_thmphy: 0.60
       rn_resphy: 0.12
       rn_docphy: 0.05
@@ -99,7 +102,7 @@ instances:
       default_par: 35.0
       rn_mumpft: 1.27
       rn_kmnphy: 0.2e-6
-      rn_kmpphy: 9.8361e-10
+      rn_kmpphy: 9.836065573770492e-10
       rn_kmfphy: 10.0e-9
       rn_rhfphy: 29.0
       rn_qmaphy: 20.0e-6
@@ -131,7 +134,7 @@ instances:
       default_par: 35.0
       rn_mumpft: 1.27
       rn_kmnphy: 0.2e-6
-      rn_kmpphy: 7.3770e-10
+      rn_kmpphy: 7.377049180327869e-10
       rn_kmfphy: 5.0e-9
       rn_rhfphy: 29.0
       rn_qmaphy: 20.0e-6
@@ -143,9 +146,9 @@ instances:
       rn_docphy: 0.05
       rn_domphy: 0.45
       rn_mutpft: 20.30
-      rn_mudpft: 15.0
+      rn_mudpft: 10.7
       rn_denno3: 10.0e-6
-      rn_coccal: 0.6
+      rn_coccal: 1.0
       rn_discal: 0.75
     initialization:
       c: 5.0e-8
@@ -165,7 +168,7 @@ instances:
       default_par: 35.0
       rn_mumpft: 1.43
       rn_kmnphy: 0.15e-6
-      rn_kmpphy: 4.9180e-10
+      rn_kmpphy: 4.918032786885246e-10
       rn_kmfphy: 5.0e-9
       rn_rhfphy: 29.0
       rn_qmaphy: 20.0e-6
@@ -196,7 +199,7 @@ instances:
       default_par: 35.0
       rn_mumpft: 1.81
       rn_kmnphy: 0.2e-6
-      rn_kmpphy: 3.2787e-9
+      rn_kmpphy: 3.278688524590164e-9
       rn_kmfphy: 15.0e-9
       rn_rhfphy: 29.0
       rn_qmaphy: 20.0e-6
@@ -228,7 +231,7 @@ instances:
       default_par: 35.0
       rn_mumpft: 0.26
       rn_kmnphy: 1.3e-6
-      rn_kmpphy: 2.0492e-9
+      rn_kmpphy: 2.0491803278688525e-9
       rn_kmfphy: 15.0e-9
       rn_rhfphy: 29.0
       rn_qmaphy: 20.0e-6
@@ -256,9 +259,8 @@ instances:
   # Zooplankton: one uea/zooplankton instance per zoo PFT (Phase 2). Each
   # instance owns its c state and applies its own grazing, basal respiration,
   # closure mortality (macrozoo), and (calcify/aragonite)-specific source-sink
-  # to the dissolved + POM + CaCO3/aragonite pools. Default xpref values come
-  # from the legacy planktom def_prfzoo matrix combined with the user
-  # overrides previously in the planktom block.
+  # to the dissolved + POM + CaCO3/aragonite pools. xpref and bms values are
+  # the per-predator translation of rn_prfzoo and rn_bmspft.
   pro:
     model: uea/zooplankton
     parameters:
@@ -279,26 +281,26 @@ instances:
       rn_retzoo: 1.0897
       rn_mutpft: 16.70
       rn_mudpft: 14.1
-      rn_coccal: 0.6
+      rn_coccal: 1.0
       rn_discal: 0.75
       xpref_poc: 0.1
       xpref_goc: 0.1
-      xpref_hoc: 0.15
-      xpref_bac: 3.0
+      xpref_hoc: 0.1
+      xpref_bac: 1.0
       xpref_pro: 0.0
       xpref_pte: 0.0
       xpref_mes: 0.0
       xpref_gel: 0.0
       xpref_cru: 0.0
-      xpref_dia: 1.0
-      xpref_mix: 0.7
-      xpref_coc: 2.5
-      xpref_pic: 3.0
-      xpref_pha: 1.0
-      xpref_fix: 1.0
+      xpref_dia: 0.3
+      xpref_mix: 0.3
+      xpref_coc: 1.0
+      xpref_pic: 0.3
+      xpref_pha: 0.3
+      xpref_fix: 0.1
       bms_poc: 0.30
       bms_goc: 0.30
-      bms_hoc: 1.0
+      bms_hoc: 0.03
       bms_bac: 0.30
       bms_pro: 0.24
       bms_pte: 0.049
@@ -368,36 +370,36 @@ instances:
       rn_gramin: 1.0e-10
       rn_denno3: 10.0e-6
       rn_grazoo: 1.20
-      rn_grkzoo: 8.0e-6
+      rn_grkzoo: 20.0e-6
       rn_ggezoo: 0.25
       rn_sigzoo: 0.68
       rn_unazoo: 0.50
       rn_reszoo: 0.015
       rn_retzoo: 1.0748
-      rn_mutpft: 25.00
-      rn_mudpft: 15.05
+      rn_mutpft: 3.00
+      rn_mudpft: 25.05
       rn_pteara: 0.52
       rn_disara: 0.75
-      rn_coccal: 0.6
+      rn_coccal: 1.0
       rn_discal: 0.75
       xpref_poc: 0.1
       xpref_goc: 0.1
       xpref_hoc: 0.1
       xpref_bac: 0.1
-      xpref_pro: 1.0
+      xpref_pro: 0.0
       xpref_pte: 0.0
-      xpref_mes: 0.1
+      xpref_mes: 0.0
       xpref_gel: 0.0
       xpref_cru: 0.0
       xpref_dia: 1.0
       xpref_mix: 0.7
-      xpref_coc: 0.3
+      xpref_coc: 0.0
       xpref_pic: 0.1
       xpref_pha: 1.0
       xpref_fix: 0.1
       bms_poc: 0.30
       bms_goc: 0.30
-      bms_hoc: 1.0
+      bms_hoc: 0.03
       bms_bac: 0.30
       bms_pro: 0.24
       bms_pte: 0.049
@@ -468,15 +470,15 @@ instances:
       rn_gramin: 1.0e-10
       rn_denno3: 10.0e-6
       rn_grazoo: 2.84
-      rn_grkzoo: 18.0e-6
+      rn_grkzoo: 20.0e-6
       rn_ggezoo: 0.25
       rn_sigzoo: 0.68
       rn_unazoo: 0.50
-      rn_reszoo: 0.008
-      rn_retzoo: 1.0887
+      rn_reszoo: 0.015
+      rn_retzoo: 1.095
       rn_mutpft: 28.40
       rn_mudpft: 22.7
-      rn_coccal: 0.6
+      rn_coccal: 1.0
       rn_discal: 0.75
       xpref_poc: 0.1
       xpref_goc: 0.1
@@ -489,13 +491,13 @@ instances:
       xpref_cru: 0.0
       xpref_dia: 1.0
       xpref_mix: 0.7
-      xpref_coc: 0.3
+      xpref_coc: 0.0
       xpref_pic: 0.1
       xpref_pha: 1.0
       xpref_fix: 0.1
       bms_poc: 0.30
       bms_goc: 0.30
-      bms_hoc: 1.0
+      bms_hoc: 0.03
       bms_bac: 0.30
       bms_pro: 0.24
       bms_pte: 0.049
@@ -573,29 +575,29 @@ instances:
       rn_reszoo: 0.0293
       rn_retzoo: 1.0654
       rn_mutpft: 26.60
-      rn_mudpft: 20.0
+      rn_mudpft: 24.6
       rn_mortor: 0.03
       rn_motorc: 1.0184
-      rn_coccal: 0.6
+      rn_coccal: 1.0
       rn_discal: 0.75
       xpref_poc: 0.1
       xpref_goc: 0.1
-      xpref_hoc: 0.0
+      xpref_hoc: 0.1
       xpref_bac: 0.1
-      xpref_pro: 1.0
-      xpref_pte: 1.0
+      xpref_pro: 0.0
+      xpref_pte: 3.0
       xpref_mes: 3.0
       xpref_gel: 0.0
       xpref_cru: 0.0
-      xpref_dia: 1.0
-      xpref_mix: 0.7
-      xpref_coc: 0.1
+      xpref_dia: 0.1
+      xpref_mix: 0.1
+      xpref_coc: 0.0
       xpref_pic: 0.1
-      xpref_pha: 1.0
+      xpref_pha: 0.1
       xpref_fix: 0.1
       bms_poc: 0.30
       bms_goc: 0.30
-      bms_hoc: 1.0
+      bms_hoc: 0.03
       bms_bac: 0.30
       bms_pro: 0.24
       bms_pte: 0.049
@@ -677,15 +679,15 @@ instances:
       rn_mudpft: 15.8
       rn_mortor: 0.015
       rn_motorc: 1.1161
-      rn_coccal: 0.6
+      rn_coccal: 1.0
       rn_discal: 0.75
       xpref_poc: 0.1
       xpref_goc: 0.1
       xpref_hoc: 0.1
       xpref_bac: 0.1
-      xpref_pro: 0.2
-      xpref_pte: 0.2
-      xpref_mes: 0.2
+      xpref_pro: 0.0
+      xpref_pte: 0.1
+      xpref_mes: 0.1
       xpref_gel: 0.0
       xpref_cru: 0.0
       xpref_dia: 1.0
@@ -696,7 +698,7 @@ instances:
       xpref_fix: 0.1
       bms_poc: 0.30
       bms_goc: 0.30
-      bms_hoc: 1.0
+      bms_hoc: 0.03
       bms_bac: 0.30
       bms_pro: 0.24
       bms_pte: 0.049
@@ -891,7 +893,7 @@ instances:
       rn_grabac: 4.76
       rn_ggebac: 0.21
       rn_ggtbac: 0.0
-      rn_kmobac: 75.0e-6
+      rn_kmobac: 45.0e-6
       rn_kmfbac: 2.5e-9
       rn_resbac: 0.008
       rn_retbac: 1.1
@@ -929,7 +931,7 @@ instances:
   silica_dissolution:
     model: uea/silica_dissolution_planktom
     parameters:
-      rn_remdsi: 0.03
+      rn_remdsi: 0.2
       default_temperature: 14.0
     coupling:
       dsi: pom_large/si
@@ -941,12 +943,12 @@ instances:
       rn_mudbac: 30.5
       rn_grabac: 4.76
       rn_rembac: 0.65e-6
-      rn_kmobac: 75.0e-6
+      rn_kmobac: 45.0e-6
       rn_gbapoc: 8.76
       rn_gbagoc: 8.76
       rn_gbahoc: 8.76
       rn_gbagon: 11.42
-      rn_remdsi: 0.03
+      rn_remdsi: 0.2
       rn_lyoco3: 2.0
       rn_lyscal: 0.253
       rn_lysara: 0.253

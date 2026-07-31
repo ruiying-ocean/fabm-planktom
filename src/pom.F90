@@ -138,7 +138,8 @@ contains
 
       real(rk) :: e3t_n, max_dt, ws_eff
       real(rk) :: c, n, fe, cal, ara, si
-      real(rk) :: prev_c, prev_n, prev_fe, prev_cal, prev_ara, prev_si
+      real(rk) :: flux_in_c, flux_in_n, flux_in_fe, flux_in_cal, flux_in_ara, flux_in_si
+      real(rk) :: flux_out_c, flux_out_n, flux_out_fe, flux_out_cal, flux_out_ara, flux_out_si
 
       if (self%id_max_dt%global_index /= -1) then
          _GET_GLOBAL_(self%id_max_dt, max_dt)
@@ -148,12 +149,12 @@ contains
       end if
 
       ! Surface boundary: no incoming particle flux from above.
-      prev_c   = 0.0_rk
-      prev_n   = 0.0_rk
-      prev_fe  = 0.0_rk
-      prev_cal = 0.0_rk
-      prev_ara = 0.0_rk
-      prev_si  = 0.0_rk
+      flux_in_c   = 0.0_rk
+      flux_in_n   = 0.0_rk
+      flux_in_fe  = 0.0_rk
+      flux_in_cal = 0.0_rk
+      flux_in_ara = 0.0_rk
+      flux_in_si  = 0.0_rk
 
       _DOWNWARD_LOOP_BEGIN_
          _GET_(self%id_e3t_n, e3t_n)
@@ -161,33 +162,39 @@ contains
          ws_eff = min(self%cfl_safety * e3t_n / max_dt, self%ws / rday)
 
          _GET_(self%id_c, c)
-         _ADD_SOURCE_(self%id_c, ws_eff * (prev_c - c) / e3t_n)
-         prev_c = c
+         flux_out_c = ws_eff * c
+         _ADD_SOURCE_(self%id_c, (flux_in_c - flux_out_c) / e3t_n)
+         flux_in_c = flux_out_c
 
          if (self%has_n) then
             _GET_(self%id_n, n)
-            _ADD_SOURCE_(self%id_n, ws_eff * (prev_n - n) / e3t_n)
-            prev_n = n
+            flux_out_n = ws_eff * n
+            _ADD_SOURCE_(self%id_n, (flux_in_n - flux_out_n) / e3t_n)
+            flux_in_n = flux_out_n
          end if
          if (self%has_fe) then
             _GET_(self%id_fe, fe)
-            _ADD_SOURCE_(self%id_fe, ws_eff * (prev_fe - fe) / e3t_n)
-            prev_fe = fe
+            flux_out_fe = ws_eff * fe
+            _ADD_SOURCE_(self%id_fe, (flux_in_fe - flux_out_fe) / e3t_n)
+            flux_in_fe = flux_out_fe
          end if
          if (self%has_cal) then
             _GET_(self%id_cal, cal)
-            _ADD_SOURCE_(self%id_cal, ws_eff * (prev_cal - cal) / e3t_n)
-            prev_cal = cal
+            flux_out_cal = ws_eff * cal
+            _ADD_SOURCE_(self%id_cal, (flux_in_cal - flux_out_cal) / e3t_n)
+            flux_in_cal = flux_out_cal
          end if
          if (self%has_ara) then
             _GET_(self%id_ara, ara)
-            _ADD_SOURCE_(self%id_ara, ws_eff * (prev_ara - ara) / e3t_n)
-            prev_ara = ara
+            flux_out_ara = ws_eff * ara
+            _ADD_SOURCE_(self%id_ara, (flux_in_ara - flux_out_ara) / e3t_n)
+            flux_in_ara = flux_out_ara
          end if
          if (self%has_si) then
             _GET_(self%id_si, si)
-            _ADD_SOURCE_(self%id_si, ws_eff * (prev_si - si) / e3t_n)
-            prev_si = si
+            flux_out_si = ws_eff * si
+            _ADD_SOURCE_(self%id_si, (flux_in_si - flux_out_si) / e3t_n)
+            flux_in_si = flux_out_si
          end if
       _DOWNWARD_LOOP_END_
    end subroutine do_column

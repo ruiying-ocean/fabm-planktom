@@ -1,0 +1,53 @@
+instances:
+  turbocline:
+    model: uea/turbocline
+  optics:
+    model: uea/planktom_optics
+    coupling:
+      chl_dia: dia/ch
+      chl_mix: mix/ch
+      chl_coc: coc/ch
+      chl_pic: pic/ch
+      chl_pha: pha/ch
+      chl_fix: fix/ch
+  avt:
+    model: interior_constant
+    parameters:
+      standard_name: vertical_tracer_diffusivity
+      value: 1.0e-5
+  ice:
+    model: surface_constant
+    parameters:
+      standard_name: ice_area_fraction
+      value: 0.0
+  wind:
+    model: surface_constant
+    parameters:
+      standard_name: wind_speed
+      value: 5.0
+  atmospheric_co2:
+    model: surface_constant
+    parameters:
+      standard_name: mole_fraction_of_carbon_dioxide_in_air
+      value: 278.0
+  dia:
+    coupling:
+      par: optics/etot
+  mix:
+    coupling:
+      par: optics/etot
+  coc:
+    coupling:
+      par: optics/etot
+  pic:
+    coupling:
+      par: optics/etot
+  pha:
+    coupling:
+      par: optics/etot
+  fix:
+    coupling:
+      par: optics/etot
+  iron:
+    parameters:
+      iron_source: 5.0e-13

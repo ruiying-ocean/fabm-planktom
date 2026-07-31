@@ -7,10 +7,15 @@ There is intentionally no longer a monolithic `uea/planktom` model. Use one of
 the complete configurations:
 
 - `testcases/fabm.yaml`: full default configuration with optics
-- `testcases/fabm_jt02.yaml`: modular JT02 parameter regime
-- `testcases/fabm_jt03.yaml`: modular JT03 parameter regime
 - `testcases/fabm_0d.yaml`: self-contained 0D configuration
 - `testcases/0d_conservation/fabm.yaml`: closed-system conservation case
+
+All implemented PlankTOM coefficients use the single parameter set in
+`namelist.trc.sms`. `fabm_0d.yaml` is its canonical FABM translation;
+`fabm.yaml` adds host forcing and optics, while the conservation case only
+disables sinking and external Fe input. Legacy `rn_kmpphy` values are divided
+by 122 because FABM carries phosphate as mol P L-1 rather than the namelist's
+mol C-equivalent L-1.
 
 The full configuration contains the original 43 pelagic state variables plus
 10 sediment pools.
@@ -108,6 +113,41 @@ change.
 
 `testcases/run_0d.py` provides a small pyfabm integration using
 `testcases/fabm_0d.yaml`.
+
+### Automated regression suite
+
+Build the pyfabm library, then run:
+
+```sh
+PYTHONPATH=/path/to/FABM/src python tests/run_regression.py
+```
+
+The script automatically finds `build-pyfabm/lib/libfabm_0d_uea`, checks that
+the generated configuration is current, loads all three canonical
+configurations, compares the complete 30-day hourly trajectory with the
+versioned namelist-derived reference, checks closed-system conservation,
+starts the PISCES iron backend, and runs `build-uea-planktom/test_host` when
+present.
+Use `--library` or `FABM_PLANKTOM_LIBRARY` for a library built elsewhere, and
+`--skip-host` when only pyfabm checks are wanted.
+
+Only update the trajectory after reviewing an intentional numerical change:
+
+```sh
+PYTHONPATH=/path/to/FABM/src python tests/run_regression.py --update-reference
+```
+
+`testcases/fabm_0d.yaml` is the canonical full-community model graph.
+`fabm.yaml` is rendered from it with the host/optics overlay:
+
+```sh
+python tools/generate_configs.py
+python tools/generate_configs.py --check
+```
+
+The namelist also contains controls for DMS, N2O, C14, foraminifera,
+host-side diagnostics, sedimentary Fe release, and variable GOC sinking that
+are outside the currently implemented FABM model set.
 
 ## Using a different iron backend
 

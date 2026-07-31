@@ -60,8 +60,10 @@ module uea_phytoplankton
       type (type_diagnostic_variable_id) :: id_diag_growth_fe, id_diag_growth_chl
 
       logical  :: diatom, calcify, is_n2_fixer
+      logical  :: eppley_t_scale
       real(rk) :: default_temperature, default_par
       real(rk) :: rn_mutpft, rn_mudpft
+      real(rk) :: eppley_bp
       real(rk) :: rn_kmnphy, rn_kmpphy, rn_kmfphy, rn_rhfphy
       real(rk) :: rn_qmaphy, rn_qmiphy, rn_qopphy
       real(rk) :: rn_mumpft, rn_resphy, rn_docphy, rn_domphy
@@ -99,9 +101,17 @@ contains
          'photosynthetically active radiation used when the host does not provide one', default=35.0_rk)
 
       call self%get_parameter(self%rn_mutpft, 'rn_mutpft', 'degree_Celsius', &
-         'optimum growth temperature', default=20.0_rk)
+         'optimum growth temperature (PlankTOM Gaussian peak; also Eppley anchor where tgf=1)', &
+         default=20.0_rk)
       call self%get_parameter(self%rn_mudpft, 'rn_mudpft', 'degree_Celsius', &
-         'temperature growth window width', default=15.0_rk, minimum=rtrn)
+         'temperature growth window width (Gaussian only)', default=15.0_rk, minimum=rtrn)
+      call self%get_parameter(self%eppley_t_scale, 'eppley_t_scale', '', &
+         'use PISCES-style Eppley T-scaling tgf = bp^(T-rn_mutpft) instead of the ' // &
+         'PlankTOM Gaussian; anchored at rn_mutpft so both schemes match at T=rn_mutpft', &
+         default=.false.)
+      call self%get_parameter(self%eppley_bp, 'eppley_bp', '', &
+         'Eppley temperature-sensitivity base (PISCES default 1.066 ~ Q10 of 2)', &
+         default=1.066_rk, minimum=1.0_rk)
       call self%get_parameter(self%rn_kmnphy, 'rn_kmnphy', 'mol N L-1', &
          'half-saturation for DIN uptake', default=0.2e-6_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_kmpphy, 'rn_kmpphy', 'mol P L-1', &
@@ -148,7 +158,7 @@ contains
       if (self%calcify) then
          call self%get_parameter(self%rn_coccal, 'rn_coccal', 'mol CaCO3 mol C-1', &
             'calcification to photosynthesis ratio (must match zooplankton instances)', &
-            default=0.6_rk, minimum=0.0_rk)
+            default=1.0_rk, minimum=0.0_rk)
          call self%get_parameter(self%rn_discal, 'rn_discal', '', &
             'fraction of calcite dissolved during losses (must match zooplankton instances)', &
             default=0.75_rk, minimum=0.0_rk, maximum=1.0_rk)
@@ -283,8 +293,14 @@ contains
             par = self%default_par
          end if
 
-         ! ---- T factor (matches uea_growth.phytoplankton_growth, tgf(6+i) for phytos) ----
-         tgf = exp(-((temp - self%rn_mutpft) ** 2) / max(self%rn_mudpft ** 2, rtrn))
+         ! ---- T factor. Default: PlankTOM Gaussian (uea_growth.phytoplankton_growth,
+         ! tgf(6+i) for phytos). Optional: PISCES Eppley bp^(T-rn_mutpft), anchored
+         ! so both schemes give tgf=1 at T=rn_mutpft. ----
+         if (self%eppley_t_scale) then
+            tgf = self%eppley_bp ** (temp - self%rn_mutpft)
+         else
+            tgf = exp(-((temp - self%rn_mutpft) ** 2) / max(self%rn_mudpft ** 2, rtrn))
+         end if
 
          ! ---- Nutrient limitations (MM, matching legacy growth.F90) ----
          xlim4 = po4 / (po4 + self%rn_kmpphy + rtrn)
