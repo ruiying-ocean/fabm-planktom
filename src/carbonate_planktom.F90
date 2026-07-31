@@ -9,8 +9,7 @@
 !
 ! Mirrors fabm-plus/extern/pisces/src/carbonate_chemistry.F90 layout, but
 ! uses PlankTOM's existing speciation/solubility/gas-transfer kernels from
-! uea_carbonate so the science is identical to the in-line code that used to
-! live in planktom.F90.
+! uea_carbonate so the science is identical to the former in-line code.
 
 module uea_carbonate_planktom
 

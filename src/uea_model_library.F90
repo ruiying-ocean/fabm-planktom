@@ -2,7 +2,6 @@ module uea_model_library
 
    use fabm_types, only: type_base_model_factory, type_base_model
 
-   use uea_planktom
    use uea_planktom_dust
    use uea_planktom_optics
    use uea_planktom_river
@@ -13,6 +12,7 @@ module uea_model_library
    use uea_carbonate_planktom
    use uea_caco3_dissolution_planktom
    use uea_oxygen_planktom
+   use uea_silica_dissolution_planktom
    use uea_sediment_planktom
    use uea_bacteria_planktom
    use uea_aggregation_planktom
@@ -39,7 +39,6 @@ contains
       class (type_base_model), pointer :: model
 
       select case (name)
-         case ('planktom'); allocate(type_uea_planktom::model)
          case ('planktom_dust', 'dust'); allocate(type_uea_planktom_dust::model)
          case ('planktom_optics', 'optics'); allocate(type_uea_planktom_optics::model)
          case ('planktom_river', 'river'); allocate(type_uea_planktom_river::model)
@@ -50,6 +49,7 @@ contains
          case ('carbonate_planktom');        allocate(type_uea_carbonate_planktom::model)
          case ('caco3_dissolution_planktom'); allocate(type_uea_caco3_dissolution_planktom::model)
          case ('oxygen_planktom');            allocate(type_uea_oxygen_planktom::model)
+         case ('silica_dissolution_planktom'); allocate(type_uea_silica_dissolution_planktom::model)
          case ('sediment_planktom');          allocate(type_uea_sediment_planktom::model)
          case ('bacteria_planktom');          allocate(type_uea_bacteria_planktom::model)
          case ('aggregation_planktom');       allocate(type_uea_aggregation_planktom::model)

@@ -2,20 +2,16 @@
 
 ! PISCES iron chemistry as a standalone FABM submodel.
 !
-! Wraps uea_pisces_iron::iron_pisces_chemistry as a pluggable chemistry
-! provider for uea_planktom, mirroring the iron_planktom submodel's
-! interface contract (same 11 diagnostic outputs). The biology
-! integration loop in planktom.F90 reads these diagnostics and applies
-! them inside its own Fe-availability limiter.
+! Wraps uea_pisces_iron::iron_pisces_chemistry and applies dissolved/
+! particulate Fe transfers directly. It mirrors iron_planktom's joint
+! bacterial + chemistry limiter and atmospheric surface-input interface.
 !
 ! Optional environmental dependencies (xdiss, zdust, etot_ndcy, fr_i) are
 ! registered with required=.false. and fall back to safe defaults in do(),
-! matching the inline fallback behaviour the legacy call site in
-! planktom.F90 had.
+! matching the legacy inline fallback behaviour.
 !
-! Bit-identity note: the legacy call site at planktom.F90:580 passes
-! hi=0.0 into iron_pisces_chemistry (line 405 zeroes hi at the start of
-! each cell; carbonate_speciation does not run until later). This means
+! Bit-identity note: the legacy call site passed hi=0.0 into
+! iron_pisces_chemistry before carbonate speciation. This means
 ! the Fe(III) precipitation term is effectively disabled (fe3sol explodes
 ! when hi -> 0, so precip = max(0, Fe3 - fe3sol) -> 0). For bit-identical
 ! regression this submodel preserves that behaviour by hardcoding hi=0.
@@ -24,8 +20,9 @@ module uea_iron_pisces
 
    use fabm_types
    use fabm_expressions, only: temporal_mean
-   use uea_shared,     only: rtrn, ntracer, &
+   use uea_shared,     only: rday, rtrn, ntracer, total_zoo_fe_regen, &
                              jppoc, jpgoc, jphoc, jpcal, jpdsi
+   use uea_iron,       only: limit_iron_fluxes
    use uea_pisces_iron, only: iron_pisces_chemistry
 
    implicit none
@@ -36,11 +33,15 @@ module uea_iron_pisces
       type (type_state_variable_id) :: id_fer, id_doc
       type (type_state_variable_id) :: id_poc, id_goc, id_hoc
       type (type_state_variable_id) :: id_dsi, id_cal
+      type (type_state_variable_id) :: id_sfe, id_bfe, id_ufe
 
       type (type_dependency_id)            :: id_temp, id_salt, id_depth, id_par
       type (type_dependency_id)            :: id_etot_ndcy, id_xdiss, id_zdust
+      type (type_dependency_id)            :: id_bac_ubafer, id_bac_rbafer, id_zoo_fe_regen
+      type (type_global_dependency_id)      :: id_max_dt
       type (type_horizontal_dependency_id) :: id_lat
       type (type_surface_dependency_id)    :: id_fr_i
+      type (type_surface_dependency_id)    :: id_iron_deposition
 
       type (type_diagnostic_variable_id) :: id_xscave
       type (type_diagnostic_variable_id) :: id_xscave_to_sfe, id_xscave_to_bfe, id_xscave_to_ufe
@@ -51,9 +52,11 @@ module uea_iron_pisces
       real(rk) :: rn_pisces_ligand, rn_pisces_xlam1, rn_pisces_xlamdust
       real(rk) :: rn_pisces_kfep, rn_pisces_light
       real(rk) :: default_xdiss, default_zdust
+      real(rk) :: iron_source, default_maximum_time_step
    contains
       procedure :: initialize
       procedure :: do
+      procedure :: do_surface
    end type
 
 contains
@@ -62,7 +65,7 @@ contains
       class (type_uea_iron_pisces), intent(inout), target :: self
       integer, intent(in) :: configunit
 
-      call self%register_implemented_routines((/source_do/))
+      call self%register_implemented_routines((/source_do, source_do_surface/))
 
       call self%register_state_dependency(self%id_fer, 'fer', 'mol Fe L-1', 'dissolved iron')
       call self%register_state_dependency(self%id_doc, 'doc', 'mol C L-1',  'dissolved organic carbon')
@@ -71,12 +74,23 @@ contains
       call self%register_state_dependency(self%id_hoc, 'hoc', 'mol C L-1',  'huge particulate organic carbon')
       call self%register_state_dependency(self%id_dsi, 'dsi', 'mol Si L-1', 'biogenic silica')
       call self%register_state_dependency(self%id_cal, 'cal', 'mol C L-1',  'calcite')
+      call self%register_state_dependency(self%id_sfe, 'sfe', 'mol Fe L-1', 'iron in small particulate organic matter')
+      call self%register_state_dependency(self%id_bfe, 'bfe', 'mol Fe L-1', 'iron in large particulate organic matter')
+      call self%register_state_dependency(self%id_ufe, 'ufe', 'mol Fe L-1', 'iron in huge particulate organic matter')
 
       call self%register_dependency(self%id_temp,  standard_variables%temperature)
       call self%register_dependency(self%id_salt,  standard_variables%practical_salinity)
       call self%register_dependency(self%id_depth, standard_variables%depth)
       call self%register_dependency(self%id_par,   standard_variables%downwelling_photosynthetic_radiative_flux)
       call self%register_horizontal_dependency(self%id_lat, standard_variables%latitude)
+      call self%register_dependency(self%id_max_dt, standard_variables%maximum_time_step, required=.false.)
+      call self%register_dependency(self%id_bac_ubafer, 'bac_ubafer', 'mol Fe L-1 d-1', &
+         'bacterial Fe uptake from the dissolved pool')
+      call self%register_dependency(self%id_bac_rbafer, 'bac_rbafer', 'mol Fe L-1 d-1', &
+         'bacterial Fe regeneration to the dissolved pool')
+      call self%register_dependency(self%id_zoo_fe_regen, total_zoo_fe_regen)
+      call self%register_dependency(self%id_iron_deposition, 'iron_deposition_flux', 'mol Fe m-2 s-1', &
+         'dissolved iron deposition flux from atmospheric dust', required=.false.)
 
       ! Optional forcings: shear (s-1), dust column conc (g m-3), surface ice
       ! fraction (-). Each falls back to a safe default in do() if not coupled.
@@ -126,6 +140,11 @@ contains
          'fallback shear rate when xdiss dependency is not coupled', default=0.01_rk, minimum=0.0_rk)
       call self%get_parameter(self%default_zdust, 'default_zdust', 'g m-3', &
          'fallback dust concentration when zdust dependency is not coupled', default=0.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%iron_source, 'iron_source', 'mol Fe m-2 d-1', &
+         'prescribed dissolved iron deposition flux at the surface', default=0.0_rk)
+      call self%get_parameter(self%default_maximum_time_step, 'default_maximum_time_step', 's', &
+         'fallback time scale when the host does not provide maximum_time_step', &
+         default=86400.0_rk, minimum=0.0_rk)
    end subroutine initialize
 
    subroutine do(self, _ARGUMENTS_DO_)
@@ -139,8 +158,18 @@ contains
       real(rk) :: fer_extra_loss, fer_photolysis_gain
       real(rk) :: dy_sfe_coll, dy_bfe_coll, dy_ufe_coll
       real(rk) :: diag_fe3, diag_fel1, diag_scav, diag_coll, diag_precip
+      real(rk) :: ubafer, rbafer, zoo_fe_regen
+      real(rk) :: max_dt, limiter_dt_days, dy_fer
       real(rk) :: tr_local(ntracer)
-      real(rk), parameter :: hi_legacy = 0.0_rk  ! preserves planktom.F90:580 behaviour
+      real(rk), parameter :: hi_legacy = 0.0_rk
+
+      if (self%id_max_dt%global_index /= -1) then
+         _GET_GLOBAL_(self%id_max_dt, max_dt)
+         max_dt = max(max_dt, rtrn)
+      else
+         max_dt = max(self%default_maximum_time_step, rtrn)
+      end if
+      limiter_dt_days = max(max_dt / rday, rtrn)
 
       _LOOP_BEGIN_
          _GET_(self%id_fer, fer)
@@ -189,6 +218,20 @@ contains
             dy_sfe_coll, dy_bfe_coll, dy_ufe_coll, &
             diag_fe3, diag_fel1, diag_scav, diag_coll, diag_precip)
 
+         _GET_(self%id_bac_ubafer, ubafer)
+         _GET_(self%id_bac_rbafer, rbafer)
+         _GET_(self%id_zoo_fe_regen, zoo_fe_regen)
+         call limit_iron_fluxes(fer, limiter_dt_days, zoo_fe_regen, rbafer, ubafer, &
+            xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe, &
+            fer_extra_loss, fer_photolysis_gain)
+
+         dy_fer = rbafer + fer_photolysis_gain - ubafer - xscave - fer_extra_loss
+         dy_fer = max(dy_fer, -(fer - 1.0e-13_rk) / limiter_dt_days)
+         _ADD_SOURCE_(self%id_fer, dy_fer / rday)
+         _ADD_SOURCE_(self%id_sfe, (xscave_to_sfe + dy_sfe_coll) / rday)
+         _ADD_SOURCE_(self%id_bfe, (xscave_to_bfe + dy_bfe_coll) / rday)
+         _ADD_SOURCE_(self%id_ufe, (xscave_to_ufe + dy_ufe_coll) / rday)
+
          _SET_DIAGNOSTIC_(self%id_xscave,        xscave)
          _SET_DIAGNOSTIC_(self%id_xscave_to_sfe, xscave_to_sfe)
          _SET_DIAGNOSTIC_(self%id_xscave_to_bfe, xscave_to_bfe)
@@ -202,5 +245,22 @@ contains
          _SET_DIAGNOSTIC_(self%id_fel1, diag_fel1)
       _LOOP_END_
    end subroutine do
+
+   subroutine do_surface(self, _ARGUMENTS_DO_SURFACE_)
+      class (type_uea_iron_pisces), intent(in) :: self
+      _DECLARE_ARGUMENTS_DO_SURFACE_
+
+      real(rk), parameter :: surface_flux_conv = 1.0e-3_rk
+      real(rk) :: iron_dep_flux, fe_deposition_flux
+
+      _SURFACE_LOOP_BEGIN_
+         fe_deposition_flux = self%iron_source / rday
+         if (_AVAILABLE_HORIZONTAL_(self%id_iron_deposition)) then
+            _GET_SURFACE_(self%id_iron_deposition, iron_dep_flux)
+            fe_deposition_flux = fe_deposition_flux + max(iron_dep_flux, 0.0_rk)
+         end if
+         _ADD_SURFACE_FLUX_(self%id_fer, fe_deposition_flux * surface_flux_conv)
+      _SURFACE_LOOP_END_
+   end subroutine do_surface
 
 end module uea_iron_pisces

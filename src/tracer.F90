@@ -18,9 +18,8 @@
 !   has_alkalinity              tal (mol eq L-1)  (standard_variable=alkalinity_expressed_as_mole_equivalent)
 !   is_dic                      tag c as mole_concentration_of_dissolved_inorganic_carbon
 !
-! Aggregate scale factors (1e6 for C/N/P/Si, 1e9 for Fe) match
-! planktom.F90's add_c/add_n/add_p/add_si/add_fe helpers so the total_*
-! aggregates remain in µmol/m3 (or nmol/m3 for Fe) after Phase 1a.
+! Aggregate scale factors are 1e6 for C/N/P/Si and 1e9 for Fe, leaving
+! total_* aggregates in µmol/m3 (or nmol/m3 for Fe).
 
 module uea_tracer
 

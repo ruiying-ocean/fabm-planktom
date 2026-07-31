@@ -1,24 +1,15 @@
 #include "fabm_driver.h"
 
-! PlankTOM-baseline bacterial remineralisation chemistry as a standalone
-! FABM submodel.
-!
-! Wraps uea_bacteria::bacterial_remineralisation as a pluggable rate
-! provider for uea_planktom. The biology integration loop in planktom.F90
-! reads this submodel's diagnostics (remdoc/poc/goc/hoc/gon/sfe/bfe/ufe,
-! bactge, resbac, ubafer, rbafer, bac_growth) via yaml coupling and
-! applies them inside its own positivity limiters — chemistry computes
-! raw rates, biology integrates.
-!
-! Mirrors the iron_planktom pattern: chemistry-only model, no state
-! ownership. BAC stays a planktom state variable; the joint
-! limit_phyto_bacteria_losses limiter stays in planktom because it
-! needs the zooplankton grazing-on-bac flux that lives there.
+! PlankTOM bacterial remineralisation as a self-contained FABM submodel.
+! Owns bacterial carbon and applies the associated carbon, nutrient,
+! oxygen, alkalinity, and particulate-matter transfers. The raw dissolved
+! Fe uptake/release diagnostics remain public because the selected iron
+! backend applies the joint Fe-availability limiter.
 
 module uea_bacteria_planktom
 
    use fabm_types
-   use uea_shared,   only: rtrn
+   use uea_shared,   only: rday, rtrn, redfield_nc, redfield_pc, rato2c, alknut
    use uea_bacteria, only: bacterial_remineralisation
 
    implicit none
@@ -26,16 +17,20 @@ module uea_bacteria_planktom
    private
 
    type, extends(type_base_model), public :: type_uea_bacteria_planktom
+      type (type_state_variable_id) :: id_bac
       type (type_state_variable_id) :: id_doc, id_poc, id_goc, id_hoc
       type (type_state_variable_id) :: id_sfe, id_bfe, id_ufe, id_gon
-      type (type_state_variable_id) :: id_fer, id_oxy, id_bac
+      type (type_state_variable_id) :: id_fer, id_oxy
+      type (type_state_variable_id) :: id_din, id_po4, id_dic, id_tal
 
       type (type_dependency_id) :: id_temp
+      type (type_global_dependency_id) :: id_max_dt
 
       type (type_diagnostic_variable_id) :: id_remdoc, id_rempoc, id_remgoc, id_remhoc, id_remgon
       type (type_diagnostic_variable_id) :: id_remsfe, id_rembfe, id_remufe
       type (type_diagnostic_variable_id) :: id_bactge, id_resbac, id_ubafer, id_rbafer
       type (type_diagnostic_variable_id) :: id_bac_growth
+      type (type_diagnostic_variable_id) :: id_denitr
 
       real(rk) :: rn_mutbac, rn_mudbac
       real(rk) :: rn_grabac, rn_rembac, rn_kmobac
@@ -43,7 +38,8 @@ module uea_bacteria_planktom
       real(rk) :: rn_ggebac, rn_ggtbac, rn_kmfbac
       real(rk) :: rn_resbac, rn_retbac
       real(rk) :: rn_bmsdet_doc, rn_bmsdet_poc, rn_bmsdet_goc, rn_bmsdet_hoc
-      real(rk) :: ferat3
+      real(rk) :: ferat3, rn_denno3
+      real(rk) :: default_temperature, default_maximum_time_step
    contains
       procedure :: initialize
       procedure :: do
@@ -59,6 +55,14 @@ contains
 
       call self%register_implemented_routines((/source_do/))
 
+      call self%register_state_variable(self%id_bac, 'bac', 'mol C L-1', 'bacteria carbon', &
+         initial_value=0.5e-6_rk, minimum=0.0_rk)
+      call self%add_to_aggregate_variable(standard_variables%total_carbon,     self%id_bac, scale_factor=1.0e6_rk)
+      call self%add_to_aggregate_variable(standard_variables%total_nitrogen,   self%id_bac, &
+         scale_factor=redfield_nc * 1.0e6_rk)
+      call self%add_to_aggregate_variable(standard_variables%total_phosphorus, self%id_bac, &
+         scale_factor=redfield_pc * 1.0e6_rk)
+
       call self%register_state_dependency(self%id_doc, 'doc', 'mol C L-1',  'dissolved organic carbon')
       call self%register_state_dependency(self%id_poc, 'poc', 'mol C L-1',  'small particulate organic carbon')
       call self%register_state_dependency(self%id_goc, 'goc', 'mol C L-1',  'large particulate organic carbon')
@@ -69,9 +73,13 @@ contains
       call self%register_state_dependency(self%id_gon, 'gon', 'mol N L-1',  'nitrogen in large particulate organic matter')
       call self%register_state_dependency(self%id_fer, 'fer', 'mol Fe L-1', 'dissolved iron')
       call self%register_state_dependency(self%id_oxy, 'oxy', 'mol O2 L-1', 'dissolved oxygen')
-      call self%register_state_dependency(self%id_bac, 'bac', 'mol C L-1',  'bacteria carbon')
+      call self%register_state_dependency(self%id_din, 'din', 'mol N L-1',  'dissolved inorganic nitrogen')
+      call self%register_state_dependency(self%id_po4, 'po4', 'mol P L-1',  'phosphate')
+      call self%register_state_dependency(self%id_dic, 'dic', 'mol C L-1',  'dissolved inorganic carbon')
+      call self%register_state_dependency(self%id_tal, 'tal', 'mol eq L-1', 'total alkalinity')
 
       call self%register_dependency(self%id_temp, standard_variables%temperature, required=.false.)
+      call self%register_dependency(self%id_max_dt, standard_variables%maximum_time_step, required=.false.)
 
       call self%register_diagnostic_variable(self%id_remdoc, 'remdoc', 'mol C L-1 d-1', 'bacterial DOC uptake')
       call self%register_diagnostic_variable(self%id_rempoc, 'rempoc', 'mol C L-1 d-1', 'bacterial POC uptake')
@@ -90,6 +98,8 @@ contains
          'bacterial Fe respiration to dissolved pool')
       call self%register_diagnostic_variable(self%id_bac_growth, 'bac_growth', 'mol C L-1 d-1', &
          'bacterial carbon assimilation = bactge * sum(rem*)')
+      call self%register_diagnostic_variable(self%id_denitr, 'denitr', 'mol N L-1 d-1', &
+         'bacterial denitrification rate')
 
       call self%get_parameter(self%rn_mutbac, 'rn_mutbac', 'degree_Celsius', &
          'optimum temperature for bacterial growth', default=15.20_rk)
@@ -131,6 +141,15 @@ contains
          'HOC biomass weight for bacterial preference rescaling', default=0.2_rk, minimum=0.0_rk)
       call self%get_parameter(self%ferat3, 'ferat3', 'mol Fe mol C-1', &
          'Fe:C ratio for bacteria', default=2.0e-6_rk, minimum=0.0_rk)
+      call self%add_to_aggregate_variable(standard_variables%total_iron, self%id_bac, &
+         scale_factor=self%ferat3 * 1.0e9_rk)
+      call self%get_parameter(self%rn_denno3, 'rn_denno3', 'mol O2 L-1', &
+         'oxygen dependence of denitrification', default=10.0e-6_rk, minimum=0.0_rk)
+      call self%get_parameter(self%default_temperature, 'default_temperature', 'degree_Celsius', &
+         'temperature used when the host does not provide one', default=14.0_rk)
+      call self%get_parameter(self%default_maximum_time_step, 'default_maximum_time_step', 's', &
+         'fallback time scale when the host does not provide maximum_time_step', &
+         default=86400.0_rk, minimum=0.0_rk)
 
       ! Apply the bmsdet rescaling once at init (PlankTOM trcini_planktom.F90:522-534).
       totbio = self%rn_bmsdet_doc + self%rn_bmsdet_poc + self%rn_bmsdet_goc + self%rn_bmsdet_hoc
@@ -150,11 +169,22 @@ contains
       _DECLARE_ARGUMENTS_DO_
 
       real(rk) :: doc, poc, goc, hoc, sfe, bfe, ufe, gon, fer, oxy, bac, temp
+      real(rk) :: din, po4, max_dt, limiter_dt_days
       real(rk) :: tgf_bac
       real(rk) :: remdoc, rempoc, remgoc, remhoc, remgon
       real(rk) :: remsfe, rembfe, remufe
       real(rk) :: bactge, resbac, ubafer, rbafer, consum_total
-      real(rk) :: bac_growth
+      real(rk) :: bac_growth, organic_respiration, consump
+      real(rk) :: nitrfac, aerobic_frac, denitr_rate, denitr
+      real(rk) :: dy_din, dy_po4, dy_oxy
+
+      if (self%id_max_dt%global_index /= -1) then
+         _GET_GLOBAL_(self%id_max_dt, max_dt)
+         max_dt = max(max_dt, rtrn)
+      else
+         max_dt = max(self%default_maximum_time_step, rtrn)
+      end if
+      limiter_dt_days = max(max_dt / rday, rtrn)
 
       _LOOP_BEGIN_
          _GET_(self%id_doc, doc)
@@ -168,7 +198,27 @@ contains
          _GET_(self%id_fer, fer)
          _GET_(self%id_oxy, oxy)
          _GET_(self%id_bac, bac)
-         _GET_(self%id_temp, temp)
+         _GET_(self%id_din, din)
+         _GET_(self%id_po4, po4)
+         if (_AVAILABLE_(self%id_temp)) then
+            _GET_(self%id_temp, temp)
+         else
+            temp = self%default_temperature
+         end if
+
+         doc = max(doc, 0.0_rk)
+         poc = max(poc, 0.0_rk)
+         goc = max(goc, 0.0_rk)
+         hoc = max(hoc, 0.0_rk)
+         sfe = max(sfe, 0.0_rk)
+         bfe = max(bfe, 0.0_rk)
+         ufe = max(ufe, 0.0_rk)
+         gon = max(gon, 0.0_rk)
+         fer = max(fer, 0.0_rk)
+         oxy = max(oxy, 0.0_rk)
+         bac = max(bac, 0.0_rk)
+         din = max(din, 0.0_rk)
+         po4 = max(po4, 0.0_rk)
 
          tgf_bac = exp(-((temp - self%rn_mutbac) ** 2) / max(self%rn_mudbac ** 2, rtrn))
 
@@ -180,6 +230,40 @@ contains
             bactge, resbac, ubafer, rbafer, consum_total, remgon=remgon)
 
          bac_growth = bactge * (remdoc + rempoc + remgoc + remhoc)
+
+         call limit_bacteria_respiration(limiter_dt_days, bac, bac_growth, resbac)
+
+         organic_respiration = (1.0_rk - bactge) * (remdoc + rempoc + remgoc + remhoc) + resbac / 3.0_rk
+         consump = organic_respiration - remgoc + remgon / redfield_nc
+
+         nitrfac = max(-0.5_rk, (self%rn_denno3 - oxy) / (2.0_rk * self%rn_denno3 + oxy))
+         nitrfac = (sin(nitrfac * 3.141592653589793_rk) + 1.0_rk) / 2.0_rk
+         aerobic_frac = 1.0_rk - nitrfac
+         denitr_rate = 0.8_rk * rato2c * nitrfac
+         denitr = denitr_rate * organic_respiration
+
+         dy_din = consump * redfield_nc - denitr
+         dy_po4 = organic_respiration * redfield_pc
+         dy_oxy = -rato2c * aerobic_frac * organic_respiration
+
+         dy_din = max(dy_din, -(din - 1.0e-10_rk) / limiter_dt_days)
+         dy_po4 = max(dy_po4, -(po4 - 1.0e-10_rk * redfield_pc) / limiter_dt_days)
+         dy_oxy = max(dy_oxy, -(oxy - 1.0e-10_rk) / limiter_dt_days)
+
+         _ADD_SOURCE_(self%id_bac, (bac_growth - resbac) / rday)
+         _ADD_SOURCE_(self%id_din, dy_din / rday)
+         _ADD_SOURCE_(self%id_po4, dy_po4 / rday)
+         _ADD_SOURCE_(self%id_oxy, dy_oxy / rday)
+         _ADD_SOURCE_(self%id_dic, organic_respiration / rday)
+         _ADD_SOURCE_(self%id_tal, (-alknut * organic_respiration + denitr) / rday)
+         _ADD_SOURCE_(self%id_doc, (-remdoc + resbac / 3.0_rk) / rday)
+         _ADD_SOURCE_(self%id_poc, (-rempoc + resbac / 3.0_rk) / rday)
+         _ADD_SOURCE_(self%id_goc, -remgoc / rday)
+         _ADD_SOURCE_(self%id_hoc, -remhoc / rday)
+         _ADD_SOURCE_(self%id_gon, -remgon / rday)
+         _ADD_SOURCE_(self%id_sfe, -remsfe / rday)
+         _ADD_SOURCE_(self%id_bfe, -rembfe / rday)
+         _ADD_SOURCE_(self%id_ufe, -remufe / rday)
 
          _SET_DIAGNOSTIC_(self%id_remdoc, remdoc)
          _SET_DIAGNOSTIC_(self%id_rempoc, rempoc)
@@ -194,7 +278,21 @@ contains
          _SET_DIAGNOSTIC_(self%id_ubafer, ubafer)
          _SET_DIAGNOSTIC_(self%id_rbafer, rbafer)
          _SET_DIAGNOSTIC_(self%id_bac_growth, bac_growth)
+         _SET_DIAGNOSTIC_(self%id_denitr, denitr)
       _LOOP_END_
    end subroutine do
+
+   subroutine limit_bacteria_respiration(dt_days, bac, bac_growth, resbac)
+      real(rk), intent(in)    :: dt_days, bac, bac_growth
+      real(rk), intent(inout) :: resbac
+
+      real(rk) :: available, scale
+
+      available = bac + bac_growth * dt_days - 1.0e-10_rk
+      if (resbac * dt_days > available) then
+         scale = max(0.0_rk, min(1.0_rk, available / (resbac * dt_days + rtrn)))
+         resbac = resbac * scale
+      end if
+   end subroutine limit_bacteria_respiration
 
 end module uea_bacteria_planktom

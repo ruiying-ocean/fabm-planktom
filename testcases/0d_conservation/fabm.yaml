@@ -1,91 +1,4 @@
 instances:
-  planktom:
-    model: uea/planktom
-    parameters:
-      # ----- CLOSED SYSTEM for conservation testing -----
-      # iron_source=0; iron_deposition_flux=0 in input.yaml; ws=0 on all pom;
-      # carbonate/oxygen default_wind_speed=0 -> no surface flux.
-      active_biology: true
-      default_maximum_time_step: 7200.0
-      default_temperature: 14.0
-      default_par: 35.0
-      default_salinity: 35.0
-      iron_source: 0.0
-      # ----- implicit Fe carried on bac biomass at ferat3 (must match the uea/zooplankton + uea/bacteria_planktom values) -----
-      ferat3: 2.0e-6
-      # ----- denitrification oxygen sensitivity (also set on each uea/zooplankton and uea/phytoplankton instance) -----
-      rn_denno3: 10.0e-6
-      # ----- DSi remineralisation (PISCES-v2 bgcsnk.F90:218-228) -----
-      rn_remdsi: 0.03
-      rn_retdsi: -11200.0
-      rn_readsi: 0.1
-      # ----- particle sinking (used only for the poc_export diagnostic; actual sinking on pom_*) -----
-      rn_snkpoc: 10.0
-      rn_snkgoc: 50.0
-      rn_snkhoc: 150.0
-    coupling:
-      tal: tal/tal
-      oxy: oxy/oxy
-      dic: dic/c
-      din: din/n
-      sil: sil/si
-      po4: po4/p
-      fer: fer/fe
-      doc: doc/c
-      poc: pom_small/c
-      sfe: pom_small/fe
-      goc: pom_large/c
-      gon: pom_large/n
-      bfe: pom_large/fe
-      hoc: pom_huge/c
-      ufe: pom_huge/fe
-      dsi: pom_large/si
-      bac_remdoc: bacteria/remdoc
-      bac_rempoc: bacteria/rempoc
-      bac_remgoc: bacteria/remgoc
-      bac_remhoc: bacteria/remhoc
-      bac_remgon: bacteria/remgon
-      bac_remsfe: bacteria/remsfe
-      bac_rembfe: bacteria/rembfe
-      bac_remufe: bacteria/remufe
-      bac_bactge: bacteria/bactge
-      bac_resbac: bacteria/resbac
-      bac_ubafer: bacteria/ubafer
-      bac_rbafer: bacteria/rbafer
-      bac_growth: bacteria/bac_growth
-      agg_xagg:     aggregation/xagg
-      agg_xaggfe:   aggregation/xaggfe
-      agg_xaggdoc:  aggregation/xaggdoc
-      agg_xaggdoc2: aggregation/xaggdoc2
-      xscave:               iron/xscave
-      xscave_to_sfe:        iron/xscave_to_sfe
-      xscave_to_bfe:        iron/xscave_to_bfe
-      xscave_to_ufe:        iron/xscave_to_ufe
-      fer_extra_loss:       iron/fer_extra_loss
-      fer_photolysis_gain:  iron/fer_photolysis_gain
-      dy_sfe_coll:          iron/dy_sfe_coll
-      dy_bfe_coll:          iron/dy_bfe_coll
-      dy_ufe_coll:          iron/dy_ufe_coll
-      iron_fe3:             iron/fe3
-      iron_fel1:            iron/fel1
-      # Phyto and zoo carbon read for total_phyto / total_zoo / total_chl diagnostics only.
-      dia_c: dia/c
-      mix_c: mix/c
-      coc_c: coc/c
-      pic_c: pic/c
-      pha_c: pha/c
-      fix_c: fix/c
-      dia_ch: dia/ch
-      mix_ch: mix/ch
-      coc_ch: coc/ch
-      pic_ch: pic/ch
-      pha_ch: pha/ch
-      fix_ch: fix/ch
-      pro_c: pro/c
-      pte_c: pte/c
-      mes_c: mes/c
-      gel_c: gel/c
-      cru_c: cru/c
   # Inorganic state — one uea/tracer instance per dissolved channel (Phase 1a).
   tal:
     model: uea/tracer
@@ -404,7 +317,7 @@ instances:
       poc_c: pom_small/c
       goc_c: pom_large/c
       hoc_c: pom_huge/c
-      bac_c: planktom/bac
+      bac_c: bacteria/bac
       pro_c: pro/c
       pte_c: pte/c
       mes_c: mes/c
@@ -503,7 +416,7 @@ instances:
       poc_c: pom_small/c
       goc_c: pom_large/c
       hoc_c: pom_huge/c
-      bac_c: planktom/bac
+      bac_c: bacteria/bac
       pro_c: pro/c
       pte_c: pte/c
       mes_c: mes/c
@@ -601,7 +514,7 @@ instances:
       poc_c: pom_small/c
       goc_c: pom_large/c
       hoc_c: pom_huge/c
-      bac_c: planktom/bac
+      bac_c: bacteria/bac
       pro_c: pro/c
       pte_c: pte/c
       mes_c: mes/c
@@ -701,7 +614,7 @@ instances:
       poc_c: pom_small/c
       goc_c: pom_large/c
       hoc_c: pom_huge/c
-      bac_c: planktom/bac
+      bac_c: bacteria/bac
       pro_c: pro/c
       pte_c: pte/c
       mes_c: mes/c
@@ -802,7 +715,7 @@ instances:
       poc_c: pom_small/c
       goc_c: pom_large/c
       hoc_c: pom_huge/c
-      bac_c: planktom/bac
+      bac_c: bacteria/bac
       pro_c: pro/c
       pte_c: pte/c
       mes_c: mes/c
@@ -931,6 +844,8 @@ instances:
   iron:
     model: uea/iron_planktom
     parameters:
+      default_maximum_time_step: 7200.0
+      iron_source: 0.0
       rn_scofer: 3.0e-3
       rn_scmfer: 0.0
       rn_ligfrn: 0.8e-9
@@ -945,6 +860,11 @@ instances:
       hoc: pom_huge/c
       cal: pom_large/cal
       dsi: pom_large/si
+      sfe: pom_small/fe
+      bfe: pom_large/fe
+      ufe: pom_huge/fe
+      bac_ubafer: bacteria/ubafer
+      bac_rbafer: bacteria/rbafer
   aggregation:
     model: uea/aggregation_planktom
     parameters:
@@ -960,7 +880,9 @@ instances:
       doc: doc/c
       poc: pom_small/c
       goc: pom_large/c
+      gon: pom_large/n
       sfe: pom_small/fe
+      bfe: pom_large/fe
   bacteria:
     model: uea/bacteria_planktom
     parameters:
@@ -984,6 +906,11 @@ instances:
       rn_bmsdet_goc: 0.2
       rn_bmsdet_hoc: 0.2
       ferat3: 2.0e-6
+      rn_denno3: 10.0e-6
+      default_temperature: 14.0
+      default_maximum_time_step: 7200.0
+    initialization:
+      bac: 0.5e-6
     coupling:
       doc: doc/c
       poc: pom_small/c
@@ -995,7 +922,18 @@ instances:
       gon: pom_large/n
       fer: fer/fe
       oxy: oxy/oxy
-      bac: planktom/bac
+      din: din/n
+      po4: po4/p
+      dic: dic/c
+      tal: tal/tal
+  silica_dissolution:
+    model: uea/silica_dissolution_planktom
+    parameters:
+      rn_remdsi: 0.03
+      default_temperature: 14.0
+    coupling:
+      dsi: pom_large/si
+      sil: sil/si
   sediment:
     model: uea/sediment_planktom
     parameters:
@@ -1031,7 +969,7 @@ instances:
       ara: pom_large/ara
       dsi: pom_large/si
       oxy: oxy/oxy
-      bac: planktom/bac
+      bac: bacteria/bac
       sil: sil/si
       po4: po4/p
       din: din/n

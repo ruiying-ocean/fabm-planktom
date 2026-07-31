@@ -5,8 +5,6 @@ add_library(fabm_models_uea OBJECT
             zooplankton.F90
             bacteria.F90
             carbonate.F90
-            growth.F90
-            grazing.F90
             particles.F90
             iron.F90
             pisces_iron.F90
@@ -21,11 +19,11 @@ add_library(fabm_models_uea OBJECT
             carbonate_planktom.F90
             caco3_dissolution_planktom.F90
             oxygen_planktom.F90
+            silica_dissolution_planktom.F90
             sediment_planktom.F90
             bacteria_planktom.F90
             aggregation_planktom.F90
             uea_model_library.F90
-            planktom.F90
            )
 
 target_link_libraries(fabm_models_uea PRIVATE fabm_base)

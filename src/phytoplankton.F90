@@ -11,8 +11,7 @@
 !   calcify       handle implicit CaCO3 attached to organic biomass at ratio
 !                 rn_coccal; write production-time and respiration-time
 !                 calcite fluxes to CAL/DIC/TAL. Grazing-driven dissolution
-!                 is still handled by the coordinator (uea/planktom) until
-!                 Phase 2 extracts the zoo kernel.
+!                 is handled by each zooplankton instance.
 !   is_n2_fixer   relax DIN limitation by rn_munfix; subtract the corresponding
 !                 fix_from_din-weighted O2 sink (PlankTOM bgcbio.F90:175).
 !
@@ -37,10 +36,9 @@
 !   N2-fixer:   -phy_prod*redfield_nc*(1-fix_from_din)*1.25 on Oxy
 !
 ! Grazing on phyto biomass (and grazing-driven BSi/CaCO3 dissolution) is
-! computed in uea/planktom from the zoo kernel and applied to this module's
-! state via state_dependency. nitrfac is computed locally from the local OXY
-! reading and rn_denno3, matching uea_planktom's formula so the denitrification
-! split is scientifically consistent with the monolith.
+! computed and applied by zooplankton instances through state dependencies.
+! nitrfac is computed locally from OXY using the same formula as the other
+! biological submodels.
 
 module uea_phytoplankton
 
@@ -131,7 +129,7 @@ contains
       call self%get_parameter(self%rn_thmphy, 'rn_thmphy', 'g Chl g C-1', &
          'maximum chlorophyll-to-carbon ratio', default=0.45_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_denno3, 'rn_denno3', 'mol O2 L-1', &
-         'oxygen dependence of denitrification (matches uea/planktom rn_denno3)', &
+         'oxygen dependence of denitrification', &
          default=10.0e-6_rk, minimum=0.0_rk)
 
       if (self%diatom) then
@@ -149,10 +147,10 @@ contains
 
       if (self%calcify) then
          call self%get_parameter(self%rn_coccal, 'rn_coccal', 'mol CaCO3 mol C-1', &
-            'calcification to photosynthesis ratio (also set on uea/planktom for graze-driven path)', &
+            'calcification to photosynthesis ratio (must match zooplankton instances)', &
             default=0.6_rk, minimum=0.0_rk)
          call self%get_parameter(self%rn_discal, 'rn_discal', '', &
-            'fraction of calcite dissolved during losses (also set on uea/planktom)', &
+            'fraction of calcite dissolved during losses (must match zooplankton instances)', &
             default=0.75_rk, minimum=0.0_rk, maximum=1.0_rk)
       end if
 
@@ -333,7 +331,7 @@ contains
 
          ! ---- Denitrification split (PlankTOM bgcnul.F90:69-76, replicated locally
          ! so the phyto-resp contribution to anaerobic respiration is preserved
-         ! after the split). Uses the same rn_denno3 as uea/planktom. ----
+         ! after the split). ----
          nitrfac = max(-0.5_rk, (self%rn_denno3 - oxy) / (2.0_rk * self%rn_denno3 + oxy))
          nitrfac = (sin(nitrfac * pi) + 1.0_rk) / 2.0_rk
          aerobic_frac = 1.0_rk - nitrfac
@@ -350,9 +348,8 @@ contains
          ! Regeneration side: respired carbon resphy_c returns its attached
          ! Redfield-N, -P, and per-cell Fe back to the dissolved pools.
          ! Monolith equivalence: organic_respiration -> consump -> din_regen /
-         ! po4_regen / fe_regen pathways in the pre-Phase-1b coordinator. The
-         ! coordinator now applies these regens for bac+zoo only; phyto closes
-         ! its own loop here so total N/P/Fe stays conservative.
+         ! po4_regen / fe_regen pathways in the original monolith. Each
+         ! biological submodel now closes its own loop.
          if (self%is_n2_fixer) then
             dy_din = -phy_prod * redfield_nc * fix_from_din
          else
@@ -401,7 +398,7 @@ contains
 
          ! ---- Diatom-specific: BSi uptake (Si moved from SIL to own si pool) and
          ! respiration-driven BSi loss to DSi (the grazing-driven part is applied
-         ! by the coordinator). ----
+         ! by the zooplankton instances). ----
          if (self%diatom) then
             silpot1 = self%rn_ferbsi * min(1.0_rk, sil / (self%rn_sildia + rtrn)) &
                       * (1.0_rk - min(fer / (self%rn_kmfphy + rtrn), 1.0_rk))

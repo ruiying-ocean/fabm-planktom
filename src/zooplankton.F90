@@ -42,9 +42,8 @@
 !                  rn_disara*rn_pteara*graze_pte → DIC + 2*TAL.
 !
 ! No cross-zoo limiter pass: per-instance grazing and losses are independent.
-! FABM minimum=0 on each prey state + the coordinator's positivity guards on
-! the dissolved pools are the only safety nets (matches the Phase 1b decision
-! locked in by §6.1 of the next.md plan).
+! FABM minimum=0 on each prey state plus local dissolved-pool guards in each
+! process are the only safety nets.
 !
 ! nitrfac is computed locally from the local OXY reading and rn_denno3 so the
 ! denitrification split stays scientifically consistent with the monolith
@@ -183,7 +182,7 @@ contains
       call self%get_parameter(self%rn_mudpft, 'rn_mudpft', 'degree_Celsius', &
          'temperature growth window width', default=20.0_rk, minimum=rtrn)
       call self%get_parameter(self%rn_denno3, 'rn_denno3', 'mol O2 L-1', &
-         'oxygen dependence of denitrification (matches uea/planktom rn_denno3)', &
+         'oxygen dependence of denitrification', &
          default=10.0e-6_rk, minimum=0.0_rk)
 
       if (self%is_macrozoo) then
@@ -225,7 +224,7 @@ contains
             default=def_bms(ifood), minimum=0.0_rk)
       end do
 
-      ! Rescale preferences by biomass weights (matches planktom.F90 rescale_prfzoo)
+      ! Rescale preferences by biomass weights (matches the legacy rescale_prfzoo).
       totbio  = 0.0_rk
       biowprf = 0.0_rk
       do ifood = 1, nfood
@@ -331,7 +330,7 @@ contains
       call self%register_diagnostic_variable(self%id_diag_reszoo, 'reszoo', 'mol C L-1 d-1', &
          'basal respiration rate')
       ! Published into the cross-instance total_zoo_fe_regen aggregate so the
-      ! coordinator's iron-availability limiter sees the full Fe-supply budget.
+      ! selected iron backend sees the full Fe-supply budget.
       call self%register_diagnostic_variable(self%id_diag_fe_regen, 'fe_regen', 'mol Fe L-1 d-1', &
          'dissolved Fe regeneration rate (grafer + reszoo_c * ferat3)')
       call self%add_to_aggregate_variable(total_zoo_fe_regen, self%id_diag_fe_regen)

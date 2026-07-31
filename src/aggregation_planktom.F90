@@ -2,15 +2,13 @@
 
 ! PlankTOM-baseline particle aggregation as a standalone FABM submodel.
 !
-! Wraps uea_particles::particle_aggregation. Publishes four per-day rate
-! channels (xagg, xaggfe, xaggdoc, xaggdoc2) consumed by uea_planktom's
-! biology loop via yaml coupling. Same rate-channel pattern as iron and
-! bacteria — chemistry-only model, no state ownership.
+! Wraps uea_particles::particle_aggregation and applies the resulting
+! DOC/POC/GOC/GON and particle-Fe transfers directly.
 
 module uea_aggregation_planktom
 
    use fabm_types
-   use uea_shared,    only: ntracer, jpdoc, jpsfe, jppoc, jpgoc
+   use uea_shared,    only: ntracer, jpdoc, jpsfe, jppoc, jpgoc, rday, redfield_nc
    use uea_particles, only: particle_aggregation
 
    implicit none
@@ -18,7 +16,7 @@ module uea_aggregation_planktom
    private
 
    type, extends(type_base_model), public :: type_uea_aggregation_planktom
-      type (type_state_variable_id) :: id_doc, id_poc, id_goc, id_sfe
+      type (type_state_variable_id) :: id_doc, id_poc, id_goc, id_gon, id_sfe, id_bfe
 
       type (type_diagnostic_variable_id) :: id_xagg, id_xaggfe, id_xaggdoc, id_xaggdoc2
 
@@ -41,7 +39,9 @@ contains
       call self%register_state_dependency(self%id_doc, 'doc', 'mol C L-1',  'dissolved organic carbon')
       call self%register_state_dependency(self%id_poc, 'poc', 'mol C L-1',  'small particulate organic carbon')
       call self%register_state_dependency(self%id_goc, 'goc', 'mol C L-1',  'large particulate organic carbon')
+      call self%register_state_dependency(self%id_gon, 'gon', 'mol N L-1',  'nitrogen in large particulate organic matter')
       call self%register_state_dependency(self%id_sfe, 'sfe', 'mol Fe L-1', 'iron in small particulate organic matter')
+      call self%register_state_dependency(self%id_bfe, 'bfe', 'mol Fe L-1', 'iron in large particulate organic matter')
 
       call self%register_diagnostic_variable(self%id_xagg, 'xagg', 'mol C L-1 d-1', &
          'POC->GOC aggregation rate')
@@ -95,6 +95,13 @@ contains
             self%rn_ag1poc, self%rn_ag2poc, self%rn_ag3poc, self%rn_ag4poc, &
             self%rn_ag5doc, self%rn_ag6doc, self%rn_ag7doc, &
             xagg, xaggfe, xaggdoc, xaggdoc2)
+
+         _ADD_SOURCE_(self%id_doc, -(xaggdoc + xaggdoc2) / rday)
+         _ADD_SOURCE_(self%id_poc, (-xagg + xaggdoc) / rday)
+         _ADD_SOURCE_(self%id_goc, (xagg + xaggdoc2) / rday)
+         _ADD_SOURCE_(self%id_gon, (xagg + xaggdoc2) * redfield_nc / rday)
+         _ADD_SOURCE_(self%id_sfe, -xaggfe / rday)
+         _ADD_SOURCE_(self%id_bfe, xaggfe / rday)
 
          _SET_DIAGNOSTIC_(self%id_xagg,     xagg)
          _SET_DIAGNOSTIC_(self%id_xaggfe,   xaggfe)
