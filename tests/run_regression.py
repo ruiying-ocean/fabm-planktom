@@ -372,14 +372,12 @@ def check_conservation(library: Path) -> None:
     names = [quantity.name for quantity in model.conserved_quantities]
     relative = (totals - totals[0]) / np.abs(totals[0])
     maximum = dict(zip(names, np.max(np.abs(relative), axis=0)))
-    for name in ("total_carbon", "total_phosphorus", "total_silicate"):
+    for name in ("total_carbon", "total_phosphorus", "total_silicate", "total_iron"):
         if maximum[name] > 1.0e-10:
             raise AssertionError(f"{name} drift {maximum[name]:.3e} exceeds 1e-10")
     final = dict(zip(names, relative[-1]))
     if not 1.0e-5 < final["total_nitrogen"] < 5.0e-5:
         raise AssertionError(f"unexpected nitrogen drift {final['total_nitrogen']:.3e}")
-    if not -1.0e-2 < final["total_iron"] < 0.0:
-        raise AssertionError(f"unexpected iron drift {final['total_iron']:.3e}")
     print(
         "PASS conservation "
         f"(C={final['total_carbon']:+.2e}, P={final['total_phosphorus']:+.2e}, "

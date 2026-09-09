@@ -107,9 +107,8 @@ cd testcases/0d_conservation
 python analyse_conservation.py
 ```
 
-Expected behavior is roundoff-level C/P/Si conservation, a small positive N
-change from diazotrophic N2 fixation, and the documented implicit-biomass Fe
-change.
+Expected behavior is roundoff-level C/P/Si/Fe conservation and a small
+positive N change from diazotrophic N2 fixation.
 
 `testcases/run_0d.py` provides a small pyfabm integration using
 `testcases/fabm_0d.yaml`.

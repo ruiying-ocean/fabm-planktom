@@ -52,7 +52,8 @@ contains
       ! conservative for the bacterial pathway.
       eff_demand_fe = bactge * ferat3 * (remdoc + rempoc + remgoc + remhoc)
       ubafer = max(eff_demand_fe - (remsfe + rembfe + remufe), 0.0_rk)
-      rbafer = max(-(eff_demand_fe - (remsfe + rembfe + remufe)), 0.0_rk)
+      ! Respiration also releases the Fe carried by the lost bacterial biomass.
+      rbafer = max(-(eff_demand_fe - (remsfe + rembfe + remufe)), 0.0_rk) + resbac * ferat3
       consum_total = (1.0_rk - bactge) * (remdoc + rempoc + remgoc + remhoc) + resbac / 3.0_rk
    end subroutine bacterial_remineralisation
 
