@@ -55,7 +55,9 @@ module uea_zooplankton
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 
    use uea_shared, only: redfield_nc, redfield_pc, rato2c, alknut, rday, rtrn, minfer, &
-                         total_phyto_carbon, total_zoo_carbon, total_zoo_fe_regen
+                         total_phyto_carbon, total_zoo_carbon, total_zoo_fe_regen, &
+                         total_po4_nonproduction_tendency, total_din_nonproduction_tendency, &
+                         total_iron_nonproduction_tendency
 
    implicit none
 
@@ -90,7 +92,15 @@ module uea_zooplankton
       type (type_state_variable_id) :: id_mort_c, id_mort_fe
       type (type_dependency_id)     :: id_temp
       type (type_dependency_id)     :: id_total_phy_c, id_total_zoo_c
-      type (type_diagnostic_variable_id) :: id_diag_grazoc, id_diag_reszoo, id_diag_fe_regen
+      type (type_diagnostic_variable_id) :: id_diag_graze(nfood)
+      type (type_diagnostic_variable_id) :: id_diag_grazoc, id_diag_grazof
+      type (type_diagnostic_variable_id) :: id_diag_mgezoo, id_diag_reszoo, id_diag_tor
+      type (type_diagnostic_variable_id) :: id_diag_ggezoo, id_diag_sigzoo, id_diag_unazoo
+      type (type_diagnostic_variable_id) :: id_diag_ferat3
+      type (type_diagnostic_variable_id) :: id_diag_pteara, id_diag_disara
+      type (type_diagnostic_variable_id) :: id_diag_coccal, id_diag_discal
+      type (type_diagnostic_variable_id) :: id_diag_fe_regen
+      type (type_diagnostic_variable_id) :: id_diag_po4_nonproduction, id_diag_din_nonproduction
 
       logical  :: is_macrozoo, produces_aragonite
       integer  :: fecal_size_class
@@ -348,15 +358,49 @@ contains
       call self%register_dependency(self%id_total_zoo_c, total_zoo_carbon)
 
       ! ----- Diagnostics -----
+      do ifood = 1, nfood
+         call self%register_diagnostic_variable(self%id_diag_graze(ifood), &
+            'graze_' // trim(food_codes(ifood)), 'mol C L-1 d-1', &
+            'raw grazing rate on ' // trim(food_codes(ifood)))
+      end do
       call self%register_diagnostic_variable(self%id_diag_grazoc, 'grazoc', 'mol C L-1 d-1', &
          'total carbon ingestion rate')
+      call self%register_diagnostic_variable(self%id_diag_grazof, 'grazof', 'mol Fe L-1 d-1', &
+         'total iron ingestion rate')
+      call self%register_diagnostic_variable(self%id_diag_mgezoo, 'mgezoo', '1', &
+         'gross growth efficiency after carbon and iron constraints')
       call self%register_diagnostic_variable(self%id_diag_reszoo, 'reszoo', 'mol C L-1 d-1', &
          'basal respiration rate')
+      call self%register_diagnostic_variable(self%id_diag_tor, 'tor', 'mol C L-1 d-1', &
+         'closure mortality rate')
+      call self%register_diagnostic_variable(self%id_diag_ggezoo, 'ggezoo', '1', &
+         'configured baseline gross growth efficiency')
+      call self%register_diagnostic_variable(self%id_diag_sigzoo, 'sigzoo', '1', &
+         'configured inorganic fraction of grazing remineralisation')
+      call self%register_diagnostic_variable(self%id_diag_unazoo, 'unazoo', '1', &
+         'configured unassimilated grazing fraction')
+      call self%register_diagnostic_variable(self%id_diag_ferat3, 'ferat3', 'mol Fe mol C-1', &
+         'configured zooplankton Fe:C ratio')
+      call self%register_diagnostic_variable(self%id_diag_pteara, 'pteara', 'mol CaCO3 mol C-1', &
+         'configured pteropod aragonite:C ratio')
+      call self%register_diagnostic_variable(self%id_diag_disara, 'disara', '1', &
+         'configured fraction of grazed aragonite dissolved')
+      call self%register_diagnostic_variable(self%id_diag_coccal, 'coccal', 'mol CaCO3 mol C-1', &
+         'configured coccolithophore calcite:C ratio')
+      call self%register_diagnostic_variable(self%id_diag_discal, 'discal', '1', &
+         'configured fraction of grazed calcite dissolved')
       ! Published into the cross-instance total_zoo_fe_regen aggregate so the
       ! selected iron backend sees the full Fe-supply budget.
       call self%register_diagnostic_variable(self%id_diag_fe_regen, 'fe_regen', 'mol Fe L-1 d-1', &
          'dissolved Fe regeneration rate (grafer + reszoo_c * ferat3)')
       call self%add_to_aggregate_variable(total_zoo_fe_regen, self%id_diag_fe_regen)
+      call self%add_to_aggregate_variable(total_iron_nonproduction_tendency, self%id_diag_fe_regen)
+      call self%register_diagnostic_variable(self%id_diag_po4_nonproduction, 'po4_nonproduction', &
+         'mol P L-1 d-1', 'phosphate tendency excluding phytoplankton production uptake')
+      call self%register_diagnostic_variable(self%id_diag_din_nonproduction, 'din_nonproduction', &
+         'mol N L-1 d-1', 'DIN tendency excluding phytoplankton production uptake')
+      call self%add_to_aggregate_variable(total_po4_nonproduction_tendency, self%id_diag_po4_nonproduction)
+      call self%add_to_aggregate_variable(total_din_nonproduction_tendency, self%id_diag_din_nonproduction)
    end subroutine initialize
 
    subroutine do(self, _ARGUMENTS_DO_)
@@ -592,9 +636,25 @@ contains
          _ADD_SOURCE_(self%id_tal, dy_tal / rday)
          _ADD_SOURCE_(self%id_fer, dy_fer / rday)
 
+         do ifood = 1, nfood
+            _SET_DIAGNOSTIC_(self%id_diag_graze(ifood), graze(ifood))
+         end do
          _SET_DIAGNOSTIC_(self%id_diag_grazoc,    grazoc)
+         _SET_DIAGNOSTIC_(self%id_diag_grazof,    grazof)
+         _SET_DIAGNOSTIC_(self%id_diag_mgezoo,    mgezoo)
          _SET_DIAGNOSTIC_(self%id_diag_reszoo,    reszoo_c)
+         _SET_DIAGNOSTIC_(self%id_diag_tor,       tor)
+         _SET_DIAGNOSTIC_(self%id_diag_ggezoo,    self%rn_ggezoo)
+         _SET_DIAGNOSTIC_(self%id_diag_sigzoo,    self%rn_sigzoo)
+         _SET_DIAGNOSTIC_(self%id_diag_unazoo,    self%rn_unazoo)
+         _SET_DIAGNOSTIC_(self%id_diag_ferat3,    self%ferat3)
+         _SET_DIAGNOSTIC_(self%id_diag_pteara,    self%rn_pteara)
+         _SET_DIAGNOSTIC_(self%id_diag_disara,    self%rn_disara)
+         _SET_DIAGNOSTIC_(self%id_diag_coccal,    self%rn_coccal)
+         _SET_DIAGNOSTIC_(self%id_diag_discal,    self%rn_discal)
          _SET_DIAGNOSTIC_(self%id_diag_fe_regen,  grafer + reszoo_c * self%ferat3)
+         _SET_DIAGNOSTIC_(self%id_diag_po4_nonproduction, dy_po4)
+         _SET_DIAGNOSTIC_(self%id_diag_din_nonproduction, dy_din)
       _LOOP_END_
    end subroutine do
 

@@ -17,6 +17,8 @@ module uea_shared
    public :: redfield_nc, redfield_pc, rato2c, alknut, temzer
    public :: moworg, mowco3, mwsio2, rhoorg, rhoco3, rhsio2
    public :: total_chlorophyll, total_phyto_carbon, total_zoo_carbon, total_zoo_fe_regen, &
+             total_po4_nonproduction_tendency, total_din_nonproduction_tendency, &
+             total_iron_nonproduction_tendency, &
              mixed_layer_thickness_defined_by_vertical_tracer_diffusivity
 
    ! HOC (huge particulate organic carbon) sinks at 150 m/d. The original FABM
@@ -67,6 +69,18 @@ module uea_shared
    ! iron backend reads this while limiting bacterial + chemistry Fe drains.
    type (type_universal_standard_variable), parameter :: total_zoo_fe_regen = &
       type_universal_standard_variable(name='total_zooplankton_fe_regen', units='mol Fe L-1 d-1', aggregate_variable=.true.)
+
+   ! Dissolved-pool tendencies excluding phytoplankton production uptake.
+   ! These aggregate diagnostics are consumed by the joint bgcnul limiter.
+   type (type_universal_standard_variable), parameter :: total_po4_nonproduction_tendency = &
+      type_universal_standard_variable(name='total_po4_nonproduction_tendency', &
+         units='mol P L-1 d-1', aggregate_variable=.true.)
+   type (type_universal_standard_variable), parameter :: total_din_nonproduction_tendency = &
+      type_universal_standard_variable(name='total_din_nonproduction_tendency', &
+         units='mol N L-1 d-1', aggregate_variable=.true.)
+   type (type_universal_standard_variable), parameter :: total_iron_nonproduction_tendency = &
+      type_universal_standard_variable(name='total_iron_nonproduction_tendency', &
+         units='mol Fe L-1 d-1', aggregate_variable=.true.)
 
    type (type_surface_standard_variable), parameter :: mixed_layer_thickness_defined_by_vertical_tracer_diffusivity = &
       type_surface_standard_variable(name='mixed_layer_thickness_defined_by_vertical_tracer_diffusivity', units='m')

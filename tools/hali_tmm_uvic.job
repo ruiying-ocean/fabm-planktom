@@ -1,0 +1,88 @@
+#!/bin/bash
+#SBATCH -J planktom-tmm
+#SBATCH -t 08:00:00
+#SBATCH --nodes=1
+#SBATCH --ntasks=32
+#SBATCH --mem=48G
+# PlankTOM on the UVic transport matrices with fabmos, on HALI: a spin-up with a
+# 4-hour biogeochemical step in segments, then final years with a 2-hour step.
+# Every segment continues from the restart file of the previous one and leaves a
+# .done file, so a job that ran out of time carries on from the last finished
+# segment when it is submitted again.
+#
+# Usage, from the repository:
+#   sbatch PARTITION [--ntasks=N] [--export=ALL,NAME=VALUE,...] tools/hali_tmm_uvic.job
+#   PARTITION  -p compute --exclusive, or -p ib --qos=ib --constraint=mlx5
+#              (compute nodes are shared: without --exclusive a busy node is slow)
+#
+# Environment (defaults):
+#   ENV_BIN        bin directory of the fabmos environment (~/miniforge3/envs/fabmos/bin)
+#   DOMAIN         UVic TMM configuration (~/scratch/UVicOSUpicdefault), including
+#                  BiogeochemData/PlankTOM_{RIVER,BATHY,INIT}_UVic.nc and
+#                  BiogeochemData/MERRA2_DUST.MONTHLY_UVic.raw.nc
+#   RUNDIR         where output, restart and log files go (~/scratch/planktom_tmm/spinup)
+#   SPINUP_YEARS   50   years with SPINUP_STEP (14400 s); means over
+#                       SPINUP_MEAN_DAYS (1800, five years)
+#   SEGMENT_YEARS  10   length of one spin-up segment
+#   FINAL_YEARS    5    years with FINAL_STEP (7200 s); monthly means
+#
+# Once, beforehand: install fabmos with this repository as its UEA institute into
+# that environment (README, "Using fabmos/TMM"). The fabmos version must have the
+# conservative tracer repair; the runner refuses to start otherwise.
+[ -r /etc/profile ] && . /etc/profile
+REPO=${SLURM_SUBMIT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}
+ENV_BIN=${ENV_BIN:-$HOME/miniforge3/envs/fabmos/bin}
+DOMAIN=${DOMAIN:-$HOME/scratch/UVicOSUpicdefault}
+RUNDIR=${RUNDIR:-$HOME/scratch/planktom_tmm/spinup}
+SPINUP_YEARS=${SPINUP_YEARS:-50}
+SEGMENT_YEARS=${SEGMENT_YEARS:-10}
+FINAL_YEARS=${FINAL_YEARS:-5}
+SPINUP_STEP=${SPINUP_STEP:-14400}
+SPINUP_MEAN_DAYS=${SPINUP_MEAN_DAYS:-1800}
+FINAL_STEP=${FINAL_STEP:-7200}
+NTASKS=${SLURM_NTASKS:-8}
+
+for path in "$ENV_BIN/python" "$ENV_BIN/mpiexec" "$REPO/tools/run_tmm_uvic.py" \
+  "$DOMAIN/grid.mat" "$DOMAIN/BiogeochemData/PlankTOM_INIT_UVic.nc" \
+  "$DOMAIN/BiogeochemData/PlankTOM_BATHY_UVic.nc"; do
+  [ -e "$path" ] || { echo "missing: $path" >&2; exit 1; }
+done
+mkdir -p "$RUNDIR" && cd "$RUNDIR" || exit 1
+echo "host $(hostname), partition ${SLURM_JOB_PARTITION:-none}, $NTASKS tasks," \
+  "$(git -C "$REPO" log -1 --oneline), $(date)"
+
+# segment FIRST_YEAR LAST_YEAR STEP_SECONDS OUTPUT_INTERVAL_DAYS
+segment() {
+  name=$(printf "years_%03d-%03d" "$1" "$2")
+  if [ -e "$name.done" ]; then
+    echo "$name: already done"
+    return 0
+  fi
+  set -- "$@" --years $(($2 - $1 + 1)) --bgc-timestep "$3" --interval-days "$4" \
+    --save-restart "$RUNDIR/$(printf "restart_%03d.nc" "$2")"
+  if [ "$1" -gt 1 ]; then
+    set -- "$@" --restart "$RUNDIR/$(printf "restart_%03d.nc" $(($1 - 1)))"
+  fi
+  shift 4
+  echo "$name: start $(date)"
+  # MPIRUN_FLAGS: extra options for mpiexec, if the environment's MPI needs any
+  if ! "$ENV_BIN/mpiexec" -n "$NTASKS" $MPIRUN_FLAGS "$ENV_BIN/python" \
+    "$REPO/tools/run_tmm_uvic.py" "$DOMAIN" "$RUNDIR/$name.nc" "$@" > "$name.log" 2>&1; then
+    echo "$name: failed, see $RUNDIR/$name.log" >&2
+    exit 1
+  fi
+  touch "$name.done"
+  echo "$name: done $(date), $(grep 'Time spent in main loop' "$name.log" | sed 's/.*root://')"
+}
+
+year=0
+while [ "$year" -lt "$SPINUP_YEARS" ]; do
+  last=$((year + SEGMENT_YEARS))
+  [ "$last" -gt "$SPINUP_YEARS" ] && last=$SPINUP_YEARS
+  segment $((year + 1)) "$last" "$SPINUP_STEP" "$SPINUP_MEAN_DAYS"
+  year=$last
+done
+if [ "$FINAL_YEARS" -gt 0 ]; then
+  segment $((SPINUP_YEARS + 1)) $((SPINUP_YEARS + FINAL_YEARS)) "$FINAL_STEP" 30
+fi
+echo "finished $(date)"

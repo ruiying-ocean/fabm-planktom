@@ -24,7 +24,7 @@ module uea_caco3_dissolution_planktom
    type, extends(type_base_model), public :: type_uea_caco3_dissolution_planktom
       type (type_state_variable_id)      :: id_cal, id_ara, id_dic, id_tal
       type (type_dependency_id)          :: id_omega_cal, id_omega_ara
-      type (type_diagnostic_variable_id) :: id_caco3_diss
+      type (type_diagnostic_variable_id) :: id_caco3_diss, id_cal_diss, id_ara_diss
 
       real(rk) :: rn_lyscal, rn_lysara, rn_lyoco3
    contains
@@ -50,6 +50,10 @@ contains
 
       call self%register_diagnostic_variable(self%id_caco3_diss, 'caco3_diss', 'mol C L-1 d-1', &
          'CaCO3 dissolution')
+      call self%register_diagnostic_variable(self%id_cal_diss, 'cal_diss', 'mol C L-1 d-1', &
+         'calcite dissolution')
+      call self%register_diagnostic_variable(self%id_ara_diss, 'ara_diss', 'mol C L-1 d-1', &
+         'aragonite dissolution')
 
       call self%get_parameter(self%rn_lyoco3, 'rn_lyoco3', '', &
          'CaCO3 dissolution rate exponent on (1 - omega)', default=2.0_rk)
@@ -93,6 +97,8 @@ contains
          _ADD_SOURCE_(self%id_tal,  2.0_rk * carbonate_diss / rday)
 
          _SET_DIAGNOSTIC_(self%id_caco3_diss, carbonate_diss)
+         _SET_DIAGNOSTIC_(self%id_cal_diss, remcal)
+         _SET_DIAGNOSTIC_(self%id_ara_diss, remara)
       _LOOP_END_
    end subroutine do
 

@@ -45,6 +45,9 @@ module uea_sediment_planktom
 
       type (type_dependency_id)        :: id_temp, id_omega_cal, id_omega_ara
       type (type_dependency_id)        :: id_cell_thickness
+      type (type_horizontal_dependency_id) :: id_dep_poc, id_dep_goc, id_dep_hoc
+      type (type_horizontal_dependency_id) :: id_dep_gon, id_dep_sfe, id_dep_bfe, id_dep_ufe
+      type (type_horizontal_dependency_id) :: id_dep_dsi, id_dep_cal, id_dep_ara
       type (type_global_dependency_id) :: id_max_dt
 
       real(rk) :: rn_mutbac, rn_mudbac
@@ -118,6 +121,26 @@ contains
       call self%register_dependency(self%id_omega_ara, 'omega_ara', '1', 'aragonite saturation state')
       call self%register_dependency(self%id_cell_thickness, standard_variables%cell_thickness, required=.false.)
       call self%register_dependency(self%id_max_dt, standard_variables%maximum_time_step, required=.false.)
+      call self%register_dependency(self%id_dep_poc, 'dep_poc', 'mol C m-2 s-1', &
+         'exact small-particle carbon deposition flux', required=.false.)
+      call self%register_dependency(self%id_dep_goc, 'dep_goc', 'mol C m-2 s-1', &
+         'exact large-particle carbon deposition flux', required=.false.)
+      call self%register_dependency(self%id_dep_hoc, 'dep_hoc', 'mol C m-2 s-1', &
+         'exact huge-particle carbon deposition flux', required=.false.)
+      call self%register_dependency(self%id_dep_gon, 'dep_gon', 'mol N m-2 s-1', &
+         'exact large-particle nitrogen deposition flux', required=.false.)
+      call self%register_dependency(self%id_dep_sfe, 'dep_sfe', 'mol Fe m-2 s-1', &
+         'exact small-particle iron deposition flux', required=.false.)
+      call self%register_dependency(self%id_dep_bfe, 'dep_bfe', 'mol Fe m-2 s-1', &
+         'exact large-particle iron deposition flux', required=.false.)
+      call self%register_dependency(self%id_dep_ufe, 'dep_ufe', 'mol Fe m-2 s-1', &
+         'exact huge-particle iron deposition flux', required=.false.)
+      call self%register_dependency(self%id_dep_dsi, 'dep_dsi', 'mol Si m-2 s-1', &
+         'exact detrital-silica deposition flux', required=.false.)
+      call self%register_dependency(self%id_dep_cal, 'dep_cal', 'mol C m-2 s-1', &
+         'exact calcite deposition flux', required=.false.)
+      call self%register_dependency(self%id_dep_ara, 'dep_ara', 'mol C m-2 s-1', &
+         'exact aragonite deposition flux', required=.false.)
 
       call self%add_to_aggregate_variable(standard_variables%total_silicate, self%id_sed_dsi, scale_factor=1000.0_rk)
       call self%add_to_aggregate_variable(standard_variables%total_carbon, self%id_sed_cal, scale_factor=1000.0_rk)
@@ -248,11 +271,9 @@ contains
          _GET_BOTTOM_(self%id_sed_hoc, sed(jphoc));   sed(jphoc) = max(sed(jphoc), 0.0_rk)
          sed_conc(jpdsi:jphoc) = sed(jpdsi:jphoc) / (1000.0_rk * h)
 
-         ! Sediment deposition fluxes are issued by uea_pom%do_bottom on the
-         ! pom_small / pom_large / pom_huge instances. Here we only need
-         ! dep_area (the mol m-2 s-1 deposition rate) as input to the
-         ! remineralisation limiter, mirroring the same constant-ws CFL cap
-         ! pom uses.
+         ! Reconstruct deposition for the standalone fallback. When coupled,
+         ! replace its entries with the exact element fluxes retained by the
+         ! three POM column sweeps.
          ws_poc_eff = min(0.99_rk * h / max_dt, self%rn_snkpoc / rday)
          ws_goc_eff = min(0.99_rk * h / max_dt, self%rn_snkgoc / rday)
          ws_hoc_eff = min(0.99_rk * h / max_dt, self%rn_snkhoc / rday)
@@ -267,6 +288,26 @@ contains
          dep_area(jpcal) = ws_goc_eff * tr(jpcal) * 1000.0_rk
          dep_area(jpara) = ws_goc_eff * tr(jpara) * 1000.0_rk
          dep_area(jpdsi) = ws_goc_eff * tr(jpdsi) * 1000.0_rk
+         if (_AVAILABLE_HORIZONTAL_(self%id_dep_poc)) &
+            _GET_HORIZONTAL_(self%id_dep_poc, dep_area(jppoc))
+         if (_AVAILABLE_HORIZONTAL_(self%id_dep_goc)) &
+            _GET_HORIZONTAL_(self%id_dep_goc, dep_area(jpgoc))
+         if (_AVAILABLE_HORIZONTAL_(self%id_dep_hoc)) &
+            _GET_HORIZONTAL_(self%id_dep_hoc, dep_area(jphoc))
+         if (_AVAILABLE_HORIZONTAL_(self%id_dep_gon)) &
+            _GET_HORIZONTAL_(self%id_dep_gon, dep_area(jpgon))
+         if (_AVAILABLE_HORIZONTAL_(self%id_dep_sfe)) &
+            _GET_HORIZONTAL_(self%id_dep_sfe, dep_area(jpsfe))
+         if (_AVAILABLE_HORIZONTAL_(self%id_dep_bfe)) &
+            _GET_HORIZONTAL_(self%id_dep_bfe, dep_area(jpbfe))
+         if (_AVAILABLE_HORIZONTAL_(self%id_dep_ufe)) &
+            _GET_HORIZONTAL_(self%id_dep_ufe, dep_area(jpufe))
+         if (_AVAILABLE_HORIZONTAL_(self%id_dep_dsi)) &
+            _GET_HORIZONTAL_(self%id_dep_dsi, dep_area(jpdsi))
+         if (_AVAILABLE_HORIZONTAL_(self%id_dep_cal)) &
+            _GET_HORIZONTAL_(self%id_dep_cal, dep_area(jpcal))
+         if (_AVAILABLE_HORIZONTAL_(self%id_dep_ara)) &
+            _GET_HORIZONTAL_(self%id_dep_ara, dep_area(jpara))
 
          call sediment_remineralisation(tr, sed_conc, temp, omega_cal, omega_ara, &
             self%rn_mutbac, self%rn_mudbac, self%rn_grabac, self%rn_rembac, self%rn_kmobac, &

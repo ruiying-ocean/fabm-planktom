@@ -16,12 +16,16 @@ TESTCASES = ROOT / "testcases"
 OVERLAYS = TESTCASES / "config"
 SPECS = {
     "fabm.yaml": ("full.yaml",),
+    "fabm_tmm.yaml": ("full.yaml", "tmm.yaml"),
+    "fabm_tmm_uvic.yaml": ("full.yaml", "tmm.yaml", "uvic.yaml"),
 }
 
 
 def merge(target: dict, overlay: dict) -> None:
     for key, value in overlay.items():
-        if isinstance(value, dict) and isinstance(target.get(key), dict):
+        if value is None:
+            target.pop(key, None)
+        elif isinstance(value, dict) and isinstance(target.get(key), dict):
             merge(target[key], value)
         else:
             target[key] = copy.deepcopy(value)

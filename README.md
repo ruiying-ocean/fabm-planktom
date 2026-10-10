@@ -7,6 +7,8 @@ There is intentionally no longer a monolithic `uea/planktom` model. Use one of
 the complete configurations:
 
 - `testcases/fabm.yaml`: full default configuration with optics
+- `testcases/fabm_tmm.yaml`: full configuration with TMM forcing and dust
+- `testcases/fabm_tmm_uvic.yaml`: UVic TMM configuration with river forcing
 - `testcases/fabm_0d.yaml`: self-contained 0D configuration
 - `testcases/0d_conservation/fabm.yaml`: closed-system conservation case
 
@@ -16,6 +18,12 @@ All implemented PlankTOM coefficients use the single parameter set in
 disables sinking and external Fe input. Legacy `rn_kmpphy` values are divided
 by 122 because FABM carries phosphate as mol P L-1 rather than the namelist's
 mol C-equivalent L-1.
+
+The repository-root `namelist.trc.sms` is the default parameter reference.
+GOTM/FABM reads the translated YAML configurations at runtime. When replacing
+the namelist with a different parameter set, update `testcases/fabm_0d.yaml`
+and regenerate the host configurations with `python tools/generate_configs.py`;
+the regression suite checks the translated coefficients against the namelist.
 
 The full configuration contains the original 43 pelagic state variables plus
 10 sediment pools.
@@ -27,6 +35,7 @@ The full configuration contains the original 43 pelagic state variables plus
 | `uea/tracer` | DIC, DIN, PO4, silicate, dissolved Fe, DOC, O2, alkalinity |
 | `uea/phytoplankton` | One configurable phytoplankton PFT per instance |
 | `uea/zooplankton` | One configurable zooplankton PFT and grazing matrix per instance |
+| `uea/bgcnul` | Shared nutrient and biological donor nullity checks with paired corrections |
 | `uea/bacteria_planktom` | Bacterial state, remineralisation, respiration and nutrient regeneration |
 | `uea/pom` | Small, large and huge particle states, sinking and sediment deposition |
 | `uea/aggregation_planktom` | DOC/POC/GOC aggregation and particle-Fe transfers |
@@ -178,7 +187,16 @@ iron:
 For a time-varying flux, let the host provide the optional
 `iron/iron_deposition_flux` dependency in mol Fe m-2 s-1. The separate
 `uea/dust` model already applies its own Fe, Si and P deposition and should
-not also be coupled through this dependency.
+not also be coupled through this dependency. The TMM configurations therefore
+set `iron_source` to zero.
+
+The coastal release of iron follows NEMO PlankTOM (`trcini_planktom.F90`):
+`rn_sedfer` per unit sea-floor area, at full strength down to 125 m and
+decreasing below. It acts wherever the host provides the optional
+`iron/coastal_sediment_fraction` dependency, the sea-floor area within each
+cell as a fraction of cell area (`bathy` in NEMO's `bathy.orca.nc`). Without
+that input there is no release. The amount is available as the diagnostic
+`iron/sedfer`.
 
 ## Using fabmos/TMM
 
@@ -196,22 +214,97 @@ force=1
 pip install --force-reinstall --no-deps .
 ```
 
-For TMM, start from `testcases/fabm.yaml`. Remove the `avt` constant when the
-runner supplies `vertical_tracer_diffusivity`, and let the host provide wind,
-ice, shortwave radiation and atmospheric pressure. The particle transport
-timestep must be short enough for the configured POM sinking velocities; the
-POM model applies a CFL safety cap when it is not.
+For TMM, use `testcases/fabm_tmm.yaml`, or `testcases/fabm_tmm_uvic.yaml`
+when the UVic river forcing is available. These let the host provide wind,
+ice, shortwave radiation and atmospheric pressure, and expose the external
+flux dependencies. POM uses a top-down CFL-limited sinking sweep. For every
+enabled particle element, the outgoing interface flux is also capped against
+the finalized local biological tendency and incoming particle flux. The exact
+bottom outflow is passed to both sediment deposition and its same-step
+remineralisation cap.
+
+The UVic runner takes fabmos' plain explicit Euler biogeochemical step.
+`uea/bgcnul` keeps the source terms from exhausting a tracer within that
+step. The host's transport matrices are not monotone and do produce negative
+values. With FABM's repair on (the default), fabmos clips those after every
+transport step and rescales each tracer so that its global content is
+unchanged, as NEMO's `trc_rad` does. The runner refuses to start with a
+fabmos that does not have this repair.
+
+The runner reads the sea-floor fraction for the coastal release of iron from
+`BiogeochemData/PlankTOM_BATHY_UVic.nc` in the TMM configuration. Make that
+file once from NEMO's `bathy.orca.nc`:
+
+```sh
+python tools/make_coastal_fraction.py /path/to/bathy.orca.nc /path/to/UVicOSUpicdefault
+```
+
+The runner starts nitrate, phosphate, silicate and oxygen from the World Ocean
+Atlas 2018, and DIC and alkalinity from the pre-industrial GLODAPv2.2016b
+mapped climatology, read from `BiogeochemData/PlankTOM_INIT_UVic.nc`. All
+other state variables start from the uniform values in the FABM
+configuration. Make the file once with:
+
+```sh
+python tools/make_initial_state.py /path/to/WOA18 /path/to/GLODAPv2.2016b_MappedClimatologies /path/to/UVicOSUpicdefault
+```
+
+The UVic configuration starts dissolved organic carbon at 3 umol/L, near the
+level the model settles at. From the 0-D value of 50 umol/L the excess is
+respired within two years, which costs 64 umol/L of oxygen everywhere.
+
+`--save-restart` writes the final state and `--restart` continues from it,
+with results identical to an uninterrupted run. This allows a spin-up with a
+longer biogeochemical time step (`--bgc-timestep 14400` is twice as fast and
+changes nutrients and oxygen by less than 0.3 %, but shifts the plankton
+types) followed by final years at the default 7200 s.
+
+Run ten UVic years on eight ranks with:
+
+```sh
+mpirun -n 8 python tools/run_tmm_uvic.py /path/to/UVicOSUpicdefault output.nc --years 10
+```
 
 ## Scientific provenance and limitations
 
 Source terms are derived from the local NEMO PlankTOM routines and use
-FABM-PISCES as the architectural reference. The modular migration preserves
-the previous FABM coordinator trajectory to floating-point roundoff in the
-30-day 0D regression.
+FABM-PISCES as the architectural reference. The current modular trajectory is
+pinned by the 30-day 0D regression.
+
+The optional `uea/bgcnul` model implements the NEMO nullity sequence through
+all particle-element checks represented by this port. It first applies the
+shared PO4 -> DIN -> Fe production limits across all six phytoplankton groups,
+then protects phytoplankton C/Fe/chlorophyll, dissolved and biogenic Si, all
+five zooplankton groups, DOC, bacteria, POC/GOC/HOC, GON, SFE/BFE/UFE, DSI,
+calcite and aragonite over the host's maximum timestep. Process instances
+publish raw rates; `bgcnul` adds limited-minus-raw corrections to every paired
+prey, predator, particle, dissolved and carbonate tendency. The particle
+masks share the zoo-DOC-bacteria fixed point because grazing, fecal production
+and bacterial growth couple those donor budgets.
+
+The zoo replay intentionally recalculates growth efficiency, fecal production
+and dissolved regeneration after a grazing rate is limited. The original NEMO
+routine leaves those derived arrays stale at this point; recalculation is
+required by the modular FABM ownership graph to preserve elemental transfers.
+Diatom Si uptake likewise follows the already resource-limited carbon growth
+before receiving its independent dissolved-Si cap. Unlike the cell-local NEMO
+routine, sinking remains in the POM column owner: `bgcnul` publishes each
+final non-transport particle-element tendency, and POM limits each outgoing
+interface against that tendency plus the actual incoming flux. This preserves
+the configured floors and paired bottom inventories without duplicating
+transport inside `bgcnul`.
+
+The bacterial correction includes the Fe-supply reconciliation from NEMO
+PlankTOM commit `c8a5bfd`: particle-Fe remineralisation removed by donor
+limiting is also removed from dissolved-Fe regeneration. Bacterial respiration
+returns its implicit biomass Fe to the dissolved pool. Regression checks
+cover Fe-rich particles in all three size classes and require closed-system
+Fe conservation at the same tolerance as C/P/Si.
 
 This is not yet a line-for-line NEMO reproduction. Important differences
 include constant rather than ballast-dependent particle sinking, a configured
 turbulence proxy for aggregation, omitted sea-ice-enhanced crustacean
-recruitment and coastal benthic Fe input, and several deliberate
-element-conservation corrections. These should be treated as science-parity
+recruitment, and several deliberate element-conservation corrections. Remaining `bgcnul` parity work includes
+same-step surface inputs, NEMO's later denitrification, and joint
+bacterial/chemical Fe priorities. These should be treated as science-parity
 work, separate from the completed state-ownership migration.

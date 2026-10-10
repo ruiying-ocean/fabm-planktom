@@ -45,6 +45,8 @@ module uea_phytoplankton
    use fabm_types
 
    use uea_shared, only: total_chlorophyll, total_phyto_carbon, &
+                         total_po4_nonproduction_tendency, total_din_nonproduction_tendency, &
+                         total_iron_nonproduction_tendency, &
                          redfield_nc, redfield_pc, rato2c, alknut, rday, rtrn
 
    implicit none
@@ -58,6 +60,11 @@ module uea_phytoplankton
       type (type_dependency_id)     :: id_temp, id_par
       type (type_diagnostic_variable_id) :: id_diag_growth_c, id_diag_resp_c, id_diag_xlim
       type (type_diagnostic_variable_id) :: id_diag_growth_fe, id_diag_growth_chl
+      type (type_diagnostic_variable_id) :: id_diag_docphy, id_diag_fix_from_din
+      type (type_diagnostic_variable_id) :: id_diag_si_uptake, id_diag_bsi_resp_loss
+      type (type_diagnostic_variable_id) :: id_diag_prcaca, id_diag_loscal_resp, id_diag_discal
+      type (type_diagnostic_variable_id) :: id_diag_po4_nonproduction, id_diag_din_nonproduction
+      type (type_diagnostic_variable_id) :: id_diag_iron_nonproduction
 
       logical  :: diatom, calcify, is_n2_fixer
       logical  :: eppley_t_scale
@@ -233,6 +240,29 @@ contains
       call self%register_diagnostic_variable(self%id_diag_xlim,       'xlim',       '1',              'colimitation factor (min over N, P, Fe quota, Si if diatom)')
       call self%register_diagnostic_variable(self%id_diag_growth_fe,  'growth_fe',  'mol Fe L-1 d-1', 'gross iron uptake rate')
       call self%register_diagnostic_variable(self%id_diag_growth_chl, 'growth_chl', 'g Chl L-1 d-1',  'gross chlorophyll synthesis rate')
+      call self%register_diagnostic_variable(self%id_diag_docphy, 'docphy', 'mol C L-1 d-1', &
+         'DOC exudation rate')
+      call self%register_diagnostic_variable(self%id_diag_fix_from_din, 'fix_from_din', '1', &
+         'fraction of diazotroph nitrogen demand supplied by DIN')
+      call self%register_diagnostic_variable(self%id_diag_si_uptake, 'si_uptake', 'mol Si L-1 d-1', &
+         'silicate uptake rate (zero for non-diatoms)')
+      call self%register_diagnostic_variable(self%id_diag_bsi_resp_loss, 'bsi_resp_loss', 'mol Si L-1 d-1', &
+         'respiration-driven biogenic silica loss (zero for non-diatoms)')
+      call self%register_diagnostic_variable(self%id_diag_prcaca, 'prcaca', 'mol C L-1 d-1', &
+         'calcite production rate (zero for non-calcifiers)')
+      call self%register_diagnostic_variable(self%id_diag_loscal_resp, 'loscal_resp', 'mol C L-1 d-1', &
+         'respiration-driven calcite loss (zero for non-calcifiers)')
+      call self%register_diagnostic_variable(self%id_diag_discal, 'discal', '1', &
+         'configured calcite dissolution fraction (zero for non-calcifiers)')
+      call self%register_diagnostic_variable(self%id_diag_po4_nonproduction, 'po4_nonproduction', &
+         'mol P L-1 d-1', 'phosphate tendency excluding phytoplankton production uptake')
+      call self%register_diagnostic_variable(self%id_diag_din_nonproduction, 'din_nonproduction', &
+         'mol N L-1 d-1', 'DIN tendency excluding phytoplankton production uptake')
+      call self%register_diagnostic_variable(self%id_diag_iron_nonproduction, 'iron_nonproduction', &
+         'mol Fe L-1 d-1', 'dissolved iron tendency excluding phytoplankton production uptake')
+      call self%add_to_aggregate_variable(total_po4_nonproduction_tendency, self%id_diag_po4_nonproduction)
+      call self%add_to_aggregate_variable(total_din_nonproduction_tendency, self%id_diag_din_nonproduction)
+      call self%add_to_aggregate_variable(total_iron_nonproduction_tendency, self%id_diag_iron_nonproduction)
    end subroutine initialize
 
    subroutine do(self, _ARGUMENTS_DO_)
@@ -251,7 +281,7 @@ contains
       real(rk) :: si_uptake, bsi_resp_loss, ysopt, silpot1, silpot2
       real(rk) :: fix_from_din
       real(rk) :: nitrfac, aerobic_frac, denitr_rate
-      real(rk) :: prcaca, loscal_resp
+      real(rk) :: prcaca, loscal_resp, discal
       real(rk) :: dy_din, dy_po4, dy_fer, dy_dic, dy_oxy, dy_tal
 
       real(rk), parameter :: pi = 3.141592653589793_rk
@@ -344,6 +374,11 @@ contains
          resphy_chl = resphy_c * ch / (c + rtrn)
 
          phy_prod = growth_c + docphy
+         si_uptake = 0.0_rk
+         bsi_resp_loss = 0.0_rk
+         prcaca = 0.0_rk
+         loscal_resp = 0.0_rk
+         discal = 0.0_rk
 
          ! ---- Denitrification split (PlankTOM bgcnul.F90:69-76, replicated locally
          ! so the phyto-resp contribution to anaerobic respiration is preserved
@@ -398,6 +433,7 @@ contains
 
          ! ---- Implicit CaCO3 (calcify only) ----
          if (self%calcify) then
+            discal      = self%rn_discal
             prcaca      = self%rn_coccal * growth_c
             loscal_resp = self%rn_coccal * resphy_c
 
@@ -434,6 +470,16 @@ contains
          _SET_DIAGNOSTIC_(self%id_diag_xlim,       xlimpft)
          _SET_DIAGNOSTIC_(self%id_diag_growth_fe,  growth_fe)
          _SET_DIAGNOSTIC_(self%id_diag_growth_chl, growth_chl)
+         _SET_DIAGNOSTIC_(self%id_diag_docphy, docphy)
+         _SET_DIAGNOSTIC_(self%id_diag_fix_from_din, fix_from_din)
+         _SET_DIAGNOSTIC_(self%id_diag_si_uptake, si_uptake)
+         _SET_DIAGNOSTIC_(self%id_diag_bsi_resp_loss, bsi_resp_loss)
+         _SET_DIAGNOSTIC_(self%id_diag_prcaca, prcaca)
+         _SET_DIAGNOSTIC_(self%id_diag_loscal_resp, loscal_resp)
+         _SET_DIAGNOSTIC_(self%id_diag_discal, discal)
+         _SET_DIAGNOSTIC_(self%id_diag_po4_nonproduction, resphy_c * redfield_pc)
+         _SET_DIAGNOSTIC_(self%id_diag_din_nonproduction, resphy_c * (redfield_nc - denitr_rate))
+         _SET_DIAGNOSTIC_(self%id_diag_iron_nonproduction, resphy_fe)
       _LOOP_END_
    end subroutine do
 

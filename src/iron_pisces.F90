@@ -21,6 +21,7 @@ module uea_iron_pisces
    use fabm_types
    use fabm_expressions, only: temporal_mean
    use uea_shared,     only: rday, rtrn, ntracer, total_zoo_fe_regen, &
+                             total_iron_nonproduction_tendency, &
                              jppoc, jpgoc, jphoc, jpcal, jpdsi
    use uea_iron,       only: limit_iron_fluxes
    use uea_pisces_iron, only: iron_pisces_chemistry
@@ -48,6 +49,7 @@ module uea_iron_pisces
       type (type_diagnostic_variable_id) :: id_fer_extra_loss, id_fer_photolysis_gain
       type (type_diagnostic_variable_id) :: id_dy_sfe_coll, id_dy_bfe_coll, id_dy_ufe_coll
       type (type_diagnostic_variable_id) :: id_fe3, id_fel1
+      type (type_diagnostic_variable_id) :: id_fer_nonproduction
 
       real(rk) :: rn_pisces_ligand, rn_pisces_xlam1, rn_pisces_xlamdust
       real(rk) :: rn_pisces_kfep, rn_pisces_light
@@ -124,6 +126,9 @@ contains
       call self%register_diagnostic_variable(self%id_dy_ufe_coll, 'dy_ufe_coll', 'mol Fe L-1 d-1', 'colloidal pumping to UFE')
       call self%register_diagnostic_variable(self%id_fe3,  'fe3',  'mol Fe L-1', 'free Fe3+')
       call self%register_diagnostic_variable(self%id_fel1, 'fel1', 'mol Fe L-1', 'ligand-bound Fe')
+      call self%register_diagnostic_variable(self%id_fer_nonproduction, 'fer_nonproduction', &
+         'mol Fe L-1 d-1', 'dissolved iron tendency excluding phytoplankton production uptake')
+      call self%add_to_aggregate_variable(total_iron_nonproduction_tendency, self%id_fer_nonproduction)
 
       call self%get_parameter(self%rn_pisces_ligand,   'rn_pisces_ligand',   'mol L-1', &
          'PISCES total ligand concentration', default=0.7e-9_rk, minimum=0.0_rk)
@@ -243,6 +248,7 @@ contains
          _SET_DIAGNOSTIC_(self%id_dy_ufe_coll, dy_ufe_coll)
          _SET_DIAGNOSTIC_(self%id_fe3,  diag_fe3)
          _SET_DIAGNOSTIC_(self%id_fel1, diag_fel1)
+         _SET_DIAGNOSTIC_(self%id_fer_nonproduction, dy_fer)
       _LOOP_END_
    end subroutine do
 

@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import subprocess
@@ -20,10 +22,17 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+from positivity_limiter import positivity_preserving_timestep
+
+
 REFERENCE = ROOT / "tests/data/fabm_0d_30d.npz"
 NAMELIST = ROOT / "namelist.trc.sms"
 CONFIGS = (
     ROOT / "testcases/fabm.yaml",
+    ROOT / "testcases/fabm_tmm.yaml",
+    ROOT / "testcases/fabm_tmm_uvic.yaml",
     ROOT / "testcases/fabm_0d.yaml",
     ROOT / "testcases/0d_conservation/fabm.yaml",
 )
@@ -122,6 +131,36 @@ def integrate(model: pyfabm.Model, *, days: int = 30, dt: float = 300.0, invento
                 totals[record] = model.get_conserved_quantities()
             record += 1
     return history, totals
+
+
+def integrate_positive_euler(
+    model: pyfabm.Model, *, days: int = 30, timestep: float = 7200.0
+) -> tuple[int, int]:
+    outer_steps = int(days * 86400 / timestep)
+    substeps = 0
+    limited_steps = 0
+    for outer_step in range(outer_steps):
+        remaining = timestep
+        limited = False
+        outer_substeps = 0
+        while remaining > timestep * 1.0e-13:
+            time = outer_step * timestep + timestep - remaining
+            rates = model.getRates(time)
+            substep = positivity_preserving_timestep(
+                remaining, (("interior", model.state, rates, None),)
+            )
+            limited = limited or substep < remaining
+            model.state += substep * rates
+            if np.any(model.state < 0.0):
+                variable = model.state_variables[int(np.argmin(model.state))].path
+                raise AssertionError(f"{variable} became negative despite the limiter")
+            remaining -= substep
+            substeps += 1
+            outer_substeps += 1
+            if outer_substeps > 1000:
+                raise AssertionError("positivity limiter failed to make progress")
+        limited_steps += int(limited)
+    return substeps, limited_steps
 
 
 def semantic_hash(path: Path) -> str:
@@ -264,7 +303,9 @@ def check_namelist_translation() -> None:
 
     for field in ("rn_ag1poc", "rn_ag2poc", "rn_ag3poc", "rn_ag4poc", "rn_ag5doc", "rn_ag6doc", "rn_ag7doc"):
         check("aggregation", field, namelist[field][0])
-    for field in ("rn_scofer", "rn_scmfer", "rn_ligfrn", "rn_ligfrs", "rn_ligdpn", "rn_ligdps", "rn_liglat"):
+    for field in (
+        "rn_sedfer", "rn_scofer", "rn_scmfer", "rn_ligfrn", "rn_ligfrs", "rn_ligdpn", "rn_ligdps", "rn_liglat",
+    ):
         check("iron", field, namelist[field][0])
     for field in ("rn_lyoco3", "rn_lyscal", "rn_lysara"):
         check("caco3_dissolution", field, namelist[field][0])
@@ -306,6 +347,483 @@ def check_grazing_vector_validation(library: Path) -> None:
     else:
         raise AssertionError("malformed grazing vector was accepted")
     print("PASS malformed grazing vectors are rejected")
+
+
+def check_bgcnul(library: Path) -> None:
+    config_path = ROOT / "testcases/0d_conservation/fabm.yaml"
+    with config_path.open() as stream:
+        limited_config = yaml.safe_load(stream)
+    # Make the otherwise very slow quadratic carbonate dissolution observable
+    # in a focused two-day limiter stress without changing canonical science.
+    limited_config["instances"]["caco3_dissolution"]["parameters"].update(
+        {"rn_lyoco3": 1.0, "rn_lyscal": 10.0, "rn_lysara": 10.0}
+    )
+    # Isolate particle donor checks from Fe resupplied by scavenging.
+    limited_config["instances"]["iron"]["parameters"]["rn_scofer"] = 0.0
+    limited = pyfabm.Model(limited_config, libname=str(library))
+    scale_names = (
+        "po4", "din", "fe", "sil", "bsi",
+        *(f"phy_{name}" for name in PHYTOPLANKTON),
+        *(f"zoo_{name}" for name in ZOOPLANKTON),
+        "doc", "bac", "poc", "goc", "hoc",
+        "gon", "sfe", "bfe", "ufe", "dsi", "cal", "ara",
+    )
+    scale_variables = {
+        name: limited.findDiagnosticVariable(f"bgcnul/scale_{name}")
+        for name in scale_names
+    }
+    for variable in scale_variables.values():
+        variable.save = True
+
+    raw_config = copy.deepcopy(limited_config)
+    raw_config["instances"].pop("bgcnul")
+    for name in ("pom_small", "pom_large", "pom_huge"):
+        coupling = raw_config["instances"][name]["coupling"]
+        for dependency in [key for key in coupling if key.startswith("local_")]:
+            coupling.pop(dependency)
+    raw = pyfabm.Model(raw_config, libname=str(library))
+
+    configure(limited)
+    configure(raw)
+    paths = [variable.path for variable in limited.state_variables]
+    if set(paths) != {variable.path for variable in raw.state_variables}:
+        raise AssertionError("bgcnul changed the state-variable set")
+    initial = {variable.path: float(variable.value) for variable in limited.state_variables}
+    dt_seconds = ENVIRONMENT["maximum_time_step"]
+
+    def assign(model: pyfabm.Model, values: dict[str, float]) -> None:
+        for variable in model.state_variables:
+            variable.value = values[variable.path]
+
+    def aligned_rates(model: pyfabm.Model) -> np.ndarray:
+        by_path = dict(
+            zip(
+                (variable.path for variable in model.state_variables),
+                model.getRates(0.0),
+            )
+        )
+        return np.array([by_path[path] for path in paths])
+
+    def evaluate(
+        values: dict[str, float],
+    ) -> tuple[np.ndarray, np.ndarray, dict[str, float]]:
+        assign(limited, values)
+        assign(raw, values)
+        limited_rates = aligned_rates(limited)
+        raw_rates = aligned_rates(raw)
+        scales = {name: float(variable.value) for name, variable in scale_variables.items()}
+        outside = {name: value for name, value in scales.items() if not 0.0 <= value <= 1.0}
+        if outside:
+            raise AssertionError(f"unbounded bgcnul scales: {outside}")
+        return limited_rates, raw_rates, scales
+
+    index = {path: position for position, path in enumerate(paths)}
+
+    def assert_floors(
+        label: str,
+        values: dict[str, float],
+        rates: np.ndarray,
+        protected: tuple[tuple[str, float], ...],
+    ) -> None:
+        for path, floor in protected:
+            updated = values[path] + dt_seconds * rates[index[path]]
+            tolerance = max(1.0e-24, max(floor, abs(values[path])) * 1.0e-10)
+            if updated < floor - tolerance:
+                raise AssertionError(
+                    f"{label}: bgcnul permits {path}={updated:.3e} below {floor:.3e}"
+                )
+
+    def assert_correction_conservation(
+        label: str,
+        values: dict[str, float],
+        limited_rates: np.ndarray,
+        raw_rates: np.ndarray,
+        *,
+        exclude_nitrogen: bool = False,
+    ) -> None:
+        assign(limited, values)
+        limited.getRates(0.0)
+        before = limited.get_conserved_quantities().copy()
+        correction = limited_rates - raw_rates
+        assign(
+            limited,
+            {
+                path: value + correction[index[path]]
+                for path, value in values.items()
+            },
+        )
+        limited.getRates(0.0)
+        after = limited.get_conserved_quantities()
+        errors = dict(
+            zip(
+                (quantity.name for quantity in limited.conserved_quantities),
+                after - before,
+            )
+        )
+        names = [
+            "total_carbon", "total_nitrogen", "total_phosphorus",
+            "total_iron", "total_silicate",
+        ]
+        if exclude_nitrogen:
+            names.remove("total_nitrogen")
+        for name in names:
+            if abs(errors[name]) > 1.0e-10:
+                raise AssertionError(
+                    f"{label}: bgcnul correction changes {name} by {errors[name]:.3e}"
+                )
+
+    def run_stress(
+        label: str,
+        values: dict[str, float],
+        selected_scale: str,
+        protected: tuple[tuple[str, float], ...],
+    ) -> float:
+        limited_rates, raw_rates, scales = evaluate(values)
+        if scales[selected_scale] >= 1.0 - 1.0e-12:
+            raise AssertionError(
+                f"{label}: scale_{selected_scale} did not activate ({scales[selected_scale]:.6g})"
+            )
+        assert_floors(label, values, limited_rates, protected)
+        assert_correction_conservation(label, values, limited_rates, raw_rates)
+        return scales[selected_scale]
+
+    abundant = initial.copy()
+    abundant.update(
+        {"din/n": 1.0e-2, "po4/p": 1.0e-3, "fer/fe": 1.0e-5, "sil/si": 1.0e-3}
+    )
+    limited_rates, raw_rates, abundant_scales = evaluate(abundant)
+    active = {
+        name: value
+        for name, value in abundant_scales.items()
+        if abs(value - 1.0) > 1.0e-14
+    }
+    if active:
+        raise AssertionError(f"bgcnul active with abundant resources: {active}")
+    if not np.allclose(limited_rates, raw_rates, rtol=1.0e-12, atol=1.0e-20):
+        difference = np.abs(limited_rates - raw_rates)
+        worst = int(np.argmax(difference))
+        raise AssertionError(
+            f"inactive bgcnul changed {paths[worst]} by {difference[worst]:.3e}"
+        )
+
+    depleted = abundant.copy()
+    for path in depleted:
+        if path.split("/", 1)[0] in PHYTOPLANKTON:
+            depleted[path] = initial[path] * 1.0e4
+    depleted.update({"din/n": 1.0e-6, "po4/p": 1.0e-7, "fer/fe": 1.0e-9})
+    limited_rates, raw_rates, depleted_scales = evaluate(depleted)
+    for name in ("po4", "din", "fe"):
+        if depleted_scales[name] >= 1.0:
+            raise AssertionError(
+                f"depleted case did not activate scale_{name}: {depleted_scales[name]:.6g}"
+            )
+    assert_floors(
+        "depleted nutrients",
+        depleted,
+        limited_rates,
+        (
+            ("din/n", 1.0e-10),
+            ("po4/p", 1.0e-10 / 122.0),
+            ("fer/fe", 1.0e-13),
+        ),
+    )
+    # Diazotroph growth includes an external N2-fixation source in this case.
+    assert_correction_conservation(
+        "depleted nutrients",
+        depleted,
+        limited_rates,
+        raw_rates,
+        exclude_nitrogen=True,
+    )
+
+    isolated = initial.copy()
+    organic_instances = PHYTOPLANKTON + ZOOPLANKTON + (
+        "doc", "pom_small", "pom_large", "pom_huge", "bacteria",
+    )
+    for path in isolated:
+        if path.split("/", 1)[0] in organic_instances:
+            isolated[path] = 0.0
+    isolated.update(
+        {
+            "din/n": 1.0e-2,
+            "po4/p": 1.0e-3,
+            "fer/fe": 1.0e-5,
+            "sil/si": 1.0e-3,
+            "oxy/oxy": 2.0e-4,
+        }
+    )
+
+    silicate = isolated.copy()
+    silicate.update(
+        {
+            "sil/si": 2.0e-6,
+            "dia/c": 1.0e-2,
+            "dia/fe": 8.6e-8,
+            "dia/ch": 6.0e-3,
+            "dia/si": 0.0,
+        }
+    )
+    stress_scales = {
+        "Si": run_stress("dissolved silicate", silicate, "sil", (("sil/si", 1.0e-10),))
+    }
+
+    phytoplankton = isolated.copy()
+    phytoplankton.update(
+        {"mix/c": 1.0e-8, "mix/fe": 8.6e-14, "mix/ch": 4.5e-9, "mes/c": 1.0e-3}
+    )
+    stress_scales["phy_mix"] = run_stress(
+        "phytoplankton donor",
+        phytoplankton,
+        "phy_mix",
+        (("mix/c", 0.0), ("mix/fe", 0.0), ("mix/ch", 0.0)),
+    )
+
+    pro = isolated.copy()
+    pro.update({"pro/c": 1.0e-8, "mes/c": 1.0e-3})
+    stress_scales["zoo_pro"] = run_stress(
+        "zooplankton donor", pro, "zoo_pro", (("pro/c", 1.0e-10),)
+    )
+
+    doc = isolated.copy()
+    doc.update({"doc/c": 1.0e-8, "pom_large/c": 1.0e-2})
+    stress_scales["DOC"] = run_stress("DOC donor", doc, "doc", (("doc/c", 1.0e-10),))
+
+    bacteria = isolated.copy()
+    bacteria.update({"bacteria/bac": 1.0e-8, "mes/c": 1.0e-3})
+    stress_scales["BAC"] = run_stress(
+        "bacterial donor", bacteria, "bac", (("bacteria/bac", 1.0e-10),)
+    )
+
+    # BAC grazing is food for pro, so the bacterial mask must be included in
+    # the same fixed point as the pro donor check. A sequential pass leaves pro
+    # just below its floor after its previously counted growth is reduced.
+    coupled = isolated.copy()
+    coupled.update({"pro/c": 4.0e-10, "bacteria/bac": 1.0e-8, "mes/c": 1.0e-3})
+    limited_rates, raw_rates, coupled_scales = evaluate(coupled)
+    if coupled_scales["zoo_pro"] >= 1.0 or coupled_scales["bac"] >= 1.0:
+        raise AssertionError(f"coupled zoo/BAC case did not activate both scales: {coupled_scales}")
+    assert_floors(
+        "coupled zoo/BAC donors",
+        coupled,
+        limited_rates,
+        (("pro/c", 1.0e-10), ("bacteria/bac", 1.0e-10)),
+    )
+    assert_correction_conservation(
+        "coupled zoo/BAC donors", coupled, limited_rates, raw_rates
+    )
+
+    # Particle reaction masks use the maximum host step just like bgcnul in
+    # NEMO. A six-hour stress step activates all three class checks while
+    # abundant dissolved resources keep this test focused on particulate C.
+    dt_seconds = 21600.0
+    for model in (limited, raw):
+        model.dependencies["maximum_time_step"].value = dt_seconds
+
+    particle = isolated.copy()
+    particle.update({"pom_small/c": 1.0e-8, "mes/c": 1.0e-3})
+    stress_scales["POC"] = run_stress(
+        "small-particle donor", particle, "poc", (("pom_small/c", 0.0),)
+    )
+
+    particle = isolated.copy()
+    particle.update({"pom_large/c": 1.0e-8, "mes/c": 1.0e-3})
+    stress_scales["GOC"] = run_stress(
+        "large-particle donor", particle, "goc", (("pom_large/c", 0.0),)
+    )
+
+    particle = isolated.copy()
+    particle.update({"pom_huge/c": 1.0e-8, "mes/c": 1.0e-3})
+    stress_scales["HOC"] = run_stress(
+        "huge-particle donor", particle, "hoc", (("pom_huge/c", 1.0e-10),)
+    )
+
+    particle = isolated.copy()
+    particle.update(
+        {"pom_large/c": 1.0e-2, "pom_large/n": 1.0e-12,
+         "pom_large/fe": 1.0e-4, "mes/c": 1.0e-3}
+    )
+    stress_scales["GON"] = run_stress(
+        "large-particle nitrogen donor", particle, "gon", (("pom_large/n", 0.0),)
+    )
+
+    particle = isolated.copy()
+    particle.update(
+        {"pom_small/c": 1.0e-2, "pom_small/fe": 1.0e-16,
+         "fer/fe": 1.0e-13, "bacteria/bac": 1.0e-3, "doc/c": 1.0e-2}
+    )
+    stress_scales["SFE"] = run_stress(
+        "small-particle iron donor", particle, "sfe",
+        (("pom_small/fe", 0.0), ("fer/fe", 1.0e-13)),
+    )
+
+    particle = isolated.copy()
+    particle.update(
+        {"pom_large/c": 1.0e-2, "pom_large/n": 1.0e-2,
+         "pom_large/fe": 1.0e-16, "fer/fe": 1.0e-13,
+         "bacteria/bac": 1.0e-2, "doc/c": 1.0e-2}
+    )
+    stress_scales["BFE"] = run_stress(
+        "large-particle iron donor", particle, "bfe",
+        (("pom_large/fe", 0.0), ("fer/fe", 1.0e-13)),
+    )
+
+    particle = isolated.copy()
+    particle.update(
+        {"pom_huge/c": 1.0e-2, "pom_huge/fe": 2.0e-15,
+         "fer/fe": 1.0e-13, "bacteria/bac": 1.0e-2, "doc/c": 1.0e-2}
+    )
+    stress_scales["UFE"] = run_stress(
+        "huge-particle iron donor", particle, "ufe",
+        (("pom_huge/fe", 1.0e-15), ("fer/fe", 1.0e-13)),
+    )
+
+    # PlankTOM c8a5bfd: Fe-rich particles must not release dissolved Fe
+    # from remineralisation that the particulate donor check has removed.
+    iron_index = next(
+        i for i, quantity in enumerate(limited.conserved_quantities)
+        if quantity.name == "total_iron"
+    )
+    for instance, scale, floor in (
+        ("pom_small", "sfe", 0.0),
+        ("pom_large", "bfe", 0.0),
+        ("pom_huge", "ufe", 1.0e-15),
+    ):
+        particle = isolated.copy()
+        particle.update(
+            {f"{instance}/c": 1.0e-8, f"{instance}/fe": 1.0e-9,
+             "fer/fe": 1.0e-8, "bacteria/bac": 1.0e-3}
+        )
+        label = f"Fe-rich {instance} remineralisation"
+        limited_rates, raw_rates, scales = evaluate(particle)
+        if scales[scale] >= 1.0 or raw_rates[index["fer/fe"]] <= 0.0:
+            raise AssertionError(f"{label}: positive Fe regeneration was not clipped")
+        assert_floors(
+            label, particle, limited_rates,
+            ((f"{instance}/fe", floor), ("fer/fe", 1.0e-13)),
+        )
+        before = limited.get_conserved_quantities()[iron_index]
+        assign(limited, {
+            path: value + dt_seconds * limited_rates[index[path]]
+            for path, value in particle.items()
+        })
+        limited.getRates(dt_seconds)
+        after = limited.get_conserved_quantities()[iron_index]
+        if not np.isclose(after, before, rtol=1.0e-12, atol=1.0e-18):
+            raise AssertionError(f"{label}: total Fe changed by {after - before:.3e}")
+
+    particle = isolated.copy()
+    particle.update({"pom_large/si": 1.01e-10, "sil/si": 1.0e-10})
+    stress_scales["DSI"] = run_stress(
+        "detrital-silica donor", particle, "dsi", (("pom_large/si", 1.0e-10),)
+    )
+
+    dt_seconds = 172800.0
+    for model in (limited, raw):
+        model.dependencies["maximum_time_step"].value = dt_seconds
+    particle = isolated.copy()
+    particle.update({"pom_large/cal": 1.0e-8, "dic/c": 1.0e-3, "tal/tal": 0.0})
+    stress_scales["CAL"] = run_stress(
+        "calcite donor", particle, "cal", (("pom_large/cal", 0.0),)
+    )
+    particle = isolated.copy()
+    particle.update({"pom_large/ara": 1.0e-8, "dic/c": 1.0e-3, "tal/tal": 0.0})
+    stress_scales["ARA"] = run_stress(
+        "aragonite donor", particle, "ara", (("pom_large/ara", 0.0),)
+    )
+
+    dt_seconds = ENVIRONMENT["maximum_time_step"]
+    for model in (limited, raw):
+        model.dependencies["maximum_time_step"].value = dt_seconds
+
+    print(
+        "PASS joint bgcnul limiter and Fe-rich remineralisation "
+        f"(P={depleted_scales['po4']:.3g}, N={depleted_scales['din']:.3g}, "
+        f"Fe={depleted_scales['fe']:.3g}; "
+        + ", ".join(f"{name}={value:.3g}" for name, value in stress_scales.items())
+        + ")"
+    )
+
+
+def check_pom_column_limiter(library: Path) -> None:
+    transported = (
+        ("POC", "pom_small/c", "sediment/sed_poc", 0.0, 1.0e-8),
+        ("GOC", "pom_large/c", "sediment/sed_goc", 0.0, 1.0e-8),
+        ("HOC", "pom_huge/c", "sediment/sed_hoc", 1.0e-10, 1.0e-8),
+        ("GON", "pom_large/n", "sediment/sed_gon", 0.0, 1.0e-9),
+        ("SFE", "pom_small/fe", "sediment/sed_sfe", 0.0, 1.0e-12),
+        ("BFE", "pom_large/fe", "sediment/sed_bfe", 0.0, 1.0e-12),
+        ("UFE", "pom_huge/fe", "sediment/sed_ufe", 1.0e-15, 1.0e-13),
+        ("DSI", "pom_large/si", "sediment/sed_dsi", 1.0e-10, 1.7e-10),
+        ("CAL", "pom_large/cal", "sediment/sed_cal", 0.0, 1.0e-8),
+        ("ARA", "pom_large/ara", "sediment/sed_ara", 0.0, 1.0e-8),
+    )
+
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        sink_config = yaml.safe_load(stream)
+    for name in ("rn_grabac", "rn_remdsi", "rn_lyscal", "rn_lysara"):
+        sink_config["instances"]["sediment"]["parameters"][name] = 0.0
+    still_config = copy.deepcopy(sink_config)
+    for name in ("pom_small", "pom_large", "pom_huge"):
+        still_config["instances"][name]["parameters"]["ws"] = 0.0
+
+    sink = pyfabm.Model(sink_config, libname=str(library))
+    still = pyfabm.Model(still_config, libname=str(library))
+    configure(sink)
+    configure(still)
+    paths = [variable.path for variable in sink.state_variables]
+    values = {variable.path: float(variable.value) for variable in sink.state_variables}
+    organic = PHYTOPLANKTON + ZOOPLANKTON + (
+        "doc", "pom_small", "pom_large", "pom_huge", "bacteria", "sediment",
+    )
+    for path in values:
+        if path.split("/", 1)[0] in organic:
+            values[path] = 0.0
+    values.update(
+        {
+            "din/n": 1.0e-2,
+            "po4/p": 1.0e-3,
+            "fer/fe": 1.0e-13,
+            "sil/si": 1.0e-3,
+            "oxy/oxy": 2.0e-4,
+            **{water_path: initial for _, water_path, _, _, initial in transported},
+        }
+    )
+
+    rates = []
+    for model in (sink, still):
+        for variable in model.state_variables:
+            variable.value = values[variable.path]
+        by_path = dict(
+            zip((variable.path for variable in model.state_variables), model.getRates(0.0))
+        )
+        rates.append(by_path)
+
+    dt = ENVIRONMENT["maximum_time_step"]
+    bottom_fluxes = {}
+    for label, water_path, sediment_path, floor, _ in transported:
+        updated = values[water_path] + dt * rates[0][water_path]
+        tolerance = max(1.0e-24, max(floor, values[water_path]) * 1.0e-10)
+        if updated < floor - tolerance:
+            raise AssertionError(
+                f"combined {label} biology+sinking reaches {updated:.3e} below {floor:.3e}"
+            )
+
+        water_loss = -(rates[0][water_path] - rates[1][water_path])
+        sediment_gain = rates[0][sediment_path] - rates[1][sediment_path]
+        expected_gain = water_loss * ENVIRONMENT["cell_thickness"] * 1000.0
+        if water_loss <= 0.0 or not np.isclose(
+            sediment_gain, expected_gain, rtol=1.0e-13, atol=1.0e-24
+        ):
+            raise AssertionError(
+                f"limited bottom {label} flux is not paired: "
+                f"water={expected_gain:.3e}, sediment={sediment_gain:.3e}"
+            )
+        bottom_fluxes[label] = sediment_gain
+
+    print(
+        "PASS all particle elements preserve floors and exact bottom pairing "
+        + "(" + ", ".join(f"{name}={flux:.3e}" for name, flux in bottom_fluxes.items()) + ")"
+    )
 
 
 def run_reference(library: Path):
@@ -386,6 +904,49 @@ def check_conservation(library: Path) -> None:
     )
 
 
+def check_positivity_limiter(library: Path) -> None:
+    state = np.array([1.0, 0.0])
+    source = np.array([-2.0, 2.0])
+    substep = positivity_preserving_timestep(
+        1.0, (("transfer", state, source, None),)
+    )
+    updated = state + substep * source
+    if np.any(updated < 0.0) or not np.isclose(updated.sum(), state.sum()):
+        raise AssertionError("positivity limiter does not preserve a paired transfer")
+
+    model = pyfabm.Model(
+        str(ROOT / "testcases/fabm_0d.yaml"), libname=str(library)
+    )
+    configure(model)
+    full_substeps, full_limited = integrate_positive_euler(model)
+
+    model = pyfabm.Model(
+        str(ROOT / "testcases/0d_conservation/fabm.yaml"), libname=str(library)
+    )
+    configure(model)
+    model.getRates(0.0)
+    initial = model.get_conserved_quantities().copy()
+    closed_substeps, closed_limited = integrate_positive_euler(model)
+    model.getRates(30.0 * 86400.0)
+    final = model.get_conserved_quantities()
+    relative = (final - initial) / np.abs(initial)
+    errors = dict(zip((quantity.name for quantity in model.conserved_quantities), relative))
+    for name in ("total_carbon", "total_phosphorus", "total_silicate", "total_iron"):
+        if abs(errors[name]) > 1.0e-12:
+            raise AssertionError(
+                f"positivity-limited Euler {name} drift is {errors[name]:.3e}"
+            )
+
+    print(
+        "PASS repair-free positivity limiter "
+        f"(full: {full_limited} limited steps/{full_substeps} substeps; "
+        f"closed: {closed_limited}/{closed_substeps}; "
+        f"C={errors['total_carbon']:+.2e}, "
+        f"P={errors['total_phosphorus']:+.2e}, "
+        f"Si={errors['total_silicate']:+.2e}, Fe={errors['total_iron']:+.2e})"
+    )
+
+
 def check_pisces(library: Path) -> None:
     with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
         config = yaml.safe_load(stream)
@@ -399,6 +960,43 @@ def check_pisces(library: Path) -> None:
     if rates.size != 53 or not np.isfinite(rates).all():
         raise AssertionError("PISCES backend returned invalid rates")
     print("PASS PISCES iron backend starts with finite rates")
+
+
+def check_coastal_iron(library: Path) -> None:
+    """Coastal release of iron, as in NEMO PlankTOM trcini_planktom.F90:258-366."""
+    rn_sedfer = parse_namelist(NAMELIST)["rn_sedfer"][0]
+
+    def fer_rate(depth: float, fraction: float | None) -> float:
+        model = pyfabm.Model(str(ROOT / "testcases/fabm_0d.yaml"), libname=str(library))
+        if fraction is not None:
+            # optional input: it must be provided before the model starts
+            model.dependencies["iron/coastal_sediment_fraction"].value = fraction
+        configure(model)
+        model.dependencies["depth"].value = depth
+        paths = [variable.path for variable in model.state_variables]
+        return float(model.getRates(0.0)[paths.index("fer/fe")])
+
+    def depth_factor(depth: float) -> float:
+        expide = min(8.0, (depth / 500.0) ** -1.5)
+        denitide = -0.9543 + 0.7662 * math.log(expide) - 0.235 * math.log(expide) ** 2
+        return math.exp(denitide) / 0.6858
+
+    for depth, fraction in ((5.0, 1.0), (1000.0, 1.0), (1000.0, 0.25)):
+        actual = fer_rate(depth, fraction) - fer_rate(depth, None)
+        expected = (
+            rn_sedfer * fraction * depth_factor(depth) / ENVIRONMENT["cell_thickness"] / 86400.0
+        )
+        if not math.isclose(actual, expected, rel_tol=1.0e-9):
+            raise AssertionError(
+                f"coastal iron release at {depth} m with fraction {fraction}: "
+                f"{actual:.6e} mol Fe L-1 s-1, expected {expected:.6e}"
+            )
+    if fer_rate(5.0, 0.0) != fer_rate(5.0, None):
+        raise AssertionError("a cell without sea floor must release no iron")
+    print(
+        "PASS coastal release of iron follows rn_sedfer, sea-floor fraction and depth "
+        f"(1.0 at 5 m, {depth_factor(1000.0):.4f} at 1000 m)"
+    )
 
 
 def check_host(host: Path | None) -> None:
@@ -458,9 +1056,13 @@ def main() -> int:
     check_namelist_translation()
     check_configs(library)
     check_grazing_vector_validation(library)
+    check_bgcnul(library)
+    check_pom_column_limiter(library)
     check_reference(library)
     check_conservation(library)
+    check_positivity_limiter(library)
     check_pisces(library)
+    check_coastal_iron(library)
     if args.skip_host:
         print("SKIP host smoke test (--skip-host)")
     else:

@@ -4,7 +4,8 @@
 !
 ! Wraps uea_iron::iron_scavenging_redistribution and applies dissolved/
 ! particulate Fe transfers directly. It also owns the joint bacterial +
-! chemistry Fe limiter and atmospheric dissolved-Fe surface input.
+! chemistry Fe limiter, atmospheric dissolved-Fe surface input and the
+! coastal release of iron from the sea floor.
 !
 ! Ligand profile (lat x depth) is computed locally from rn_lig* parameters,
 ! mirroring NEMO PlankTOM trcini_planktom.F90:732-743. The pisces-only
@@ -16,6 +17,7 @@ module uea_iron_planktom
 
    use fabm_types
    use uea_shared, only: rday, rtrn, ntracer, total_zoo_fe_regen, &
+                         total_iron_nonproduction_tendency, &
                          jpfer, jppoc, jpgoc, jphoc, jpcal, jpdsi
    use uea_iron,   only: iron_scavenging_redistribution, limit_iron_fluxes
 
@@ -30,6 +32,7 @@ module uea_iron_planktom
       type (type_state_variable_id) :: id_sfe, id_bfe, id_ufe
 
       type (type_dependency_id)            :: id_temp, id_depth
+      type (type_dependency_id)            :: id_cell_thickness, id_coastal_fraction
       type (type_dependency_id)            :: id_bac_ubafer, id_bac_rbafer, id_zoo_fe_regen
       type (type_global_dependency_id)      :: id_max_dt
       type (type_horizontal_dependency_id) :: id_lat
@@ -41,8 +44,10 @@ module uea_iron_planktom
       type (type_diagnostic_variable_id) :: id_dy_sfe_coll, id_dy_bfe_coll, id_dy_ufe_coll
       type (type_diagnostic_variable_id) :: id_fe3, id_fel1
       type (type_diagnostic_variable_id) :: id_ligfer
+      type (type_diagnostic_variable_id) :: id_sedfer
+      type (type_diagnostic_variable_id) :: id_fer_nonproduction
 
-      real(rk) :: rn_scofer, rn_scmfer
+      real(rk) :: rn_sedfer, rn_scofer, rn_scmfer
       real(rk) :: rn_ligfrn, rn_ligfrs, rn_ligdpn, rn_ligdps, rn_liglat
       real(rk) :: iron_source, default_maximum_time_step
    contains
@@ -80,6 +85,10 @@ contains
       call self%register_dependency(self%id_zoo_fe_regen, total_zoo_fe_regen)
       call self%register_dependency(self%id_iron_deposition, 'iron_deposition_flux', 'mol Fe m-2 s-1', &
          'dissolved iron deposition flux from atmospheric dust', required=.false.)
+      call self%register_dependency(self%id_cell_thickness, standard_variables%cell_thickness)
+      call self%register_dependency(self%id_coastal_fraction, 'coastal_sediment_fraction', '1', &
+         'sea-floor area in the cell as a fraction of cell area (bathy in NEMO bathy.orca.nc)', &
+         required=.false.)
 
       call self%register_diagnostic_variable(self%id_xscave,        'xscave',        'mol Fe L-1 d-1', &
          'total Fe scavenging loss from dissolved pool')
@@ -102,7 +111,14 @@ contains
       call self%register_diagnostic_variable(self%id_fe3,    'fe3',    'mol Fe L-1', 'free Fe3+ (zero in PlankTOM baseline)')
       call self%register_diagnostic_variable(self%id_fel1,   'fel1',   'mol Fe L-1', 'ligand-bound Fe (zero in PlankTOM baseline)')
       call self%register_diagnostic_variable(self%id_ligfer, 'ligfer', 'mol Fe L-1', 'local iron-binding ligand concentration')
+      call self%register_diagnostic_variable(self%id_sedfer, 'sedfer', 'mol Fe L-1 d-1', &
+         'coastal release of iron from the sea floor')
+      call self%register_diagnostic_variable(self%id_fer_nonproduction, 'fer_nonproduction', &
+         'mol Fe L-1 d-1', 'dissolved iron tendency excluding phytoplankton production uptake')
+      call self%add_to_aggregate_variable(total_iron_nonproduction_tendency, self%id_fer_nonproduction)
 
+      call self%get_parameter(self%rn_sedfer, 'rn_sedfer', 'mol L-1 m d-1', &
+         'coastal release of iron per unit sea-floor area', default=1.0e-11_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_scofer, 'rn_scofer', 'd-1 umol-1 L', &
          'organic-particle scavenging rate constant', default=3.0e-3_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_scmfer, 'rn_scmfer', 'd-1', &
@@ -140,6 +156,7 @@ contains
       real(rk) :: ubafer, rbafer, zoo_fe_regen
       real(rk) :: fer_extra_loss, fer_photolysis_gain
       real(rk) :: max_dt, limiter_dt_days, dy_fer
+      real(rk) :: coastal_fraction, cell_thickness, expide, denitide, sedfer
       real(rk) :: tr_local(ntracer)
 
       if (self%id_max_dt%global_index /= -1) then
@@ -195,6 +212,20 @@ contains
 
          dy_fer = rbafer - ubafer - xscave
          dy_fer = max(dy_fer, -(fer - 1.0e-13_rk) / limiter_dt_days)
+
+         ! Coastal release of iron (NEMO PlankTOM trcini_planktom.F90:258-366):
+         ! rn_sedfer per unit sea-floor area, at full strength down to 125 m and
+         ! decreasing below. It enters the budget like depfer in NEMO's bgcnul.
+         sedfer = 0.0_rk
+         if (_AVAILABLE_(self%id_coastal_fraction)) then
+            _GET_(self%id_coastal_fraction, coastal_fraction)
+            _GET_(self%id_cell_thickness, cell_thickness)
+            expide   = min(8.0_rk, (max(depth_val, rtrn) / 500.0_rk)**(-1.5_rk))
+            denitide = -0.9543_rk + 0.7662_rk * log(expide) - 0.235_rk * log(expide)**2
+            sedfer   = self%rn_sedfer * max(coastal_fraction, 0.0_rk) * exp(denitide) / 0.6858_rk &
+                       / max(cell_thickness, rtrn)
+         end if
+         dy_fer = dy_fer + sedfer
          _ADD_SOURCE_(self%id_fer, dy_fer / rday)
          _ADD_SOURCE_(self%id_sfe, xscave_to_sfe / rday)
          _ADD_SOURCE_(self%id_bfe, xscave_to_bfe / rday)
@@ -212,6 +243,8 @@ contains
          _SET_DIAGNOSTIC_(self%id_fe3,    0.0_rk)
          _SET_DIAGNOSTIC_(self%id_fel1,   0.0_rk)
          _SET_DIAGNOSTIC_(self%id_ligfer, ligfer)
+         _SET_DIAGNOSTIC_(self%id_sedfer, sedfer)
+         _SET_DIAGNOSTIC_(self%id_fer_nonproduction, dy_fer)
       _LOOP_END_
    end subroutine do
 
