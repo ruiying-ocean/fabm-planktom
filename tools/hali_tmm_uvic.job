@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH -J planktom-tmm
-#SBATCH -t 08:00:00
+#SBATCH -t 1-00:00:00
 #SBATCH --nodes=1
 #SBATCH --ntasks=32
 #SBATCH --mem=48G
@@ -21,10 +21,11 @@
 #                  BiogeochemData/PlankTOM_{RIVER,BATHY,INIT}_UVic.nc and
 #                  BiogeochemData/MERRA2_DUST.MONTHLY_UVic.raw.nc
 #   RUNDIR         where output, restart and log files go (~/scratch/planktom_tmm/spinup)
-#   SPINUP_YEARS   50   years with SPINUP_STEP (14400 s); means over
-#                       SPINUP_MEAN_DAYS (1800, five years)
-#   SEGMENT_YEARS  10   length of one spin-up segment
-#   FINAL_YEARS    5    years with FINAL_STEP (7200 s); monthly means
+#   SPINUP_YEARS   200  years with SPINUP_STEP (14400 s); means over
+#                       SPINUP_MEAN_DAYS (7200, twenty years)
+#   SEGMENT_YEARS  20   length of one spin-up segment; choose it so that the
+#                       averaging period fits in a whole number of times
+#   FINAL_YEARS    5    further years with FINAL_STEP (7200 s); monthly means
 #
 # Once, beforehand: install fabmos with this repository as its UEA institute into
 # that environment (README, "Using fabmos/TMM"). The fabmos version must have the
@@ -34,11 +35,11 @@ REPO=${SLURM_SUBMIT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}
 ENV_BIN=${ENV_BIN:-$HOME/miniforge3/envs/fabmos/bin}
 DOMAIN=${DOMAIN:-$HOME/scratch/UVicOSUpicdefault}
 RUNDIR=${RUNDIR:-$HOME/scratch/planktom_tmm/spinup}
-SPINUP_YEARS=${SPINUP_YEARS:-50}
-SEGMENT_YEARS=${SEGMENT_YEARS:-10}
+SPINUP_YEARS=${SPINUP_YEARS:-200}
+SEGMENT_YEARS=${SEGMENT_YEARS:-20}
 FINAL_YEARS=${FINAL_YEARS:-5}
 SPINUP_STEP=${SPINUP_STEP:-14400}
-SPINUP_MEAN_DAYS=${SPINUP_MEAN_DAYS:-1800}
+SPINUP_MEAN_DAYS=${SPINUP_MEAN_DAYS:-7200}
 FINAL_STEP=${FINAL_STEP:-7200}
 NTASKS=${SLURM_NTASKS:-8}
 
