@@ -49,6 +49,13 @@ for path in "$ENV_BIN/python" "$ENV_BIN/mpiexec" "$REPO/tools/run_tmm_uvic.py" \
   [ -e "$path" ] || { echo "missing: $path" >&2; exit 1; }
 done
 mkdir -p "$RUNDIR" && cd "$RUNDIR" || exit 1
+# Open MPI keeps its session directory under TMPDIR. /tmp on a compute node can be
+# full ("PMIx ... unable to create the desired directory"), so use memory instead.
+if [ -n "${SLURM_JOB_ID:-}" ]; then
+  job_tmp=/dev/shm/$USER.$SLURM_JOB_ID
+  mkdir -p "$job_tmp" && export TMPDIR=$job_tmp
+  trap 'rm -rf "$job_tmp"' EXIT
+fi
 echo "host $(hostname), partition ${SLURM_JOB_PARTITION:-none}, $NTASKS tasks," \
   "$(git -C "$REPO" log -1 --oneline), $(date)"
 
