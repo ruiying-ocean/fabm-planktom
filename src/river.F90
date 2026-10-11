@@ -18,6 +18,8 @@
 !   * river DIC adds 1:1 to alkalinity (bicarbonate alkalinity).
 !   * river DOC carries iron at ferat3 (mol Fe per mol DOC), in addition to
 !     the direct river Fe channel.
+!   * river POC carries iron at ferat3 into small particulate Fe
+!     (bgcbio.F90:491, deppoc*ferat3 on SFE).
 
 module uea_planktom_river
 
@@ -29,7 +31,7 @@ module uea_planktom_river
 
    type, extends(type_base_model), public :: type_uea_planktom_river
       type (type_state_variable_id) :: id_dic, id_tal, id_doc, id_poc
-      type (type_state_variable_id) :: id_din, id_po4, id_sil, id_fer
+      type (type_state_variable_id) :: id_din, id_po4, id_sil, id_fer, id_sfe
       type (type_horizontal_dependency_id) :: id_river_dic, id_river_doc, id_river_poc
       type (type_horizontal_dependency_id) :: id_river_din, id_river_po4, id_river_sil, id_river_fer
       type (type_surface_diagnostic_variable_id) :: id_dic_flux, id_doc_flux, id_poc_flux
@@ -94,6 +96,7 @@ contains
       call self%register_state_dependency(self%id_po4, 'po4', 'mol P L-1',  'phosphate')
       call self%register_state_dependency(self%id_sil, 'sil', 'mol Si L-1', 'silicate')
       call self%register_state_dependency(self%id_fer, 'fer', 'mol Fe L-1', 'dissolved iron')
+      call self%register_state_dependency(self%id_sfe, 'sfe', 'mol Fe L-1', 'small particulate iron')
 
       call self%register_diagnostic_variable(self%id_dic_flux, 'dic_river_flux', 'mol C m-2 s-1',  &
          'scaled river DIC flux', source=source_do_surface)
@@ -146,6 +149,8 @@ contains
          _ADD_SURFACE_FLUX_(self%id_po4, f_po4    * surface_flux_conv)
          _ADD_SURFACE_FLUX_(self%id_sil, f_sil    * surface_flux_conv)
          _ADD_SURFACE_FLUX_(self%id_fer, fe_total * surface_flux_conv)
+         ! POC-borne iron, mirroring bgcbio.F90:491
+         _ADD_SURFACE_FLUX_(self%id_sfe, self%ferat3 * f_poc * surface_flux_conv)
 
          _SET_SURFACE_DIAGNOSTIC_(self%id_dic_flux, f_dic)
          _SET_SURFACE_DIAGNOSTIC_(self%id_doc_flux, f_doc)
