@@ -23,7 +23,7 @@
 !                  on prey Chl. Diatom BSi: -graze_dia*(si/c) on dia_si and
 !                  +graze_dia*(si/c) on dsi (graze-driven BSi loss to detrital).
 !                  GON: -graze_goc * redfield_nc (Redfield-N closure for GOC graze).
-!   inorganic    : reszoo_c + grarem*sigma → DIC + alknut*TAL + redfield_nc DIN
+!   inorganic    : reszoo_c + grarem*sigma → DIC - alknut*TAL + redfield_nc DIN
 !                  + redfield_pc PO4 + ferat3 Fe; (1-sigma)*grarem → DOC.
 !                  rato2c*(1-nitrfac)*(reszoo+grarem*sigma) → -OXY (aerobic).
 !                  0.8*rato2c*nitrfac*(reszoo+grarem*sigma) → -DIN (denitr) and
@@ -596,7 +596,7 @@ contains
          dy_din = regen * redfield_nc - denitr_rate * regen
          dy_po4 = regen * redfield_pc
          dy_oxy = -rato2c * regen * aerobic_frac
-         dy_tal = alknut * regen + denitr_rate * regen
+         dy_tal = -alknut * regen + denitr_rate * regen
          dy_fer = grafer + reszoo_c * self%ferat3
 
          ! ---- Calcite from grazing coc ----

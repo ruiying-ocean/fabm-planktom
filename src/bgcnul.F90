@@ -941,7 +941,7 @@ contains
             _ADD_SOURCE_(self%id_din, dregen * (redfield_nc - denitr_rate) / rday)
             _ADD_SOURCE_(self%id_po4, dregen * redfield_pc / rday)
             _ADD_SOURCE_(self%id_oxy, -rato2c * aerobic_frac * dregen / rday)
-            _ADD_SOURCE_(self%id_tal, (alknut + denitr_rate) * dregen / rday)
+            _ADD_SOURCE_(self%id_tal, (-alknut + denitr_rate) * dregen / rday)
             _ADD_SOURCE_(self%id_fer, (dgrafer + dres * zoo_ferat3(j)) / rday)
 
             dgraze = graze_final(jcoc, j) - graze_raw(jcoc, j)
