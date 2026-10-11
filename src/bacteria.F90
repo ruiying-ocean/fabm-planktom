@@ -24,7 +24,7 @@ contains
       real(rk), intent(out) :: bactge, resbac, ubafer, rbafer, consum_total
       real(rk), intent(out), optional :: remgon
 
-      real(rk) :: o2fac, remik_doc, remik_part, denom_bac, demand_fe, avail_fe, eff_demand_fe
+      real(rk) :: o2fac, remik_doc, remik_part, denom_bac, demand_fe, avail_fe
 
       o2fac = (oxy + 3.0e-6_rk) / (10.0e-6_rk + oxy + rtrn)
       remik_doc = rn_grabac * tgf_bac * o2fac * bac
@@ -40,20 +40,18 @@ contains
       if (present(remgon)) remgon = remik_part * rn_gbagon * gon / (denom_bac + rtrn)
 
       bactge = max(0.0_rk, rn_ggebac - rn_ggtbac * temp)
+      ! NEMO bgcsnk.F90:197-213: Fe demand at the unlimited GGE minus particle
+      ! Fe supply; the shortfall is taken from dissolved Fe at Michaelis-Menten
+      ! efficiency, and GGE drops to what particle + dissolved supply sustains.
+      ! The limited bac Fe gain bactge*ferat3*sum(rem) then equals
+      ! ubafer + particle supply exactly, so implicit bac Fe stays conservative.
       demand_fe = bactge * ferat3 * (remdoc + rempoc + remgoc + remhoc)
-      avail_fe = remsfe + rembfe + remufe + fer / (fer + rn_kmfbac + rtrn) * demand_fe
-      if (demand_fe > minfer) bactge = min(bactge, avail_fe / max(demand_fe, minfer))
-      bactge = max(bactge, 0.0_rk)
+      avail_fe = remsfe + rembfe + remufe
+      ubafer = max((demand_fe - avail_fe) * fer / (fer + rn_kmfbac + rtrn), 0.0_rk)
+      bactge = min(bactge, (ubafer + avail_fe) / max(ferat3 * (remdoc + rempoc + remgoc + remhoc), minfer))
       resbac = rn_resbac * (rn_retbac ** temp) * max(bac - 1.0e-10_rk, 0.0_rk)
-      ! Compute Fe transfers from the POST-CLAMP demand. With implicit bac Fe
-      ! registered in total_iron at ferat3 (Phase 2 PISCES convention), the bac
-      ! biomass gains exactly ferat3 * bac_growth = eff_demand_fe each step.
-      ! Setting ubafer/rbafer so the explicit drains match this keeps total_iron
-      ! conservative for the bacterial pathway.
-      eff_demand_fe = bactge * ferat3 * (remdoc + rempoc + remgoc + remhoc)
-      ubafer = max(eff_demand_fe - (remsfe + rembfe + remufe), 0.0_rk)
       ! Respiration also releases the Fe carried by the lost bacterial biomass.
-      rbafer = max(-(eff_demand_fe - (remsfe + rembfe + remufe)), 0.0_rk) + resbac * ferat3
+      rbafer = max(avail_fe - demand_fe, 0.0_rk) + resbac * ferat3
       consum_total = (1.0_rk - bactge) * (remdoc + rempoc + remgoc + remhoc) + resbac / 3.0_rk
    end subroutine bacterial_remineralisation
 
