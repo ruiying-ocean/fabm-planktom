@@ -50,7 +50,8 @@ contains
       ubafer = max((demand_fe - avail_fe) * fer / (fer + rn_kmfbac + rtrn), 0.0_rk)
       bactge = min(bactge, (ubafer + avail_fe) / max(ferat3 * (remdoc + rempoc + remgoc + remhoc), minfer))
       resbac = rn_resbac * (rn_retbac ** temp) * max(bac - 1.0e-10_rk, 0.0_rk)
-      ! Respiration also releases the Fe carried by the lost bacterial biomass.
+      ! Respiration also releases the Fe carried by the lost bacterial biomass
+      ! (ln_bacfer in NEMO PlankTOM bgcbio.F90; always on here).
       rbafer = max(avail_fe - demand_fe, 0.0_rk) + resbac * ferat3
       consum_total = (1.0_rk - bactge) * (remdoc + rempoc + remgoc + remhoc) + resbac / 3.0_rk
    end subroutine bacterial_remineralisation

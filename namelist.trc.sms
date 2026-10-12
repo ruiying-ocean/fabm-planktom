@@ -64,14 +64,14 @@
    rn_sedfer =    1.e-11 ,   ! coastal release of iron (mol/L)
    rn_scofer =     3.0e-3 ,  ! scavenging rate of iron
    rn_scmfer =     0.0e-3 ,  ! minimum scavenging rate of iron
+   rn_scaveff =    0.0 ,     ! fraction of scavenged iron kept on the organic particles that scavenged it, 0 = all lost
    rn_ligfrn =     0.8e-9 ,  ! ligand concentration of iron in the north (mol/L)
    rn_liglat =    40.,       ! North boundary of Southern Ocean used to differentiate ligand concentration (degree South)
    rn_ligdpn =    100.,       ! depth at which iron concentration starts to be restored to ligand concentration (m) in the North
    rn_ligdps =    300.,       ! depth at which iron concentration starts to be restored to ligand concentration (m) in the South
    rn_ligfrs =    0.5e-9 ,  ! ligand concentration of iron in the Southern Ocean (mol/L)
-   rn_ligmin =    0.4e-9 ,  ! minimum ligand concentration applied as a surface floor (mol/L)
-   rn_scaveff =   0.0 ,     ! fraction of scavenged Fe retained on sinking particles (0=original/lost; >0 recoverable at depth)
-   ln_scavlim =   .false. , ! give biological Fe uptake priority over scavenging
+   rn_ligmin =    0.0 ,     ! minimum ligand concentration of iron, 0 = no ligand above rn_ligdpn/rn_ligdps (mol/L)
+   ln_bacfer =   .true. ,   ! close the iron budget of bacteria (respired and surplus iron return to dissolved iron); always closed in the FABM port
 /
 !
 !-----------------------------------------------------------------------

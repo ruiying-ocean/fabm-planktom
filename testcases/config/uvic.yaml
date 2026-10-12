@@ -19,3 +19,10 @@ instances:
       # Bacteria stay below the floor at every depth, so the floor sets the
       # particle remineralisation rate (see commit 59952be)
       rn_rembac: 2.0e-07
+  iron:
+    parameters:
+      # Without a minimum, all iron above rn_ligdpn/rn_ligdps is free and scavenged
+      rn_ligmin: 4.0e-10
+      # POC, GOC and HOC keep the iron they scavenge, as in Aumont & Bopp (2006).
+      # Only what opal and calcite scavenge is lost
+      rn_scaveff: 1.0

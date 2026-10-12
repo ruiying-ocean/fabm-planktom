@@ -44,7 +44,6 @@ module uea_iron_planktom
 
       real(rk) :: rn_sedfer, rn_scofer, rn_scmfer, rn_scaveff
       real(rk) :: rn_ligfrn, rn_ligfrs, rn_ligdpn, rn_ligdps, rn_liglat, rn_ligmin
-      logical  :: ln_scavlim
       real(rk) :: iron_source, default_maximum_time_step
    contains
       procedure :: initialize
@@ -122,10 +121,8 @@ contains
       call self%get_parameter(self%rn_scmfer, 'rn_scmfer', 'd-1', &
          'constant minimum scavenging rate', default=0.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_scaveff, 'rn_scaveff', '1', &
-         'fraction of scavenged iron retained on large sinking particles (0: all lost)', &
+         'fraction of scavenged iron kept on the organic particles that scavenged it (0: all lost)', &
          default=0.0_rk, minimum=0.0_rk, maximum=1.0_rk)
-      call self%get_parameter(self%ln_scavlim, 'ln_scavlim', '', &
-         'give bacterial iron uptake priority over scavenging', default=.false.)
       call self%get_parameter(self%rn_ligfrn, 'rn_ligfrn', 'mol L-1', &
          'subsurface iron-binding ligand concentration north of rn_liglat', &
          default=0.8e-9_rk, minimum=0.0_rk)
@@ -215,7 +212,7 @@ contains
          fer_extra_loss = 0.0_rk
          call limit_iron_fluxes(fer, limiter_dt_days, zoo_fe_regen, rbafer, ubafer, &
             xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe, &
-            fer_extra_loss, self%ln_scavlim)
+            fer_extra_loss)
 
          dy_fer = rbafer - ubafer - xscave
          dy_fer = max(dy_fer, -(fer - 1.0e-13_rk) / limiter_dt_days)

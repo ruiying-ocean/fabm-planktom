@@ -308,9 +308,12 @@ def check_namelist_translation() -> None:
         check("aggregation", field, namelist[field][0])
     for field in (
         "rn_sedfer", "rn_scofer", "rn_scmfer", "rn_ligfrn", "rn_ligfrs", "rn_ligdpn", "rn_ligdps", "rn_liglat",
-        "rn_ligmin", "rn_scaveff", "ln_scavlim",
+        "rn_ligmin", "rn_scaveff",
     ):
         check("iron", field, namelist[field][0])
+    # no switch in the port: bacteria always return respired and surplus iron
+    if not namelist["ln_bacfer"][0]:
+        raise AssertionError("ln_bacfer must be .true.: the port always closes the iron budget of bacteria")
     for field in ("rn_lyoco3", "rn_lyscal", "rn_lysara"):
         check("caco3_dissolution", field, namelist[field][0])
     check("silica_dissolution", "rn_remdsi", namelist["rn_remdsi"][0])
@@ -985,6 +988,37 @@ def check_positivity_limiter(library: Path) -> None:
 
 
 
+def check_scavenging_retention(library: Path) -> None:
+    """rn_scaveff keeps iron on the organic particle that scavenged it (NEMO PlankTOM bgcsnk.F90)."""
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        config = yaml.safe_load(stream)
+    config["instances"]["iron"]["parameters"]["rn_scaveff"] = 0.5
+    model = pyfabm.Model(config, libname=str(library))
+    fluxes = {
+        name: model.findDiagnosticVariable(f"iron/{name}")
+        for name in ("xscave", "xscave_to_sfe", "xscave_to_bfe", "xscave_to_ufe")
+    }
+    for variable in fluxes.values():
+        variable.save = True
+    configure(model)
+    model.getRates(0.0)
+    state = {variable.path: float(variable.value) for variable in model.state_variables}
+    organic = {"sfe": state["pom_small/c"], "bfe": state["pom_large/c"], "ufe": state["pom_huge/c"]}
+    mineral = state["pom_large/cal"] + state["pom_large/si"]
+    xscave = float(fluxes["xscave"].value)
+    if min(xscave, mineral, *organic.values()) <= 0.0:
+        raise AssertionError("scavenging retention needs iron scavenged by every particle type")
+    # rn_scmfer is 0, so every particle scavenges in proportion to its concentration
+    for pool, carbon in organic.items():
+        actual = float(fluxes[f"xscave_to_{pool}"].value)
+        expected = 0.5 * xscave * carbon / (sum(organic.values()) + mineral)
+        if not math.isclose(actual, expected, rel_tol=1.0e-12):
+            raise AssertionError(
+                f"scavenged iron kept on {pool}: {actual:.6e} mol Fe L-1 d-1, expected {expected:.6e}"
+            )
+    print("PASS rn_scaveff keeps scavenged iron on POC, GOC and HOC; the opal and calcite share is lost")
+
+
 def check_coastal_iron(library: Path) -> None:
     """Coastal release of iron, as in NEMO PlankTOM trcini_planktom.F90:258-366."""
     rn_sedfer = parse_namelist(NAMELIST)["rn_sedfer"][0]
@@ -1085,6 +1119,7 @@ def main() -> int:
     check_reference(library)
     check_conservation(library)
     check_positivity_limiter(library)
+    check_scavenging_retention(library)
     check_coastal_iron(library)
     if args.skip_host:
         print("SKIP host smoke test (--skip-host)")
