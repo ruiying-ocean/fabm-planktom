@@ -41,7 +41,6 @@ The full configuration contains the original 43 pelagic state variables plus
 | `uea/aggregation_planktom` | DOC/POC/GOC aggregation and particle-Fe transfers |
 | `uea/silica_dissolution_planktom` | Water-column DSi dissolution |
 | `uea/iron_planktom` | Baseline ligand/scavenging Fe chemistry |
-| `uea/iron_pisces` | Optional PISCES-style Fe chemistry |
 | `uea/carbonate_planktom` | Carbonate speciation and CO2 exchange |
 | `uea/oxygen_planktom` | O2 air-sea exchange |
 | `uea/caco3_dissolution_planktom` | Calcite and aragonite dissolution |
@@ -162,26 +161,12 @@ The namelist also contains controls for DMS, N2O, C14, foraminifera,
 host-side diagnostics, sedimentary Fe release, and variable GOC sinking that
 are outside the currently implemented FABM model set.
 
-## Using a different iron backend
+## Iron chemistry
 
-The biology is independent of the Fe chemistry implementation. Replace:
+`uea/iron_planktom` is the only iron chemistry; it follows NEMO PlankTOM's
+ligand-controlled scavenging scheme.
 
-```yaml
-iron:
-  model: uea/iron_planktom
-```
-
-with:
-
-```yaml
-iron:
-  model: uea/iron_pisces
-```
-
-and supply the PISCES parameters. Both backends declare the same default
-couplings to `fer`, particle Fe, `bacteria/ubafer`, and `bacteria/rbafer`.
-
-Constant atmospheric dissolved Fe is configured on the selected iron instance:
+Constant atmospheric dissolved Fe is configured on the iron instance:
 
 ```yaml
 iron:

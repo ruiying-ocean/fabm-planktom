@@ -63,11 +63,11 @@ contains
    end subroutine iron_scavenging_redistribution
 
    subroutine limit_iron_fluxes(fer, limiter_dt_days, zoo_fe_regen, rbafer, ubafer, &
-      xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe, fer_extra_loss, fer_photolysis_gain)
+      xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe, fer_extra_loss)
       ! Joint dissolved-Fe limiter formerly owned by uea/planktom. Bacterial
       ! uptake and chemistry losses are scaled together against dissolved Fe
-      ! plus bacterial, photolytic, and zooplankton regeneration.
-      real(rk), intent(in)    :: fer, limiter_dt_days, zoo_fe_regen, rbafer, fer_photolysis_gain
+      ! plus bacterial and zooplankton regeneration.
+      real(rk), intent(in)    :: fer, limiter_dt_days, zoo_fe_regen, rbafer
       real(rk), intent(inout) :: ubafer, xscave
       real(rk), intent(inout) :: xscave_to_sfe, xscave_to_bfe, xscave_to_ufe
       real(rk), intent(inout) :: fer_extra_loss
@@ -76,7 +76,7 @@ contains
 
       nutrient_demand = ubafer + xscave + fer_extra_loss
       nutrient_available = max(0.0_rk, (fer - 1.0e-13_rk) / max(limiter_dt_days, rtrn) &
-         + rbafer + fer_photolysis_gain + zoo_fe_regen)
+         + rbafer + zoo_fe_regen)
       if (nutrient_demand > nutrient_available) then
          limiter_scale = max(0.0_rk, min(1.0_rk, nutrient_available / (nutrient_demand + rtrn)))
          ubafer = ubafer * limiter_scale

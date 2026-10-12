@@ -313,9 +313,6 @@ bgcnul:
   iron_scavenge_sfe: iron/xscave_to_sfe
   iron_scavenge_bfe: iron/xscave_to_bfe
   iron_scavenge_ufe: iron/xscave_to_ufe
-  iron_collision_sfe: iron/dy_sfe_coll
-  iron_collision_bfe: iron/dy_bfe_coll
-  iron_collision_ufe: iron/dy_ufe_coll
 pro:
   poc_c: pom_small/c
   goc_c: pom_large/c

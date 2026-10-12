@@ -76,7 +76,7 @@ module uea_bgcnul
       type (type_dependency_id) :: id_bac_bactge, id_bac_resbac, id_bac_denitr, id_bac_ferat3
       type (type_dependency_id) :: id_xagg, id_xaggfe, id_xaggdoc, id_xaggdoc2, id_si_remin
       type (type_dependency_id) :: id_cal_diss, id_ara_diss
-      type (type_dependency_id) :: id_iron_scavenge(npom), id_iron_collision(npom)
+      type (type_dependency_id) :: id_iron_scavenge(npom)
 
       type (type_dependency_id) :: id_po4_nonproduction, id_din_nonproduction
       type (type_dependency_id) :: id_iron_nonproduction
@@ -327,13 +327,8 @@ contains
          call self%register_dependency(self%id_iron_scavenge(i), &
             'iron_scavenge_' // trim(pom_fe_tags(i)), 'mol Fe L-1 d-1', &
             trim(pom_fe_tags(i)) // ' source from iron scavenging')
-         call self%register_dependency(self%id_iron_collision(i), &
-            'iron_collision_' // trim(pom_fe_tags(i)), 'mol Fe L-1 d-1', &
-            trim(pom_fe_tags(i)) // ' net tendency from iron-particle collisions')
          call self%request_coupling(self%id_iron_scavenge(i), &
             'iron/xscave_to_' // trim(pom_fe_tags(i)))
-         call self%request_coupling(self%id_iron_collision(i), &
-            'iron/dy_' // trim(pom_fe_tags(i)) // '_coll')
       end do
       call self%request_coupling(self%id_fix_from_din, 'fix/fix_from_din')
       call self%request_coupling(self%id_coc_prcaca, 'coc/prcaca')
@@ -543,8 +538,6 @@ contains
             pom_c(i) = max(pom_c(i), 0.0_rk)
             pom_fe(i) = max(pom_fe(i), 0.0_rk)
             _GET_(self%id_iron_scavenge(i), iron_external(i))
-            _GET_(self%id_iron_collision(i), candidate)
-            iron_external(i) = iron_external(i) + candidate
          end do
 
          _GET_(self%id_coc_prcaca, coc_prcaca)

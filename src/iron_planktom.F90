@@ -8,10 +8,7 @@
 ! coastal release of iron from the sea floor.
 !
 ! Ligand profile (lat x depth) is computed locally from rn_lig* parameters,
-! mirroring NEMO PlankTOM trcini_planktom.F90:732-743. The pisces-only
-! diagnostic channels (fer_extra_loss, fer_photolysis_gain, dy_*_coll, fe3,
-! fel1) are registered and always zero, so the consumer side does not need
-! a backend-aware switch.
+! mirroring NEMO PlankTOM trcini_planktom.F90:732-743.
 
 module uea_iron_planktom
 
@@ -40,9 +37,7 @@ module uea_iron_planktom
 
       type (type_diagnostic_variable_id) :: id_xscave
       type (type_diagnostic_variable_id) :: id_xscave_to_sfe, id_xscave_to_bfe, id_xscave_to_ufe
-      type (type_diagnostic_variable_id) :: id_fer_extra_loss, id_fer_photolysis_gain
-      type (type_diagnostic_variable_id) :: id_dy_sfe_coll, id_dy_bfe_coll, id_dy_ufe_coll
-      type (type_diagnostic_variable_id) :: id_fe3, id_fel1
+      type (type_diagnostic_variable_id) :: id_fer_extra_loss
       type (type_diagnostic_variable_id) :: id_ligfer
       type (type_diagnostic_variable_id) :: id_sedfer
       type (type_diagnostic_variable_id) :: id_fer_nonproduction
@@ -112,16 +107,6 @@ contains
          'Fe scavenging redistributed to UFE')
       call self%register_diagnostic_variable(self%id_fer_extra_loss,      'fer_extra_loss',      'mol Fe L-1 d-1', &
          'irreversible Fe loss (precipitation + coastal scavenging; zero in PlankTOM baseline)')
-      call self%register_diagnostic_variable(self%id_fer_photolysis_gain, 'fer_photolysis_gain', 'mol Fe L-1 d-1', &
-         'photolytic Fe return to dissolved pool (zero in PlankTOM baseline)')
-      call self%register_diagnostic_variable(self%id_dy_sfe_coll, 'dy_sfe_coll', 'mol Fe L-1 d-1', &
-         'colloidal pumping to SFE (zero in PlankTOM baseline)')
-      call self%register_diagnostic_variable(self%id_dy_bfe_coll, 'dy_bfe_coll', 'mol Fe L-1 d-1', &
-         'colloidal pumping to BFE (zero in PlankTOM baseline)')
-      call self%register_diagnostic_variable(self%id_dy_ufe_coll, 'dy_ufe_coll', 'mol Fe L-1 d-1', &
-         'colloidal pumping to UFE (zero in PlankTOM baseline)')
-      call self%register_diagnostic_variable(self%id_fe3,    'fe3',    'mol Fe L-1', 'free Fe3+ (zero in PlankTOM baseline)')
-      call self%register_diagnostic_variable(self%id_fel1,   'fel1',   'mol Fe L-1', 'ligand-bound Fe (zero in PlankTOM baseline)')
       call self%register_diagnostic_variable(self%id_ligfer, 'ligfer', 'mol Fe L-1', 'local iron-binding ligand concentration')
       call self%register_diagnostic_variable(self%id_sedfer, 'sedfer', 'mol Fe L-1 d-1', &
          'coastal release of iron from the sea floor')
@@ -166,7 +151,7 @@ contains
       real(rk) :: maxlig, ligz, ligfer
       real(rk) :: xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe
       real(rk) :: ubafer, rbafer, zoo_fe_regen
-      real(rk) :: fer_extra_loss, fer_photolysis_gain
+      real(rk) :: fer_extra_loss
       real(rk) :: max_dt, limiter_dt_days, dy_fer
       real(rk) :: coastal_fraction, cell_thickness, expide, denitide, sedfer
       real(rk) :: tr_local(ntracer)
@@ -217,10 +202,9 @@ contains
          _GET_(self%id_bac_rbafer, rbafer)
          _GET_(self%id_zoo_fe_regen, zoo_fe_regen)
          fer_extra_loss = 0.0_rk
-         fer_photolysis_gain = 0.0_rk
          call limit_iron_fluxes(fer, limiter_dt_days, zoo_fe_regen, rbafer, ubafer, &
             xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe, &
-            fer_extra_loss, fer_photolysis_gain)
+            fer_extra_loss)
 
          dy_fer = rbafer - ubafer - xscave
          dy_fer = max(dy_fer, -(fer - 1.0e-13_rk) / limiter_dt_days)
@@ -248,12 +232,6 @@ contains
          _SET_DIAGNOSTIC_(self%id_xscave_to_bfe, xscave_to_bfe)
          _SET_DIAGNOSTIC_(self%id_xscave_to_ufe, xscave_to_ufe)
          _SET_DIAGNOSTIC_(self%id_fer_extra_loss,      0.0_rk)
-         _SET_DIAGNOSTIC_(self%id_fer_photolysis_gain, 0.0_rk)
-         _SET_DIAGNOSTIC_(self%id_dy_sfe_coll, 0.0_rk)
-         _SET_DIAGNOSTIC_(self%id_dy_bfe_coll, 0.0_rk)
-         _SET_DIAGNOSTIC_(self%id_dy_ufe_coll, 0.0_rk)
-         _SET_DIAGNOSTIC_(self%id_fe3,    0.0_rk)
-         _SET_DIAGNOSTIC_(self%id_fel1,   0.0_rk)
          _SET_DIAGNOSTIC_(self%id_ligfer, ligfer)
          _SET_DIAGNOSTIC_(self%id_sedfer, sedfer)
          _SET_DIAGNOSTIC_(self%id_fer_nonproduction, dy_fer)

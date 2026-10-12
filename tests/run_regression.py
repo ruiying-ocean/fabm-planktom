@@ -981,19 +981,6 @@ def check_positivity_limiter(library: Path) -> None:
     )
 
 
-def check_pisces(library: Path) -> None:
-    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
-        config = yaml.safe_load(stream)
-    iron = config["instances"]["iron"]
-    iron["model"] = "uea/iron_pisces"
-    iron["parameters"] = {"iron_source": 0.0, "default_maximum_time_step": 7200.0}
-    model = pyfabm.Model(config, libname=str(library))
-    configure(model)
-    rates = model.getRates(0.0)
-    if rates.size != 53 or not np.isfinite(rates).all():
-        raise AssertionError("PISCES backend returned invalid rates")
-    print("PASS PISCES iron backend starts with finite rates")
-
 
 def check_coastal_iron(library: Path) -> None:
     """Coastal release of iron, as in NEMO PlankTOM trcini_planktom.F90:258-366."""
@@ -1095,7 +1082,6 @@ def main() -> int:
     check_reference(library)
     check_conservation(library)
     check_positivity_limiter(library)
-    check_pisces(library)
     check_coastal_iron(library)
     if args.skip_host:
         print("SKIP host smoke test (--skip-host)")
