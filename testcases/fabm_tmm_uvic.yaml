@@ -1061,7 +1061,7 @@ instances:
       rn_kmfbac: 2.5e-09
       rn_resbac: 0.008
       rn_retbac: 1.1
-      rn_rembac: 6.5e-07
+      rn_rembac: 2.0e-07
       rn_gbadoc: 0.088
       rn_gbapoc: 8.76
       rn_gbagoc: 8.76
