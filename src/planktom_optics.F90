@@ -68,6 +68,8 @@ contains
             default=krd_default(i), minimum=0.0_rk)
          call self%register_dependency(self%id_chl(i), 'chl_' // tag(i), 'g Chl L-1', &
             trim(long(i)) // ' chlorophyll')
+         ! Default coupling to the standard PlankTOM instance; fabm.yaml can override it.
+         call self%request_coupling(self%id_chl(i), tag(i) // '/ch')
       end do
 
       call self%register_dependency(self%id_e3t_n, standard_variables%cell_thickness)

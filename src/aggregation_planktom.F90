@@ -42,6 +42,13 @@ contains
       call self%register_state_dependency(self%id_gon, 'gon', 'mol N L-1',  'nitrogen in large particulate organic matter')
       call self%register_state_dependency(self%id_sfe, 'sfe', 'mol Fe L-1', 'iron in small particulate organic matter')
       call self%register_state_dependency(self%id_bfe, 'bfe', 'mol Fe L-1', 'iron in large particulate organic matter')
+      ! Default couplings to the standard PlankTOM instances; fabm.yaml can override them.
+      call self%request_coupling(self%id_doc, 'doc/c')
+      call self%request_coupling(self%id_poc, 'pom_small/c')
+      call self%request_coupling(self%id_goc, 'pom_large/c')
+      call self%request_coupling(self%id_gon, 'pom_large/n')
+      call self%request_coupling(self%id_sfe, 'pom_small/fe')
+      call self%request_coupling(self%id_bfe, 'pom_large/fe')
 
       call self%register_diagnostic_variable(self%id_xagg, 'xagg', 'mol C L-1 d-1', &
          'POC->GOC aggregation rate')

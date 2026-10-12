@@ -11,8 +11,8 @@
 !   produces_aragonite  pte: implicit aragonite on biomass at ratio rn_pteara,
 !                       written to/from DIC/TAL/ara at growth/resp.
 !   fecal_size_class    fecal-pellet target (0 = pom_small, 1 = pom_large,
-!                       2 = pom_huge). Only one of pom_small / pom_large /
-!                       pom_huge state-deps is wired in YAML per instance.
+!                       2 = pom_huge). It selects the particle instance that
+!                       fec_c / fec_fe / fec_n couple to by default.
 !
 ! Per-instance state: c (mol C L-1). Fe and N are implicit (carried on c at
 ! ferat3 and redfield_nc).
@@ -131,6 +131,15 @@ module uea_zooplankton
 
    character(len=3), parameter :: phy_codes(6) = [character(len=3) :: &
       'dia', 'mix', 'coc', 'pic', 'pha', 'fix']
+
+   ! Default coupling targets: the carbon pool of each prey, and the particle
+   ! instance for each fecal_size_class. A coupling in fabm.yaml overrides them.
+   character(len=12), parameter :: food_targets(nfood) = [character(len=12) :: &
+      'pom_small/c', 'pom_large/c', 'pom_huge/c', 'bacteria/bac', &
+      'pro/c', 'pte/c', 'mes/c', 'gel/c', 'cru/c', &
+      'dia/c', 'mix/c', 'coc/c', 'pic/c', 'pha/c', 'fix/c']
+   character(len=9), parameter :: pom_instances(0:2) = [character(len=9) :: &
+      'pom_small', 'pom_large', 'pom_huge']
 
    character(len=*), parameter :: zero_food_vector = &
       '0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0'
@@ -304,17 +313,23 @@ contains
          call self%register_state_dependency(self%id_prey_c(ifood), &
             trim(food_codes(ifood)) // '_c', 'mol C L-1', &
             trim(food_codes(ifood)) // ' prey carbon')
+         call self%request_coupling(self%id_prey_c(ifood), trim(food_targets(ifood)))
       end do
 
       call self%register_state_dependency(self%id_sfe, 'sfe', 'mol Fe L-1', 'iron in small POM (poc)')
       call self%register_state_dependency(self%id_bfe, 'bfe', 'mol Fe L-1', 'iron in large POM (goc)')
       call self%register_state_dependency(self%id_ufe, 'ufe', 'mol Fe L-1', 'iron in huge POM (hoc)')
+      call self%request_coupling(self%id_sfe, 'pom_small/fe')
+      call self%request_coupling(self%id_bfe, 'pom_large/fe')
+      call self%request_coupling(self%id_ufe, 'pom_huge/fe')
 
       do i = 1, 6
          call self%register_state_dependency(self%id_phy_fe(i), trim(phy_codes(i)) // '_fe', &
             'mol Fe L-1', trim(phy_codes(i)) // ' iron')
          call self%register_state_dependency(self%id_phy_ch(i), trim(phy_codes(i)) // '_ch', &
             'g Chl L-1', trim(phy_codes(i)) // ' chlorophyll')
+         call self%request_coupling(self%id_phy_fe(i), trim(phy_codes(i)) // '/fe')
+         call self%request_coupling(self%id_phy_ch(i), trim(phy_codes(i)) // '/ch')
       end do
 
       call self%register_state_dependency(self%id_dia_si, 'dia_si', 'mol Si L-1', 'diatom biogenic silica')
@@ -322,6 +337,11 @@ contains
       call self%register_state_dependency(self%id_gon,    'gon',    'mol N L-1',  'nitrogen in large POM')
       call self%register_state_dependency(self%id_cal,    'cal',    'mol C L-1',  'calcite')
       call self%register_state_dependency(self%id_ara,    'ara',    'mol C L-1',  'aragonite')
+      call self%request_coupling(self%id_dia_si, 'dia/si')
+      call self%request_coupling(self%id_dsi,    'pom_large/si')
+      call self%request_coupling(self%id_gon,    'pom_large/n')
+      call self%request_coupling(self%id_cal,    'pom_large/cal')
+      call self%request_coupling(self%id_ara,    'pom_large/ara')
 
       ! ----- Dissolved-pool state-deps -----
       call self%register_state_dependency(self%id_din, 'din', 'mol N L-1',  'dissolved inorganic nitrogen')
@@ -333,15 +353,23 @@ contains
          standard_variable=standard_variables%mole_concentration_of_dissolved_inorganic_carbon)
       call self%register_state_dependency(self%id_tal, &
          standard_variable=standard_variables%alkalinity_expressed_as_mole_equivalent)
+      call self%request_coupling(self%id_din, 'din/n')
+      call self%request_coupling(self%id_po4, 'po4/p')
+      call self%request_coupling(self%id_fer, 'fer/fe')
+      call self%request_coupling(self%id_oxy, 'oxy/oxy')
+      call self%request_coupling(self%id_doc, 'doc/c')
 
       ! ----- Fecal-pellet target -----
       call self%register_state_dependency(self%id_fec_c, 'fec_c', 'mol C L-1', &
          'fecal-pellet carbon target')
       call self%register_state_dependency(self%id_fec_fe, 'fec_fe', 'mol Fe L-1', &
          'fecal-pellet iron target')
+      call self%request_coupling(self%id_fec_c,  trim(pom_instances(self%fecal_size_class)) // '/c')
+      call self%request_coupling(self%id_fec_fe, trim(pom_instances(self%fecal_size_class)) // '/fe')
       if (self%fecal_size_class == 1) then
          call self%register_state_dependency(self%id_fec_n, 'fec_n', 'mol N L-1', &
             'fecal-pellet nitrogen target (pom_large only)')
+         call self%request_coupling(self%id_fec_n, 'pom_large/n')
       end if
 
       ! ----- Macrozoo mortality target (pom_huge) -----
@@ -350,6 +378,8 @@ contains
             'closure-mortality carbon target (typically pom_huge)')
          call self%register_state_dependency(self%id_mort_fe, 'mort_fe', 'mol Fe L-1', &
             'closure-mortality iron target (typically pom_huge)')
+         call self%request_coupling(self%id_mort_c,  'pom_huge/c')
+         call self%request_coupling(self%id_mort_fe, 'pom_huge/fe')
       end if
 
       ! ----- Environment + cross-instance aggregates -----

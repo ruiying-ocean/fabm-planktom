@@ -55,19 +55,23 @@ terms. Cross-model transfers use FABM state dependencies and aggregate
 variables. The selected iron backend reads bacterial Fe demand and aggregated
 zooplankton Fe regeneration before applying the shared dissolved-Fe limiter.
 
-Optics is coupled directly to each phytoplankton instance:
+The models couple to the standard instance names (`din`, `pom_large`,
+`bacteria`, the PFT names and so on) by default, so a configuration lists only
+instances, parameters and initial values. Two kinds of coupling stay in the
+YAML. The three `uea/pom` instances name their `bgcnul` tendencies and sediment
+pools, because the generic particle model cannot know its size class. Each
+phytoplankton instance names its light source, because the 0D setups have no
+optics instance. A `coupling:` entry overrides any default, for example to use
+an instance with a different name. `tests/data/couplings.yaml` lists every
+default, and the regression suite checks it against the code.
+
+Optics reads the chlorophyll of every phytoplankton instance by default; each
+phytoplankton instance is pointed at its light field:
 
 ```yaml
 instances:
   optics:
     model: uea/planktom_optics
-    coupling:
-      chl_dia: dia/ch
-      chl_mix: mix/ch
-      chl_coc: coc/ch
-      chl_pic: pic/ch
-      chl_pha: pha/ch
-      chl_fix: fix/ch
 
   dia:
     model: uea/phytoplankton
@@ -132,7 +136,8 @@ PYTHONPATH=/path/to/FABM/src python tests/run_regression.py
 
 The script automatically finds `build-pyfabm/lib/libfabm_0d_uea`, checks that
 the generated configuration is current, loads all three canonical
-configurations, compares the complete 30-day hourly trajectory with the
+configurations, checks the models' default couplings against
+`tests/data/couplings.yaml`, compares the complete 30-day hourly trajectory with the
 versioned namelist-derived reference, checks closed-system conservation,
 starts the PISCES iron backend, and runs `build-uea-planktom/test_host` when
 present.
@@ -173,8 +178,8 @@ iron:
   model: uea/iron_pisces
 ```
 
-and supply the PISCES parameters while retaining the common couplings to
-`fer`, particle Fe, `bacteria/ubafer`, and `bacteria/rbafer`.
+and supply the PISCES parameters. Both backends declare the same default
+couplings to `fer`, particle Fe, `bacteria/ubafer`, and `bacteria/rbafer`.
 
 Constant atmospheric dissolved Fe is configured on the selected iron instance:
 

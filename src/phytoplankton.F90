@@ -210,7 +210,8 @@ contains
             scale_factor=1.0e6_rk)
       end if
 
-      ! Inorganic state dependencies (resolve to uea/tracer instances in YAML).
+      ! Inorganic state dependencies. They couple to the standard PlankTOM
+      ! instances by default; a coupling in fabm.yaml overrides that.
       call self%register_state_dependency(self%id_din, 'din', 'mol N L-1',  'dissolved inorganic nitrogen')
       call self%register_state_dependency(self%id_po4, 'po4', 'mol P L-1',  'phosphate')
       call self%register_state_dependency(self%id_fer, 'fer', 'mol Fe L-1', 'dissolved iron')
@@ -220,13 +221,21 @@ contains
       call self%register_state_dependency(self%id_tal, &
          standard_variable=standard_variables%alkalinity_expressed_as_mole_equivalent)
       call self%register_state_dependency(self%id_oxy, 'oxy', 'mol O2 L-1', 'oxygen')
+      call self%request_coupling(self%id_din, 'din/n')
+      call self%request_coupling(self%id_po4, 'po4/p')
+      call self%request_coupling(self%id_fer, 'fer/fe')
+      call self%request_coupling(self%id_doc, 'doc/c')
+      call self%request_coupling(self%id_oxy, 'oxy/oxy')
 
       if (self%diatom) then
          call self%register_state_dependency(self%id_sil, 'sil', 'mol Si L-1', 'silicate')
          call self%register_state_dependency(self%id_dsi, 'dsi', 'mol Si L-1', 'detrital silicate')
+         call self%request_coupling(self%id_sil, 'sil/si')
+         call self%request_coupling(self%id_dsi, 'pom_large/si')
       end if
       if (self%calcify) then
          call self%register_state_dependency(self%id_cal, 'cal', 'mol C L-1', 'calcite')
+         call self%request_coupling(self%id_cal, 'pom_large/cal')
       end if
 
       ! Environment

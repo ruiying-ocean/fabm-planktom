@@ -42,6 +42,8 @@ contains
       call self%register_implemented_routines((/source_do_surface/))
 
       call self%register_state_dependency(self%id_oxy, 'oxy', 'mol O2 L-1', 'dissolved oxygen')
+      ! Default coupling to the standard PlankTOM instance; fabm.yaml can override it.
+      call self%request_coupling(self%id_oxy, 'oxy/oxy')
 
       call self%register_dependency(self%id_temp, standard_variables%temperature, required=.false.)
       call self%register_dependency(self%id_salt, standard_variables%practical_salinity, required=.false.)

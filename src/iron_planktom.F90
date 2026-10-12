@@ -82,6 +82,18 @@ contains
          'bacterial Fe uptake from the dissolved pool')
       call self%register_dependency(self%id_bac_rbafer, 'bac_rbafer', 'mol Fe L-1 d-1', &
          'bacterial Fe regeneration to the dissolved pool')
+      ! Default couplings to the standard PlankTOM instances; fabm.yaml can override them.
+      call self%request_coupling(self%id_fer, 'fer/fe')
+      call self%request_coupling(self%id_poc, 'pom_small/c')
+      call self%request_coupling(self%id_goc, 'pom_large/c')
+      call self%request_coupling(self%id_hoc, 'pom_huge/c')
+      call self%request_coupling(self%id_dsi, 'pom_large/si')
+      call self%request_coupling(self%id_cal, 'pom_large/cal')
+      call self%request_coupling(self%id_sfe, 'pom_small/fe')
+      call self%request_coupling(self%id_bfe, 'pom_large/fe')
+      call self%request_coupling(self%id_ufe, 'pom_huge/fe')
+      call self%request_coupling(self%id_bac_ubafer, 'bacteria/ubafer')
+      call self%request_coupling(self%id_bac_rbafer, 'bacteria/rbafer')
       call self%register_dependency(self%id_zoo_fe_regen, total_zoo_fe_regen)
       call self%register_dependency(self%id_iron_deposition, 'iron_deposition_flux', 'mol Fe m-2 s-1', &
          'dissolved iron deposition flux from atmospheric dust', required=.false.)

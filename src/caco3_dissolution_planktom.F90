@@ -47,6 +47,13 @@ contains
 
       call self%register_dependency(self%id_omega_cal, 'omega_cal', '1', 'calcite saturation state')
       call self%register_dependency(self%id_omega_ara, 'omega_ara', '1', 'aragonite saturation state')
+      ! Default couplings to the standard PlankTOM instances; fabm.yaml can override them.
+      call self%request_coupling(self%id_cal, 'pom_large/cal')
+      call self%request_coupling(self%id_ara, 'pom_large/ara')
+      call self%request_coupling(self%id_dic, 'dic/c')
+      call self%request_coupling(self%id_tal, 'tal/tal')
+      call self%request_coupling(self%id_omega_cal, 'carbonate/omega_cal')
+      call self%request_coupling(self%id_omega_ara, 'carbonate/omega_ara')
 
       call self%register_diagnostic_variable(self%id_caco3_diss, 'caco3_diss', 'mol C L-1 d-1', &
          'CaCO3 dissolution')

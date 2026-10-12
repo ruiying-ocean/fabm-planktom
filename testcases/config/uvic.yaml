@@ -1,16 +1,6 @@
 instances:
   river:
     model: uea/river
-    coupling:
-      dic: dic/c
-      tal: tal/tal
-      doc: doc/c
-      poc: pom_small/c
-      din: din/n
-      po4: po4/p
-      sil: sil/si
-      fer: fer/fe
-      sfe: pom_small/fe
   doc:
     initialization:
       # Near the level the model settles at. From the 0-D value of 50 umol/L the

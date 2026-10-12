@@ -3,13 +3,6 @@ instances:
     model: uea/turbocline
   optics:
     model: uea/planktom_optics
-    coupling:
-      chl_dia: dia/ch
-      chl_mix: mix/ch
-      chl_coc: coc/ch
-      chl_pic: pic/ch
-      chl_pha: pha/ch
-      chl_fix: fix/ch
   avt:
     model: interior_constant
     parameters:

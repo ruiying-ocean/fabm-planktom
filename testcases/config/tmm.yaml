@@ -4,10 +4,6 @@ instances:
   wind:
   dust:
     model: uea/dust
-    coupling:
-      fer: fer/fe
-      sil: sil/si
-      po4: po4/p
   iron:
     parameters:
       # uea/dust supplies atmospheric Fe (rn_fersol); the namelist has no constant source

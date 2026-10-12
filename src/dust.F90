@@ -93,6 +93,10 @@ contains
       call self%register_state_dependency(self%id_fer, 'fer', 'mol Fe L-1', 'dissolved iron')
       call self%register_state_dependency(self%id_sil, 'sil', 'mol Si L-1', 'silicate')
       call self%register_state_dependency(self%id_po4, 'po4', 'mol P L-1', 'phosphate')
+      ! Default couplings to the standard PlankTOM instances; fabm.yaml can override them.
+      call self%request_coupling(self%id_fer, 'fer/fe')
+      call self%request_coupling(self%id_sil, 'sil/si')
+      call self%request_coupling(self%id_po4, 'po4/p')
 
       call self%register_diagnostic_variable(self%id_fe_dust_flux, 'fe_dust_flux', 'mol Fe m-2 s-1', &
          'surface Fe flux from atmospheric dust', source=source_do_surface)

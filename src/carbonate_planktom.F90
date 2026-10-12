@@ -52,6 +52,9 @@ contains
 
       call self%register_state_dependency(self%id_dic, 'dic', 'mol C L-1', 'dissolved inorganic carbon')
       call self%register_state_dependency(self%id_tal, 'tal', 'mol eq L-1', 'total alkalinity')
+      ! Default couplings to the standard PlankTOM instances; fabm.yaml can override them.
+      call self%request_coupling(self%id_dic, 'dic/c')
+      call self%request_coupling(self%id_tal, 'tal/tal')
 
       call self%register_dependency(self%id_temp, standard_variables%temperature, required=.false.)
       call self%register_dependency(self%id_salt, standard_variables%practical_salinity, required=.false.)

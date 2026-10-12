@@ -40,6 +40,10 @@ module uea_bgcnul
       [character(len=3) :: 'poc', 'goc', 'hoc']
    character(len=3), parameter :: pom_fe_tags(npom) = &
       [character(len=3) :: 'sfe', 'bfe', 'ufe']
+   ! Instances that the particle dependencies couple to by default. Every
+   ! default coupling below can be overridden in fabm.yaml.
+   character(len=9), parameter :: pom_instances(npom) = &
+      [character(len=9) :: 'pom_small', 'pom_large', 'pom_huge']
    integer, parameter :: fecal_class(nzoo) = [1, 2, 2, 3, 3]
 
    type, extends(type_base_model), public :: type_uea_bgcnul
@@ -125,6 +129,16 @@ contains
          call self%register_dependency(self%id_phy_din_nonproduction(i), &
             trim(pft_tags(i)) // '_din_nonproduction', 'mol N L-1 d-1', &
             trim(pft_tags(i)) // ' raw respiration-driven DIN tendency')
+         call self%request_coupling(self%id_phy_c(i), trim(pft_tags(i)) // '/c')
+         call self%request_coupling(self%id_phy_fe(i), trim(pft_tags(i)) // '/fe')
+         call self%request_coupling(self%id_phy_ch(i), trim(pft_tags(i)) // '/ch')
+         call self%request_coupling(self%id_growth_c(i), trim(pft_tags(i)) // '/growth_c')
+         call self%request_coupling(self%id_growth_fe(i), trim(pft_tags(i)) // '/growth_fe')
+         call self%request_coupling(self%id_growth_chl(i), trim(pft_tags(i)) // '/growth_chl')
+         call self%request_coupling(self%id_docphy(i), trim(pft_tags(i)) // '/docphy')
+         call self%request_coupling(self%id_resp_c(i), trim(pft_tags(i)) // '/resp_c')
+         call self%request_coupling(self%id_phy_din_nonproduction(i), &
+            trim(pft_tags(i)) // '/din_nonproduction')
 
          call self%register_diagnostic_variable(self%id_scale_phy(i), &
             'scale_phy_' // trim(pft_tags(i)), '1', &
@@ -138,6 +152,8 @@ contains
             call self%register_dependency(self%id_zoo_graze(i, j), &
                trim(zoo_tags(j)) // '_graze_' // trim(food_tags(i)), &
                'mol C L-1 d-1', trim(zoo_tags(j)) // ' raw grazing on ' // trim(food_tags(i)))
+            call self%request_coupling(self%id_zoo_graze(i, j), &
+               trim(zoo_tags(j)) // '/graze_' // trim(food_tags(i)))
          end do
          call self%register_dependency(self%id_zoo_grazoc(j), trim(zoo_tags(j)) // '_grazoc', &
             'mol C L-1 d-1', trim(zoo_tags(j)) // ' raw total carbon ingestion')
@@ -168,6 +184,22 @@ contains
          call self%register_dependency(self%id_zoo_din_nonproduction(j), &
             trim(zoo_tags(j)) // '_din_nonproduction', 'mol N L-1 d-1', &
             trim(zoo_tags(j)) // ' raw regeneration-driven DIN tendency')
+         call self%request_coupling(self%id_zoo_c(j), trim(zoo_tags(j)) // '/c')
+         call self%request_coupling(self%id_zoo_grazoc(j), trim(zoo_tags(j)) // '/grazoc')
+         call self%request_coupling(self%id_zoo_grazof(j), trim(zoo_tags(j)) // '/grazof')
+         call self%request_coupling(self%id_zoo_mgezoo(j), trim(zoo_tags(j)) // '/mgezoo')
+         call self%request_coupling(self%id_zoo_reszoo(j), trim(zoo_tags(j)) // '/reszoo')
+         call self%request_coupling(self%id_zoo_tor(j), trim(zoo_tags(j)) // '/tor')
+         call self%request_coupling(self%id_zoo_ggezoo(j), trim(zoo_tags(j)) // '/ggezoo')
+         call self%request_coupling(self%id_zoo_sigzoo(j), trim(zoo_tags(j)) // '/sigzoo')
+         call self%request_coupling(self%id_zoo_unazoo(j), trim(zoo_tags(j)) // '/unazoo')
+         call self%request_coupling(self%id_zoo_ferat3(j), trim(zoo_tags(j)) // '/ferat3')
+         call self%request_coupling(self%id_zoo_pteara(j), trim(zoo_tags(j)) // '/pteara')
+         call self%request_coupling(self%id_zoo_disara(j), trim(zoo_tags(j)) // '/disara')
+         call self%request_coupling(self%id_zoo_coccal(j), trim(zoo_tags(j)) // '/coccal')
+         call self%request_coupling(self%id_zoo_discal(j), trim(zoo_tags(j)) // '/discal')
+         call self%request_coupling(self%id_zoo_din_nonproduction(j), &
+            trim(zoo_tags(j)) // '/din_nonproduction')
 
          call self%register_diagnostic_variable(self%id_scale_zoo(j), &
             'scale_zoo_' // trim(zoo_tags(j)), '1', trim(zoo_tags(j)) // ' joint loss scale')
@@ -178,6 +210,8 @@ contains
             'mol C L-1', trim(pom_tags(i)) // ' carbon')
          call self%register_state_dependency(self%id_pom_fe(i), trim(pom_tags(i)) // '_fe', &
             'mol Fe L-1', trim(pom_tags(i)) // ' iron')
+         call self%request_coupling(self%id_pom_c(i), trim(pom_instances(i)) // '/c')
+         call self%request_coupling(self%id_pom_fe(i), trim(pom_instances(i)) // '/fe')
          call self%register_diagnostic_variable(self%id_scale_pom_c(i), &
             'scale_' // trim(pom_tags(i)), '1', &
             trim(pom_tags(i)) // ' local biological-loss scale')
@@ -223,6 +257,20 @@ contains
       call self%register_state_dependency(self%id_dic, 'dic', 'mol C L-1', 'dissolved inorganic carbon')
       call self%register_state_dependency(self%id_tal, 'tal', 'mol eq L-1', 'total alkalinity')
       call self%register_state_dependency(self%id_oxy, 'oxy', 'mol O2 L-1', 'oxygen')
+      call self%request_coupling(self%id_gon, 'pom_large/n')
+      call self%request_coupling(self%id_bac, 'bacteria/bac')
+      call self%request_coupling(self%id_dia_si, 'dia/si')
+      call self%request_coupling(self%id_sil, 'sil/si')
+      call self%request_coupling(self%id_dsi, 'pom_large/si')
+      call self%request_coupling(self%id_cal, 'pom_large/cal')
+      call self%request_coupling(self%id_ara, 'pom_large/ara')
+      call self%request_coupling(self%id_din, 'din/n')
+      call self%request_coupling(self%id_po4, 'po4/p')
+      call self%request_coupling(self%id_fer, 'fer/fe')
+      call self%request_coupling(self%id_doc, 'doc/c')
+      call self%request_coupling(self%id_dic, 'dic/c')
+      call self%request_coupling(self%id_tal, 'tal/tal')
+      call self%request_coupling(self%id_oxy, 'oxy/oxy')
 
       call self%register_dependency(self%id_fix_from_din, 'fix_from_din', '1', &
          'fraction of diazotroph nitrogen demand supplied by DIN')
@@ -282,7 +330,36 @@ contains
          call self%register_dependency(self%id_iron_collision(i), &
             'iron_collision_' // trim(pom_fe_tags(i)), 'mol Fe L-1 d-1', &
             trim(pom_fe_tags(i)) // ' net tendency from iron-particle collisions')
+         call self%request_coupling(self%id_iron_scavenge(i), &
+            'iron/xscave_to_' // trim(pom_fe_tags(i)))
+         call self%request_coupling(self%id_iron_collision(i), &
+            'iron/dy_' // trim(pom_fe_tags(i)) // '_coll')
       end do
+      call self%request_coupling(self%id_fix_from_din, 'fix/fix_from_din')
+      call self%request_coupling(self%id_coc_prcaca, 'coc/prcaca')
+      call self%request_coupling(self%id_dia_si_uptake, 'dia/si_uptake')
+      call self%request_coupling(self%id_dia_bsi_resp_loss, 'dia/bsi_resp_loss')
+      call self%request_coupling(self%id_coc_loscal_resp, 'coc/loscal_resp')
+      call self%request_coupling(self%id_coc_discal, 'coc/discal')
+      call self%request_coupling(self%id_bac_remdoc, 'bacteria/remdoc')
+      call self%request_coupling(self%id_bac_rempoc, 'bacteria/rempoc')
+      call self%request_coupling(self%id_bac_remgoc, 'bacteria/remgoc')
+      call self%request_coupling(self%id_bac_remhoc, 'bacteria/remhoc')
+      call self%request_coupling(self%id_bac_remgon, 'bacteria/remgon')
+      call self%request_coupling(self%id_bac_remsfe, 'bacteria/remsfe')
+      call self%request_coupling(self%id_bac_rembfe, 'bacteria/rembfe')
+      call self%request_coupling(self%id_bac_remufe, 'bacteria/remufe')
+      call self%request_coupling(self%id_bac_bactge, 'bacteria/bactge')
+      call self%request_coupling(self%id_bac_resbac, 'bacteria/resbac')
+      call self%request_coupling(self%id_bac_denitr, 'bacteria/denitr')
+      call self%request_coupling(self%id_bac_ferat3, 'bacteria/ferat3')
+      call self%request_coupling(self%id_xagg, 'aggregation/xagg')
+      call self%request_coupling(self%id_xaggfe, 'aggregation/xaggfe')
+      call self%request_coupling(self%id_xaggdoc, 'aggregation/xaggdoc')
+      call self%request_coupling(self%id_xaggdoc2, 'aggregation/xaggdoc2')
+      call self%request_coupling(self%id_si_remin, 'silica_dissolution/si_remin')
+      call self%request_coupling(self%id_cal_diss, 'caco3_dissolution/cal_diss')
+      call self%request_coupling(self%id_ara_diss, 'caco3_dissolution/ara_diss')
 
       call self%register_dependency(self%id_po4_nonproduction, total_po4_nonproduction_tendency)
       call self%register_dependency(self%id_din_nonproduction, total_din_nonproduction_tendency)

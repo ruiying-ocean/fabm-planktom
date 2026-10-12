@@ -32,6 +32,9 @@ contains
 
       call self%register_state_dependency(self%id_dsi, 'dsi', 'mol Si L-1', 'detrital biogenic silica')
       call self%register_state_dependency(self%id_sil, 'sil', 'mol Si L-1', 'dissolved silicate')
+      ! Default couplings to the standard PlankTOM instances; fabm.yaml can override them.
+      call self%request_coupling(self%id_dsi, 'pom_large/si')
+      call self%request_coupling(self%id_sil, 'sil/si')
       call self%register_dependency(self%id_temp, standard_variables%temperature, required=.false.)
 
       call self%register_diagnostic_variable(self%id_si_remin, 'si_remin', 'mol Si L-1 d-1', &

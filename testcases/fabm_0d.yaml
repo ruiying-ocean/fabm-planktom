@@ -87,14 +87,6 @@ instances:
       fe: 4.3e-13
       ch: 3.0e-8
       si: 6.5e-9
-    coupling:
-      din: din/n
-      po4: po4/p
-      fer: fer/fe
-      doc: doc/c
-      oxy: oxy/oxy
-      sil: sil/si
-      dsi: pom_large/si
   mix:
     model: uea/phytoplankton
     parameters:
@@ -120,12 +112,6 @@ instances:
       c: 5.0e-8
       fe: 4.3e-13
       ch: 2.25e-8
-    coupling:
-      din: din/n
-      po4: po4/p
-      fer: fer/fe
-      doc: doc/c
-      oxy: oxy/oxy
   coc:
     model: uea/phytoplankton
     parameters:
@@ -154,13 +140,6 @@ instances:
       c: 5.0e-8
       fe: 4.3e-13
       ch: 1.75e-8
-    coupling:
-      din: din/n
-      po4: po4/p
-      fer: fer/fe
-      doc: doc/c
-      oxy: oxy/oxy
-      cal: pom_large/cal
   pic:
     model: uea/phytoplankton
     parameters:
@@ -186,12 +165,6 @@ instances:
       c: 5.0e-8
       fe: 4.3e-13
       ch: 1.0e-8
-    coupling:
-      din: din/n
-      po4: po4/p
-      fer: fer/fe
-      doc: doc/c
-      oxy: oxy/oxy
   pha:
     model: uea/phytoplankton
     parameters:
@@ -217,12 +190,6 @@ instances:
       c: 5.0e-8
       fe: 4.3e-13
       ch: 3.0e-8
-    coupling:
-      din: din/n
-      po4: po4/p
-      fer: fer/fe
-      doc: doc/c
-      oxy: oxy/oxy
   fix:
     model: uea/phytoplankton
     parameters:
@@ -250,274 +217,12 @@ instances:
       c: 5.0e-8
       fe: 4.3e-13
       ch: 1.0e-8
-    coupling:
-      din: din/n
-      po4: po4/p
-      fer: fer/fe
-      doc: doc/c
-      oxy: oxy/oxy
   # Joint PlankTOM resource limiter. Process instances publish raw rates;
   # this coordinator adds limited-minus-raw paired corrections.
   bgcnul:
     model: uea/bgcnul
     parameters:
       default_maximum_time_step: 7200.0
-    coupling:
-      din: din/n
-      po4: po4/p
-      fer: fer/fe
-      doc: doc/c
-      dic: dic/c
-      tal: tal/tal
-      oxy: oxy/oxy
-      dia_c: dia/c
-      dia_fe: dia/fe
-      dia_ch: dia/ch
-      mix_c: mix/c
-      mix_fe: mix/fe
-      mix_ch: mix/ch
-      coc_c: coc/c
-      coc_fe: coc/fe
-      coc_ch: coc/ch
-      pic_c: pic/c
-      pic_fe: pic/fe
-      pic_ch: pic/ch
-      pha_c: pha/c
-      pha_fe: pha/fe
-      pha_ch: pha/ch
-      fix_c: fix/c
-      fix_fe: fix/fe
-      fix_ch: fix/ch
-      dia_growth_c: dia/growth_c
-      dia_growth_fe: dia/growth_fe
-      dia_growth_chl: dia/growth_chl
-      dia_docphy: dia/docphy
-      mix_growth_c: mix/growth_c
-      mix_growth_fe: mix/growth_fe
-      mix_growth_chl: mix/growth_chl
-      mix_docphy: mix/docphy
-      coc_growth_c: coc/growth_c
-      coc_growth_fe: coc/growth_fe
-      coc_growth_chl: coc/growth_chl
-      coc_docphy: coc/docphy
-      pic_growth_c: pic/growth_c
-      pic_growth_fe: pic/growth_fe
-      pic_growth_chl: pic/growth_chl
-      pic_docphy: pic/docphy
-      pha_growth_c: pha/growth_c
-      pha_growth_fe: pha/growth_fe
-      pha_growth_chl: pha/growth_chl
-      pha_docphy: pha/docphy
-      fix_growth_c: fix/growth_c
-      fix_growth_fe: fix/growth_fe
-      fix_growth_chl: fix/growth_chl
-      fix_docphy: fix/docphy
-      fix_from_din: fix/fix_from_din
-      coc_prcaca: coc/prcaca
-      sil: sil/si
-      pro_c: pro/c
-      pte_c: pte/c
-      mes_c: mes/c
-      gel_c: gel/c
-      cru_c: cru/c
-      bac_c: bacteria/bac
-      poc_c: pom_small/c
-      poc_fe: pom_small/fe
-      goc_c: pom_large/c
-      goc_fe: pom_large/fe
-      hoc_c: pom_huge/c
-      hoc_fe: pom_huge/fe
-      gon: pom_large/n
-      dia_si: dia/si
-      dsi: pom_large/si
-      cal: pom_large/cal
-      ara: pom_large/ara
-      dia_resp_c: dia/resp_c
-      dia_din_nonproduction: dia/din_nonproduction
-      mix_resp_c: mix/resp_c
-      mix_din_nonproduction: mix/din_nonproduction
-      coc_resp_c: coc/resp_c
-      coc_din_nonproduction: coc/din_nonproduction
-      pic_resp_c: pic/resp_c
-      pic_din_nonproduction: pic/din_nonproduction
-      pha_resp_c: pha/resp_c
-      pha_din_nonproduction: pha/din_nonproduction
-      fix_resp_c: fix/resp_c
-      fix_din_nonproduction: fix/din_nonproduction
-      dia_si_uptake: dia/si_uptake
-      dia_bsi_resp_loss: dia/bsi_resp_loss
-      coc_loscal_resp: coc/loscal_resp
-      coc_discal: coc/discal
-      pro_graze_poc: pro/graze_poc
-      pro_graze_goc: pro/graze_goc
-      pro_graze_hoc: pro/graze_hoc
-      pro_graze_bac: pro/graze_bac
-      pro_graze_pro: pro/graze_pro
-      pro_graze_pte: pro/graze_pte
-      pro_graze_mes: pro/graze_mes
-      pro_graze_gel: pro/graze_gel
-      pro_graze_cru: pro/graze_cru
-      pro_graze_dia: pro/graze_dia
-      pro_graze_mix: pro/graze_mix
-      pro_graze_coc: pro/graze_coc
-      pro_graze_pic: pro/graze_pic
-      pro_graze_pha: pro/graze_pha
-      pro_graze_fix: pro/graze_fix
-      pro_grazoc: pro/grazoc
-      pro_grazof: pro/grazof
-      pro_mgezoo: pro/mgezoo
-      pro_reszoo: pro/reszoo
-      pro_tor: pro/tor
-      pro_ggezoo: pro/ggezoo
-      pro_sigzoo: pro/sigzoo
-      pro_unazoo: pro/unazoo
-      pro_ferat3: pro/ferat3
-      pro_pteara: pro/pteara
-      pro_disara: pro/disara
-      pro_coccal: pro/coccal
-      pro_discal: pro/discal
-      pro_din_nonproduction: pro/din_nonproduction
-      pte_graze_poc: pte/graze_poc
-      pte_graze_goc: pte/graze_goc
-      pte_graze_hoc: pte/graze_hoc
-      pte_graze_bac: pte/graze_bac
-      pte_graze_pro: pte/graze_pro
-      pte_graze_pte: pte/graze_pte
-      pte_graze_mes: pte/graze_mes
-      pte_graze_gel: pte/graze_gel
-      pte_graze_cru: pte/graze_cru
-      pte_graze_dia: pte/graze_dia
-      pte_graze_mix: pte/graze_mix
-      pte_graze_coc: pte/graze_coc
-      pte_graze_pic: pte/graze_pic
-      pte_graze_pha: pte/graze_pha
-      pte_graze_fix: pte/graze_fix
-      pte_grazoc: pte/grazoc
-      pte_grazof: pte/grazof
-      pte_mgezoo: pte/mgezoo
-      pte_reszoo: pte/reszoo
-      pte_tor: pte/tor
-      pte_ggezoo: pte/ggezoo
-      pte_sigzoo: pte/sigzoo
-      pte_unazoo: pte/unazoo
-      pte_ferat3: pte/ferat3
-      pte_pteara: pte/pteara
-      pte_disara: pte/disara
-      pte_coccal: pte/coccal
-      pte_discal: pte/discal
-      pte_din_nonproduction: pte/din_nonproduction
-      mes_graze_poc: mes/graze_poc
-      mes_graze_goc: mes/graze_goc
-      mes_graze_hoc: mes/graze_hoc
-      mes_graze_bac: mes/graze_bac
-      mes_graze_pro: mes/graze_pro
-      mes_graze_pte: mes/graze_pte
-      mes_graze_mes: mes/graze_mes
-      mes_graze_gel: mes/graze_gel
-      mes_graze_cru: mes/graze_cru
-      mes_graze_dia: mes/graze_dia
-      mes_graze_mix: mes/graze_mix
-      mes_graze_coc: mes/graze_coc
-      mes_graze_pic: mes/graze_pic
-      mes_graze_pha: mes/graze_pha
-      mes_graze_fix: mes/graze_fix
-      mes_grazoc: mes/grazoc
-      mes_grazof: mes/grazof
-      mes_mgezoo: mes/mgezoo
-      mes_reszoo: mes/reszoo
-      mes_tor: mes/tor
-      mes_ggezoo: mes/ggezoo
-      mes_sigzoo: mes/sigzoo
-      mes_unazoo: mes/unazoo
-      mes_ferat3: mes/ferat3
-      mes_pteara: mes/pteara
-      mes_disara: mes/disara
-      mes_coccal: mes/coccal
-      mes_discal: mes/discal
-      mes_din_nonproduction: mes/din_nonproduction
-      gel_graze_poc: gel/graze_poc
-      gel_graze_goc: gel/graze_goc
-      gel_graze_hoc: gel/graze_hoc
-      gel_graze_bac: gel/graze_bac
-      gel_graze_pro: gel/graze_pro
-      gel_graze_pte: gel/graze_pte
-      gel_graze_mes: gel/graze_mes
-      gel_graze_gel: gel/graze_gel
-      gel_graze_cru: gel/graze_cru
-      gel_graze_dia: gel/graze_dia
-      gel_graze_mix: gel/graze_mix
-      gel_graze_coc: gel/graze_coc
-      gel_graze_pic: gel/graze_pic
-      gel_graze_pha: gel/graze_pha
-      gel_graze_fix: gel/graze_fix
-      gel_grazoc: gel/grazoc
-      gel_grazof: gel/grazof
-      gel_mgezoo: gel/mgezoo
-      gel_reszoo: gel/reszoo
-      gel_tor: gel/tor
-      gel_ggezoo: gel/ggezoo
-      gel_sigzoo: gel/sigzoo
-      gel_unazoo: gel/unazoo
-      gel_ferat3: gel/ferat3
-      gel_pteara: gel/pteara
-      gel_disara: gel/disara
-      gel_coccal: gel/coccal
-      gel_discal: gel/discal
-      gel_din_nonproduction: gel/din_nonproduction
-      cru_graze_poc: cru/graze_poc
-      cru_graze_goc: cru/graze_goc
-      cru_graze_hoc: cru/graze_hoc
-      cru_graze_bac: cru/graze_bac
-      cru_graze_pro: cru/graze_pro
-      cru_graze_pte: cru/graze_pte
-      cru_graze_mes: cru/graze_mes
-      cru_graze_gel: cru/graze_gel
-      cru_graze_cru: cru/graze_cru
-      cru_graze_dia: cru/graze_dia
-      cru_graze_mix: cru/graze_mix
-      cru_graze_coc: cru/graze_coc
-      cru_graze_pic: cru/graze_pic
-      cru_graze_pha: cru/graze_pha
-      cru_graze_fix: cru/graze_fix
-      cru_grazoc: cru/grazoc
-      cru_grazof: cru/grazof
-      cru_mgezoo: cru/mgezoo
-      cru_reszoo: cru/reszoo
-      cru_tor: cru/tor
-      cru_ggezoo: cru/ggezoo
-      cru_sigzoo: cru/sigzoo
-      cru_unazoo: cru/unazoo
-      cru_ferat3: cru/ferat3
-      cru_pteara: cru/pteara
-      cru_disara: cru/disara
-      cru_coccal: cru/coccal
-      cru_discal: cru/discal
-      cru_din_nonproduction: cru/din_nonproduction
-      bac_remdoc: bacteria/remdoc
-      bac_rempoc: bacteria/rempoc
-      bac_remgoc: bacteria/remgoc
-      bac_remhoc: bacteria/remhoc
-      bac_remgon: bacteria/remgon
-      bac_remsfe: bacteria/remsfe
-      bac_rembfe: bacteria/rembfe
-      bac_remufe: bacteria/remufe
-      bac_bactge: bacteria/bactge
-      bac_resbac: bacteria/resbac
-      bac_denitr: bacteria/denitr
-      bac_ferat3: bacteria/ferat3
-      xagg: aggregation/xagg
-      xaggfe: aggregation/xaggfe
-      xaggdoc: aggregation/xaggdoc
-      xaggdoc2: aggregation/xaggdoc2
-      si_remin: silica_dissolution/si_remin
-      cal_diss: caco3_dissolution/cal_diss
-      ara_diss: caco3_dissolution/ara_diss
-      iron_scavenge_sfe: iron/xscave_to_sfe
-      iron_scavenge_bfe: iron/xscave_to_bfe
-      iron_scavenge_ufe: iron/xscave_to_ufe
-      iron_collision_sfe: iron/dy_sfe_coll
-      iron_collision_bfe: iron/dy_bfe_coll
-      iron_collision_ufe: iron/dy_ufe_coll
   # Zooplankton: one uea/zooplankton instance per zoo PFT (Phase 2). Each
   # instance owns its c state and applies its own grazing, basal respiration,
   # closure mortality (macrozoo), and (calcify/aragonite)-specific source-sink
@@ -550,49 +255,6 @@ instances:
       rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
     initialization:
       c: 0.05e-6
-    coupling:
-      poc_c: pom_small/c
-      goc_c: pom_large/c
-      hoc_c: pom_huge/c
-      bac_c: bacteria/bac
-      pro_c: pro/c
-      pte_c: pte/c
-      mes_c: mes/c
-      gel_c: gel/c
-      cru_c: cru/c
-      dia_c: dia/c
-      mix_c: mix/c
-      coc_c: coc/c
-      pic_c: pic/c
-      pha_c: pha/c
-      fix_c: fix/c
-      sfe: pom_small/fe
-      bfe: pom_large/fe
-      ufe: pom_huge/fe
-      dia_fe: dia/fe
-      mix_fe: mix/fe
-      coc_fe: coc/fe
-      pic_fe: pic/fe
-      pha_fe: pha/fe
-      fix_fe: fix/fe
-      dia_ch: dia/ch
-      mix_ch: mix/ch
-      coc_ch: coc/ch
-      pic_ch: pic/ch
-      pha_ch: pha/ch
-      fix_ch: fix/ch
-      dia_si: dia/si
-      dsi: pom_large/si
-      gon: pom_large/n
-      cal: pom_large/cal
-      ara: pom_large/ara
-      din: din/n
-      po4: po4/p
-      fer: fer/fe
-      oxy: oxy/oxy
-      doc: doc/c
-      fec_c:  pom_small/c
-      fec_fe: pom_small/fe
   pte:
     model: uea/zooplankton
     parameters:
@@ -621,50 +283,6 @@ instances:
       rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
     initialization:
       c: 0.05e-6
-    coupling:
-      poc_c: pom_small/c
-      goc_c: pom_large/c
-      hoc_c: pom_huge/c
-      bac_c: bacteria/bac
-      pro_c: pro/c
-      pte_c: pte/c
-      mes_c: mes/c
-      gel_c: gel/c
-      cru_c: cru/c
-      dia_c: dia/c
-      mix_c: mix/c
-      coc_c: coc/c
-      pic_c: pic/c
-      pha_c: pha/c
-      fix_c: fix/c
-      sfe: pom_small/fe
-      bfe: pom_large/fe
-      ufe: pom_huge/fe
-      dia_fe: dia/fe
-      mix_fe: mix/fe
-      coc_fe: coc/fe
-      pic_fe: pic/fe
-      pha_fe: pha/fe
-      fix_fe: fix/fe
-      dia_ch: dia/ch
-      mix_ch: mix/ch
-      coc_ch: coc/ch
-      pic_ch: pic/ch
-      pha_ch: pha/ch
-      fix_ch: fix/ch
-      dia_si: dia/si
-      dsi: pom_large/si
-      gon: pom_large/n
-      cal: pom_large/cal
-      ara: pom_large/ara
-      din: din/n
-      po4: po4/p
-      fer: fer/fe
-      oxy: oxy/oxy
-      doc: doc/c
-      fec_c:  pom_large/c
-      fec_fe: pom_large/fe
-      fec_n:  pom_large/n
   mes:
     model: uea/zooplankton
     parameters:
@@ -691,50 +309,6 @@ instances:
       rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
     initialization:
       c: 0.05e-6
-    coupling:
-      poc_c: pom_small/c
-      goc_c: pom_large/c
-      hoc_c: pom_huge/c
-      bac_c: bacteria/bac
-      pro_c: pro/c
-      pte_c: pte/c
-      mes_c: mes/c
-      gel_c: gel/c
-      cru_c: cru/c
-      dia_c: dia/c
-      mix_c: mix/c
-      coc_c: coc/c
-      pic_c: pic/c
-      pha_c: pha/c
-      fix_c: fix/c
-      sfe: pom_small/fe
-      bfe: pom_large/fe
-      ufe: pom_huge/fe
-      dia_fe: dia/fe
-      mix_fe: mix/fe
-      coc_fe: coc/fe
-      pic_fe: pic/fe
-      pha_fe: pha/fe
-      fix_fe: fix/fe
-      dia_ch: dia/ch
-      mix_ch: mix/ch
-      coc_ch: coc/ch
-      pic_ch: pic/ch
-      pha_ch: pha/ch
-      fix_ch: fix/ch
-      dia_si: dia/si
-      dsi: pom_large/si
-      gon: pom_large/n
-      cal: pom_large/cal
-      ara: pom_large/ara
-      din: din/n
-      po4: po4/p
-      fer: fer/fe
-      oxy: oxy/oxy
-      doc: doc/c
-      fec_c:  pom_large/c
-      fec_fe: pom_large/fe
-      fec_n:  pom_large/n
   gel:
     model: uea/zooplankton
     parameters:
@@ -763,51 +337,6 @@ instances:
       rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
     initialization:
       c: 0.05e-6
-    coupling:
-      poc_c: pom_small/c
-      goc_c: pom_large/c
-      hoc_c: pom_huge/c
-      bac_c: bacteria/bac
-      pro_c: pro/c
-      pte_c: pte/c
-      mes_c: mes/c
-      gel_c: gel/c
-      cru_c: cru/c
-      dia_c: dia/c
-      mix_c: mix/c
-      coc_c: coc/c
-      pic_c: pic/c
-      pha_c: pha/c
-      fix_c: fix/c
-      sfe: pom_small/fe
-      bfe: pom_large/fe
-      ufe: pom_huge/fe
-      dia_fe: dia/fe
-      mix_fe: mix/fe
-      coc_fe: coc/fe
-      pic_fe: pic/fe
-      pha_fe: pha/fe
-      fix_fe: fix/fe
-      dia_ch: dia/ch
-      mix_ch: mix/ch
-      coc_ch: coc/ch
-      pic_ch: pic/ch
-      pha_ch: pha/ch
-      fix_ch: fix/ch
-      dia_si: dia/si
-      dsi: pom_large/si
-      gon: pom_large/n
-      cal: pom_large/cal
-      ara: pom_large/ara
-      din: din/n
-      po4: po4/p
-      fer: fer/fe
-      oxy: oxy/oxy
-      doc: doc/c
-      fec_c:  pom_huge/c
-      fec_fe: pom_huge/fe
-      mort_c:  pom_huge/c
-      mort_fe: pom_huge/fe
   cru:
     model: uea/zooplankton
     parameters:
@@ -836,51 +365,6 @@ instances:
       rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
     initialization:
       c: 0.05e-6
-    coupling:
-      poc_c: pom_small/c
-      goc_c: pom_large/c
-      hoc_c: pom_huge/c
-      bac_c: bacteria/bac
-      pro_c: pro/c
-      pte_c: pte/c
-      mes_c: mes/c
-      gel_c: gel/c
-      cru_c: cru/c
-      dia_c: dia/c
-      mix_c: mix/c
-      coc_c: coc/c
-      pic_c: pic/c
-      pha_c: pha/c
-      fix_c: fix/c
-      sfe: pom_small/fe
-      bfe: pom_large/fe
-      ufe: pom_huge/fe
-      dia_fe: dia/fe
-      mix_fe: mix/fe
-      coc_fe: coc/fe
-      pic_fe: pic/fe
-      pha_fe: pha/fe
-      fix_fe: fix/fe
-      dia_ch: dia/ch
-      mix_ch: mix/ch
-      coc_ch: coc/ch
-      pic_ch: pic/ch
-      pha_ch: pha/ch
-      fix_ch: fix/ch
-      dia_si: dia/si
-      dsi: pom_large/si
-      gon: pom_large/n
-      cal: pom_large/cal
-      ara: pom_large/ara
-      din: din/n
-      po4: po4/p
-      fer: fer/fe
-      oxy: oxy/oxy
-      doc: doc/c
-      fec_c:  pom_huge/c
-      fec_fe: pom_huge/fe
-      mort_c:  pom_huge/c
-      mort_fe: pom_huge/fe
   pom_small:
     model: uea/pom
     parameters:
@@ -952,9 +436,6 @@ instances:
       default_ice_fraction: 0.0
       atmospheric_pco2: 278.0
       default_atm_pressure: 101325.0
-    coupling:
-      dic: dic/c
-      tal: tal/tal
   oxygen:
     model: uea/oxygen_planktom
     parameters:
@@ -964,21 +445,12 @@ instances:
       default_ice_fraction: 0.0
       atmospheric_o2_fraction: 0.20946
       default_atm_pressure: 101325.0
-    coupling:
-      oxy: oxy/oxy
   caco3_dissolution:
     model: uea/caco3_dissolution_planktom
     parameters:
       rn_lyoco3: 2.0
       rn_lyscal: 0.253
       rn_lysara: 0.253
-    coupling:
-      cal: pom_large/cal
-      ara: pom_large/ara
-      dic: dic/c
-      tal: tal/tal
-      omega_cal: carbonate/omega_cal
-      omega_ara: carbonate/omega_ara
   iron:
     model: uea/iron_planktom
     parameters:
@@ -992,18 +464,6 @@ instances:
       rn_ligdpn: 100.0
       rn_ligdps: 300.0
       rn_liglat: 40.0
-    coupling:
-      fer: fer/fe
-      poc: pom_small/c
-      goc: pom_large/c
-      hoc: pom_huge/c
-      cal: pom_large/cal
-      dsi: pom_large/si
-      sfe: pom_small/fe
-      bfe: pom_large/fe
-      ufe: pom_huge/fe
-      bac_ubafer: bacteria/ubafer
-      bac_rbafer: bacteria/rbafer
   aggregation:
     model: uea/aggregation_planktom
     parameters:
@@ -1015,13 +475,6 @@ instances:
       rn_ag5doc: 180.0
       rn_ag6doc: 3.9e3
       rn_ag7doc: 1.0e3
-    coupling:
-      doc: doc/c
-      poc: pom_small/c
-      goc: pom_large/c
-      gon: pom_large/n
-      sfe: pom_small/fe
-      bfe: pom_large/fe
   bacteria:
     model: uea/bacteria_planktom
     parameters:
@@ -1049,29 +502,11 @@ instances:
       default_temperature: 14.0
     initialization:
       bac: 0.5e-6
-    coupling:
-      doc: doc/c
-      poc: pom_small/c
-      goc: pom_large/c
-      hoc: pom_huge/c
-      sfe: pom_small/fe
-      bfe: pom_large/fe
-      ufe: pom_huge/fe
-      gon: pom_large/n
-      fer: fer/fe
-      oxy: oxy/oxy
-      din: din/n
-      po4: po4/p
-      dic: dic/c
-      tal: tal/tal
   silica_dissolution:
     model: uea/silica_dissolution_planktom
     parameters:
       rn_remdsi: 0.2
       default_temperature: 14.0
-    coupling:
-      dsi: pom_large/si
-      sil: sil/si
   sediment:
     model: uea/sediment_planktom
     parameters:
@@ -1095,34 +530,3 @@ instances:
       default_temperature: 14.0
       default_bottom_cell_thickness: 1.0
       default_maximum_time_step: 7200.0
-    coupling:
-      dep_poc: pom_small/bottom_c_flux
-      dep_goc: pom_large/bottom_c_flux
-      dep_hoc: pom_huge/bottom_c_flux
-      dep_gon: pom_large/bottom_n_flux
-      dep_sfe: pom_small/bottom_fe_flux
-      dep_bfe: pom_large/bottom_fe_flux
-      dep_ufe: pom_huge/bottom_fe_flux
-      dep_dsi: pom_large/bottom_si_flux
-      dep_cal: pom_large/bottom_cal_flux
-      dep_ara: pom_large/bottom_ara_flux
-      poc: pom_small/c
-      sfe: pom_small/fe
-      goc: pom_large/c
-      gon: pom_large/n
-      bfe: pom_large/fe
-      hoc: pom_huge/c
-      ufe: pom_huge/fe
-      cal: pom_large/cal
-      ara: pom_large/ara
-      dsi: pom_large/si
-      oxy: oxy/oxy
-      bac: bacteria/bac
-      sil: sil/si
-      po4: po4/p
-      din: din/n
-      fer: fer/fe
-      dic: dic/c
-      tal: tal/tal
-      omega_cal: carbonate/omega_cal
-      omega_ara: carbonate/omega_ara

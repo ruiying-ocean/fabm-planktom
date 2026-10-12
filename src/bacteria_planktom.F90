@@ -79,6 +79,21 @@ contains
       call self%register_state_dependency(self%id_po4, 'po4', 'mol P L-1',  'phosphate')
       call self%register_state_dependency(self%id_dic, 'dic', 'mol C L-1',  'dissolved inorganic carbon')
       call self%register_state_dependency(self%id_tal, 'tal', 'mol eq L-1', 'total alkalinity')
+      ! Default couplings to the standard PlankTOM instances; fabm.yaml can override them.
+      call self%request_coupling(self%id_doc, 'doc/c')
+      call self%request_coupling(self%id_poc, 'pom_small/c')
+      call self%request_coupling(self%id_goc, 'pom_large/c')
+      call self%request_coupling(self%id_hoc, 'pom_huge/c')
+      call self%request_coupling(self%id_sfe, 'pom_small/fe')
+      call self%request_coupling(self%id_bfe, 'pom_large/fe')
+      call self%request_coupling(self%id_ufe, 'pom_huge/fe')
+      call self%request_coupling(self%id_gon, 'pom_large/n')
+      call self%request_coupling(self%id_fer, 'fer/fe')
+      call self%request_coupling(self%id_oxy, 'oxy/oxy')
+      call self%request_coupling(self%id_din, 'din/n')
+      call self%request_coupling(self%id_po4, 'po4/p')
+      call self%request_coupling(self%id_dic, 'dic/c')
+      call self%request_coupling(self%id_tal, 'tal/tal')
 
       call self%register_dependency(self%id_temp, standard_variables%temperature, required=.false.)
 
