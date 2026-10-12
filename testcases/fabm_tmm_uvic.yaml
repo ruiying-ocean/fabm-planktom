@@ -84,7 +84,7 @@ instances:
       rn_domphy: 0.45
       rn_mutpft: 24.6
       rn_mudpft: 26.1
-      rn_denno3: 1.0e-05
+      rn_denno3: 2.5e-06
       rn_bsidia: 0.13
       rn_sildia: 2.0e-06
       rn_ferbsi: 1.0
@@ -117,7 +117,7 @@ instances:
       rn_domphy: 0.45
       rn_mutpft: 24.2
       rn_mudpft: 16.9
-      rn_denno3: 1.0e-05
+      rn_denno3: 2.5e-06
     initialization:
       c: 5.0e-08
       fe: 4.3e-13
@@ -145,7 +145,7 @@ instances:
       rn_domphy: 0.45
       rn_mutpft: 20.3
       rn_mudpft: 10.7
-      rn_denno3: 1.0e-05
+      rn_denno3: 2.5e-06
       rn_coccal: 1.0
       rn_discal: 0.75
     initialization:
@@ -174,7 +174,7 @@ instances:
       rn_domphy: 0.45
       rn_mutpft: 27.7
       rn_mudpft: 23.2
-      rn_denno3: 1.0e-05
+      rn_denno3: 2.5e-06
     initialization:
       c: 5.0e-08
       fe: 4.3e-13
@@ -201,7 +201,7 @@ instances:
       rn_domphy: 0.45
       rn_mutpft: 15.0
       rn_mudpft: 20.0
-      rn_denno3: 1.0e-05
+      rn_denno3: 2.5e-06
     initialization:
       c: 5.0e-08
       fe: 4.3e-13
@@ -229,7 +229,7 @@ instances:
       rn_domphy: 0.45
       rn_mutpft: 27.8
       rn_mudpft: 8.0
-      rn_denno3: 1.0e-05
+      rn_denno3: 2.5e-06
       rn_munfix: 0.56
     initialization:
       c: 5.0e-08
@@ -251,7 +251,7 @@ instances:
       ferat3: 2.0e-06
       rn_holexp: 1.0
       rn_gramin: 1.0e-10
-      rn_denno3: 1.0e-05
+      rn_denno3: 2.5e-06
       rn_grazoo: 3.86
       rn_grkzoo: 8.0e-06
       rn_ggezoo: 0.29
@@ -277,7 +277,7 @@ instances:
       ferat3: 2.0e-06
       rn_holexp: 1.0
       rn_gramin: 1.0e-10
-      rn_denno3: 1.0e-05
+      rn_denno3: 2.5e-06
       rn_grazoo: 1.2
       rn_grkzoo: 2.0e-05
       rn_ggezoo: 0.25
@@ -305,7 +305,7 @@ instances:
       ferat3: 2.0e-06
       rn_holexp: 1.0
       rn_gramin: 1.0e-10
-      rn_denno3: 1.0e-05
+      rn_denno3: 2.5e-06
       rn_grazoo: 2.84
       rn_grkzoo: 2.0e-05
       rn_ggezoo: 0.25
@@ -331,7 +331,7 @@ instances:
       ferat3: 2.0e-06
       rn_holexp: 1.0
       rn_gramin: 1.0e-10
-      rn_denno3: 1.0e-05
+      rn_denno3: 2.5e-06
       rn_grazoo: 1.2
       rn_grkzoo: 1.5e-05
       rn_ggezoo: 0.3
@@ -359,7 +359,7 @@ instances:
       ferat3: 2.0e-06
       rn_holexp: 1.0
       rn_gramin: 1.0e-10
-      rn_denno3: 1.0e-05
+      rn_denno3: 2.5e-06
       rn_grazoo: 0.53
       rn_grkzoo: 1.5e-05
       rn_ggezoo: 0.3
@@ -477,7 +477,7 @@ instances:
       rn_ligdps: 300.0
       rn_liglat: 40.0
       rn_ligmin: 4.0e-10
-      rn_scaveff: 1.0
+      rn_scaveff: 0.5
   aggregation:
     model: uea/aggregation_planktom
     parameters:
@@ -512,14 +512,14 @@ instances:
       rn_bmsdet_goc: 0.2
       rn_bmsdet_hoc: 0.2
       ferat3: 2.0e-06
-      rn_denno3: 1.0e-05
+      rn_denno3: 2.5e-06
       default_temperature: 14.0
     initialization:
       bac: 5.0e-07
   silica_dissolution:
     model: uea/silica_dissolution_planktom
     parameters:
-      rn_remdsi: 0.05
+      rn_remdsi: 0.03
       default_temperature: 14.0
   sediment:
     model: uea/sediment_planktom
@@ -533,7 +533,7 @@ instances:
       rn_gbagoc: 8.76
       rn_gbahoc: 8.76
       rn_gbagon: 11.42
-      rn_remdsi: 0.05
+      rn_remdsi: 0.02
       rn_lyoco3: 2.0
       rn_lyscal: 0.253
       rn_lysara: 0.253

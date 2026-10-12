@@ -9,20 +9,37 @@ instances:
   silica_dissolution:
     parameters:
       # With the PISCES-v2 saturation and temperature factor, 0.2 dissolved opal
-      # within 50 m of sinking in warm water (see commit a959503)
-      rn_remdsi: 0.05
+      # within 50 m of sinking in warm water (see commit a959503). At 0.05 surface
+      # silicate still rose throughout a 180-year spin-up; 0.03 is the rate PISCES
+      # gives the fast-dissolving half of its opal with the same factor
+      rn_remdsi: 0.03
   sediment:
     parameters:
-      rn_remdsi: 0.05
+      rn_remdsi: 0.02
   bacteria:
     parameters:
       # Bacteria stay below the floor at every depth, so the floor sets the
       # particle remineralisation rate (see commit 59952be)
       rn_rembac: 2.0e-07
+      # Oxygen at which half of respiration uses nitrate; it starts at four times
+      # this. With 10e-6 (onset at 40 umol/L) the UVic ocean lost 6 % of its
+      # nitrogen per century. Every model that respires carries its own copy
+      rn_denno3: &denno3 2.5e-06
+  dia: {parameters: {rn_denno3: *denno3}}
+  mix: {parameters: {rn_denno3: *denno3}}
+  coc: {parameters: {rn_denno3: *denno3}}
+  pic: {parameters: {rn_denno3: *denno3}}
+  pha: {parameters: {rn_denno3: *denno3}}
+  fix: {parameters: {rn_denno3: *denno3}}
+  pro: {parameters: {rn_denno3: *denno3}}
+  pte: {parameters: {rn_denno3: *denno3}}
+  mes: {parameters: {rn_denno3: *denno3}}
+  gel: {parameters: {rn_denno3: *denno3}}
+  cru: {parameters: {rn_denno3: *denno3}}
   iron:
     parameters:
       # Without a minimum, all iron above rn_ligdpn/rn_ligdps is free and scavenged
       rn_ligmin: 4.0e-10
-      # POC, GOC and HOC keep the iron they scavenge, as in Aumont & Bopp (2006).
-      # Only what opal and calcite scavenge is lost
-      rn_scaveff: 1.0
+      # POC, GOC and HOC keep half of the iron they scavenge (Aumont & Bopp, 2006,
+      # keep all of it). The other half and what opal and calcite scavenge is lost
+      rn_scaveff: 0.5
