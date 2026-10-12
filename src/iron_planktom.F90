@@ -42,8 +42,9 @@ module uea_iron_planktom
       type (type_diagnostic_variable_id) :: id_sedfer
       type (type_diagnostic_variable_id) :: id_fer_nonproduction
 
-      real(rk) :: rn_sedfer, rn_scofer, rn_scmfer
-      real(rk) :: rn_ligfrn, rn_ligfrs, rn_ligdpn, rn_ligdps, rn_liglat
+      real(rk) :: rn_sedfer, rn_scofer, rn_scmfer, rn_scaveff
+      real(rk) :: rn_ligfrn, rn_ligfrs, rn_ligdpn, rn_ligdps, rn_liglat, rn_ligmin
+      logical  :: ln_scavlim
       real(rk) :: iron_source, default_maximum_time_step
    contains
       procedure :: initialize
@@ -106,7 +107,7 @@ contains
       call self%register_diagnostic_variable(self%id_xscave_to_ufe, 'xscave_to_ufe', 'mol Fe L-1 d-1', &
          'Fe scavenging redistributed to UFE')
       call self%register_diagnostic_variable(self%id_fer_extra_loss,      'fer_extra_loss',      'mol Fe L-1 d-1', &
-         'irreversible Fe loss (precipitation + coastal scavenging; zero in PlankTOM baseline)')
+         'irreversible Fe loss (scavenged iron not retained on particles)')
       call self%register_diagnostic_variable(self%id_ligfer, 'ligfer', 'mol Fe L-1', 'local iron-binding ligand concentration')
       call self%register_diagnostic_variable(self%id_sedfer, 'sedfer', 'mol Fe L-1 d-1', &
          'coastal release of iron from the sea floor')
@@ -120,6 +121,11 @@ contains
          'organic-particle scavenging rate constant', default=3.0e-3_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_scmfer, 'rn_scmfer', 'd-1', &
          'constant minimum scavenging rate', default=0.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_scaveff, 'rn_scaveff', '1', &
+         'fraction of scavenged iron retained on large sinking particles (0: all lost)', &
+         default=0.0_rk, minimum=0.0_rk, maximum=1.0_rk)
+      call self%get_parameter(self%ln_scavlim, 'ln_scavlim', '', &
+         'give bacterial iron uptake priority over scavenging', default=.false.)
       call self%get_parameter(self%rn_ligfrn, 'rn_ligfrn', 'mol L-1', &
          'subsurface iron-binding ligand concentration north of rn_liglat', &
          default=0.8e-9_rk, minimum=0.0_rk)
@@ -135,6 +141,9 @@ contains
       call self%get_parameter(self%rn_liglat, 'rn_liglat', 'degree', &
          'northern boundary of Southern Ocean ligand regime (degrees south, positive)', &
          default=40.0_rk)
+      call self%get_parameter(self%rn_ligmin, 'rn_ligmin', 'mol L-1', &
+         'minimum iron-binding ligand concentration, applied as a near-surface floor', &
+         default=0.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%iron_source, 'iron_source', 'mol Fe m-2 d-1', &
          'prescribed dissolved iron deposition flux at the surface', default=0.0_rk)
       call self%get_parameter(self%default_maximum_time_step, 'default_maximum_time_step', 's', &
@@ -183,7 +192,9 @@ contains
                   * (self%rn_ligfrn - self%rn_ligfrs)
          ligz   = self%rn_ligdpn + min(max(-lat_val - self%rn_liglat, 0.0_rk), 10.0_rk) / 10.0_rk &
                   * (self%rn_ligdps - self%rn_ligdpn)
-         ligfer = max(min(depth_val - ligz, ligz), 0.0_rk) / ligz * maxlig
+         ! The floor rn_ligmin keeps surface iron complexed instead of fully free,
+         ! so less Fe' is exposed to scavenging in HNLC regions.
+         ligfer = max(max(min(depth_val - ligz, ligz), 0.0_rk) / ligz * maxlig, self%rn_ligmin)
 
          ! Build a minimal tr() vector for the existing kernel. Only indices the
          ! kernel actually touches are populated; the rest stay zero.
@@ -196,7 +207,7 @@ contains
          tr_local(jpdsi) = dsi
 
          call iron_scavenging_redistribution(tr_local, temp, ligfer, self%rn_scmfer, self%rn_scofer, &
-            xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe)
+            self%rn_scaveff, xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe)
 
          _GET_(self%id_bac_ubafer, ubafer)
          _GET_(self%id_bac_rbafer, rbafer)
@@ -204,7 +215,7 @@ contains
          fer_extra_loss = 0.0_rk
          call limit_iron_fluxes(fer, limiter_dt_days, zoo_fe_regen, rbafer, ubafer, &
             xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe, &
-            fer_extra_loss)
+            fer_extra_loss, self%ln_scavlim)
 
          dy_fer = rbafer - ubafer - xscave
          dy_fer = max(dy_fer, -(fer - 1.0e-13_rk) / limiter_dt_days)
@@ -231,7 +242,7 @@ contains
          _SET_DIAGNOSTIC_(self%id_xscave_to_sfe, xscave_to_sfe)
          _SET_DIAGNOSTIC_(self%id_xscave_to_bfe, xscave_to_bfe)
          _SET_DIAGNOSTIC_(self%id_xscave_to_ufe, xscave_to_ufe)
-         _SET_DIAGNOSTIC_(self%id_fer_extra_loss,      0.0_rk)
+         _SET_DIAGNOSTIC_(self%id_fer_extra_loss, xscave - xscave_to_sfe - xscave_to_bfe - xscave_to_ufe)
          _SET_DIAGNOSTIC_(self%id_ligfer, ligfer)
          _SET_DIAGNOSTIC_(self%id_sedfer, sedfer)
          _SET_DIAGNOSTIC_(self%id_fer_nonproduction, dy_fer)

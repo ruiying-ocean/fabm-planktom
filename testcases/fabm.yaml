@@ -487,6 +487,9 @@ instances:
       rn_ligdpn: 100.0
       rn_ligdps: 300.0
       rn_liglat: 40.0
+      rn_ligmin: 4.0e-10
+      rn_scaveff: 0.0
+      ln_scavlim: false
   aggregation:
     model: uea/aggregation_planktom
     parameters:

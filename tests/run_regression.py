@@ -182,12 +182,14 @@ def semantic_hash(path: Path) -> str:
 def parse_namelist(path: Path) -> dict[str, list[float]]:
     text = "\n".join(line.split("!", 1)[0] for line in path.read_text().splitlines())
     assignment = re.compile(
-        r"(?ms)^\s*((?:rn|nn)_[a-z0-9_]+)\s*=\s*(.*?)"
-        r"(?=^\s*(?:rn|nn)_[a-z0-9_]+\s*=|^\s*/)",
+        r"(?ms)^\s*((?:rn|nn|ln)_[a-z0-9_]+)\s*=\s*(.*?)"
+        r"(?=^\s*(?:rn|nn|ln)_[a-z0-9_]+\s*=|^\s*/)",
         re.IGNORECASE,
     )
 
     def number(token: str) -> float:
+        if token.strip().lower() in (".true.", ".false."):
+            return float(token.strip().lower() == ".true.")
         return float(token.strip().replace("D", "e").replace("d", "e"))
 
     return {
@@ -306,6 +308,7 @@ def check_namelist_translation() -> None:
         check("aggregation", field, namelist[field][0])
     for field in (
         "rn_sedfer", "rn_scofer", "rn_scmfer", "rn_ligfrn", "rn_ligfrs", "rn_ligdpn", "rn_ligdps", "rn_liglat",
+        "rn_ligmin", "rn_scaveff", "ln_scavlim",
     ):
         check("iron", field, namelist[field][0])
     for field in ("rn_lyoco3", "rn_lyscal", "rn_lysara"):

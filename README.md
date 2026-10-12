@@ -163,8 +163,10 @@ are outside the currently implemented FABM model set.
 
 ## Iron chemistry
 
-`uea/iron_planktom` is the only iron chemistry; it follows NEMO PlankTOM's
-ligand-controlled scavenging scheme.
+`uea/iron_planktom` follows NEMO PlankTOM's `feature/iron-cycle-fixes` scheme:
+ligand-controlled scavenging with the `rn_ligmin` floor, a fraction `rn_scaveff`
+of the scavenged iron retained on large particles and the rest lost, and the
+optional `ln_scavlim` priority of bacterial uptake over scavenging.
 
 Constant atmospheric dissolved Fe is configured on the iron instance:
 
