@@ -16,3 +16,16 @@ instances:
       # Near the level the model settles at. From the 0-D value of 50 umol/L the
       # excess is respired within two years, at the cost of 64 umol/L of oxygen.
       c: 3.0e-6
+  silica_dissolution:
+    parameters:
+      # With the PISCES-v2 saturation and temperature factor, 0.2 dissolved opal
+      # within 50 m of sinking in warm water (see commit a959503)
+      rn_remdsi: 0.05
+  sediment:
+    parameters:
+      rn_remdsi: 0.05
+  bacteria:
+    parameters:
+      # Bacteria stay below the floor at every depth, so the floor sets the
+      # particle remineralisation rate (see commit 59952be)
+      rn_rembac: 2.0e-07
