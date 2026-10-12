@@ -1094,7 +1094,7 @@ instances:
   silica_dissolution:
     model: uea/silica_dissolution_planktom
     parameters:
-      rn_remdsi: 0.2
+      rn_remdsi: 0.05
       default_temperature: 14.0
     coupling:
       dsi: pom_large/si
@@ -1111,7 +1111,7 @@ instances:
       rn_gbagoc: 8.76
       rn_gbahoc: 8.76
       rn_gbagon: 11.42
-      rn_remdsi: 0.2
+      rn_remdsi: 0.05
       rn_lyoco3: 2.0
       rn_lyscal: 0.253
       rn_lysara: 0.253
