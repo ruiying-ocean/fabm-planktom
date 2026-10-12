@@ -28,6 +28,7 @@ from positivity_limiter import positivity_preserving_timestep
 
 
 REFERENCE = ROOT / "tests/data/fabm_0d_30d.npz"
+COUPLINGS = ROOT / "tests/data/couplings.yaml"
 NAMELIST = ROOT / "namelist.trc.sms"
 CONFIGS = (
     ROOT / "testcases/fabm.yaml",
@@ -333,6 +334,39 @@ def check_configs(library: Path) -> None:
         if len(paths) != 53 or any(path.startswith("planktom/") for path in paths):
             raise AssertionError(f"{path}: expected 53 coordinator-free states")
     print(f"PASS {len(CONFIGS)} canonical configurations load with 53 states")
+
+
+def check_couplings(library: Path) -> None:
+    """The models' default couplings equal the pinned wiring; a configuration can override them."""
+    with COUPLINGS.open() as stream:
+        pinned = yaml.safe_load(stream)
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        config = yaml.safe_load(stream)
+    # optional instances, so that their defaults are covered too
+    config["instances"].update(
+        optics={"model": "uea/planktom_optics"}, dust={"model": "uea/dust"}, river={"model": "uea/river"}
+    )
+
+    def targets(couplings: dict) -> dict:
+        instances = copy.deepcopy(config["instances"])
+        for name, coupling in couplings.items():
+            instances[name]["coupling"] = {**(instances[name].get("coupling") or {}), **coupling}
+        model = pyfabm.Model({"instances": instances}, libname=str(library))
+        return {coupling.name: coupling.value for coupling in model.couplings}
+
+    default, spelled_out = targets({}), targets(pinned)
+    wrong = [
+        f"{name}/{dependency}"
+        for name, coupling in pinned.items()
+        for dependency in coupling
+        if default[f"{name}/{dependency}"] != spelled_out[f"{name}/{dependency}"]
+    ]
+    if wrong:
+        raise AssertionError(f"default couplings differ from {COUPLINGS.relative_to(ROOT)}: {wrong}")
+    rewired = targets({"pro": {"fec_c": "pom_large/c"}})
+    if rewired["pro/fec_c"] != spelled_out["mes/fec_c"]:
+        raise AssertionError("a coupling in the configuration does not override the model default")
+    print(f"PASS {sum(map(len, pinned.values()))} default couplings match the pinned wiring")
 
 
 def check_grazing_vector_validation(library: Path) -> None:
@@ -953,7 +987,6 @@ def check_pisces(library: Path) -> None:
     iron = config["instances"]["iron"]
     iron["model"] = "uea/iron_pisces"
     iron["parameters"] = {"iron_source": 0.0, "default_maximum_time_step": 7200.0}
-    iron["coupling"]["doc"] = "doc/c"
     model = pyfabm.Model(config, libname=str(library))
     configure(model)
     rates = model.getRates(0.0)
@@ -1055,6 +1088,7 @@ def main() -> int:
     check_generated_configs()
     check_namelist_translation()
     check_configs(library)
+    check_couplings(library)
     check_grazing_vector_validation(library)
     check_bgcnul(library)
     check_pom_column_limiter(library)
