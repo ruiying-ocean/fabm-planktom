@@ -10,9 +10,9 @@ instances:
     parameters:
       # With the PISCES-v2 saturation and temperature factor, 0.2 dissolved opal
       # within 50 m of sinking in warm water (see commit a959503). At 0.05 surface
-      # silicate still rose throughout a 180-year spin-up; 0.03 is the rate PISCES
-      # gives the fast-dissolving half of its opal with the same factor
-      rn_remdsi: 0.03
+      # silicate still rose throughout a 180-year spin-up. PISCES uses 0.003 and
+      # 0.03 for the two halves of its opal with the same factor
+      rn_remdsi: 0.02
   sediment:
     parameters:
       rn_remdsi: 0.02

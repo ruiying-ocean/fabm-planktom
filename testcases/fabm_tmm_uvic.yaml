@@ -519,7 +519,7 @@ instances:
   silica_dissolution:
     model: uea/silica_dissolution_planktom
     parameters:
-      rn_remdsi: 0.03
+      rn_remdsi: 0.02
       default_temperature: 14.0
   sediment:
     model: uea/sediment_planktom
