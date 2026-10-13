@@ -9,7 +9,9 @@
 ! Sub-surface (do): slow Fe dissolution as dust sinks, following PISCES
 ! p4zsed.F90:135-138. Dust concentration at depth follows the steady-state
 ! sinking profile zdust = dust / (wdust/rday) * exp(-z/540), and Fe is
-! released over a 270-day residence at 3% solubility. Si is intentionally
+! released over a 270-day residence at a solubility of rn_fersub (3% in
+! PISCES). NEMO PlankTOM has no such release: rn_fersub = 0 switches it off,
+! together with the P it releases. Si is intentionally
 ! kept surface-only to match PISCES (PlankTOM's legacy 3D Si profile
 ! (z/z_1)^(-0.858) was reverted because it produced unphysical surface
 ! signals on coarse-surface grids, e.g. GENIE 80 m surface cell).
@@ -22,7 +24,7 @@
 !   dust composition: 0.035 g Fe/g, 0.308 g Si/g (= 8.8 g Si/g Fe x 0.035),
 !                     0.021 g P/g Fe (PISCES p4zsed.F90:132)
 !   atomic masses:    55.85 g/mol Fe, 28.01 g/mol Si, 31.0 g/mol P
-!   subsurface dissolution: 3% of dust Fe over 270 days, e-folding scale 540 m
+!   subsurface dissolution: rn_fersub of dust Fe over 270 days, e-folding scale 540 m
 !   subsurface P:Fe molar release ratio: 0.023 (PISCES p4zsed.F90:141)
 
 module uea_planktom_dust
@@ -41,7 +43,7 @@ module uea_planktom_dust
       type (type_surface_diagnostic_variable_id) :: id_fe_dust_flux, id_si_dust_flux, id_p_dust_flux
       type (type_diagnostic_variable_id)         :: id_zdust, id_fe_dissol, id_p_dissol
 
-      real(rk) :: rn_fersol, rn_silsol, rn_psol, rn_wdust
+      real(rk) :: rn_fersol, rn_fersub, rn_silsol, rn_psol, rn_wdust
    contains
       procedure :: initialize
       procedure :: do_surface
@@ -62,7 +64,6 @@ module uea_planktom_dust
 
    ! PISCES p4zsed.F90:135-141 sub-surface dissolution
    real(rk), parameter :: dust_dissol_efold = 540.0_rk    ! e-folding depth (m)
-   real(rk), parameter :: dust_dissol_frac  = 0.03_rk     ! fraction Fe dissolved per residence
    real(rk), parameter :: dust_dissol_days  = 270.0_rk    ! residence time (days)
    real(rk), parameter :: p_to_fe_dissol_molar = 0.023_rk ! mol P released per mol Fe (PISCES p4zsed.F90:141)
 
@@ -77,6 +78,9 @@ contains
       call self%get_parameter(self%rn_fersol, 'rn_fersol', '1', &
          'fraction of dust-borne Fe solubilised at the surface', &
          default=0.01_rk, minimum=0.0_rk, maximum=1.0_rk)
+      call self%get_parameter(self%rn_fersub, 'rn_fersub', '1', &
+         'fraction of dust-borne Fe dissolved below the surface while the dust sinks', &
+         default=0.03_rk, minimum=0.0_rk, maximum=1.0_rk)
       call self%get_parameter(self%rn_silsol, 'rn_silsol', '1', &
          'fraction of dust-borne Si solubilised at the surface', &
          default=0.075_rk, minimum=0.0_rk, maximum=1.0_rk)
@@ -155,7 +159,7 @@ contains
          ! Fe release rate: zdust [kg/m3] * mfrac [kg Fe/kg dust] * dissol_frac
          ! / residence_time [s] / molar_mass_fe [g/mol]. The kg->g implicit via
          ! /55.85 (vs /0.05585 for kg/mol) yields kmol/m3/s = mol/L/s.
-         fe_dissol = zdust * dust_fe_fraction * dust_dissol_frac &
+         fe_dissol = zdust * dust_fe_fraction * self%rn_fersub &
                      / (dust_dissol_days * rday) / molar_mass_fe
          p_dissol  = fe_dissol * p_to_fe_dissol_molar
 

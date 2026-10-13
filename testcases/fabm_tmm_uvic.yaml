@@ -3,6 +3,8 @@ instances:
     model: uea/river
   dust:
     model: uea/dust
+    parameters:
+      rn_fersub: 0.0
   turbocline:
     model: uea/turbocline
   optics:

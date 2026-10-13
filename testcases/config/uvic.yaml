@@ -1,6 +1,12 @@
 instances:
   river:
     model: uea/river
+  dust:
+    parameters:
+      # NEMO PlankTOM dissolves 1 % of the dust iron (rn_fersol) and nothing more.
+      # The release from sinking dust added another 2.9 %, three quarters of the
+      # dust iron here, and put a maximum at 300-1300 m that observations lack
+      rn_fersub: 0.0
   doc:
     initialization:
       # Near the level the model settles at. From the 0-D value of 50 umol/L the
