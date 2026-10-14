@@ -39,7 +39,7 @@ module uea_bacteria_planktom
       real(rk) :: rn_gbadoc, rn_gbapoc, rn_gbagoc, rn_gbahoc, rn_gbagon
       real(rk) :: rn_ggebac, rn_ggtbac, rn_kmfbac
       real(rk) :: rn_resbac, rn_retbac
-      real(rk) :: rn_q10rembac, rn_trefbac
+      real(rk) :: rn_q10rembac, rn_trefbac, rn_attbac
       real(rk) :: rn_bmsdet_doc, rn_bmsdet_poc, rn_bmsdet_goc, rn_bmsdet_hoc
       real(rk) :: ferat3, rn_denno3
       real(rk) :: default_temperature
@@ -150,6 +150,9 @@ contains
          'Q10 of the rn_rembac floor (1 = constant floor as in NEMO PlankTOM)', default=1.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_trefbac, 'rn_trefbac', 'degree_Celsius', &
          'temperature at which the floor equals rn_rembac', default=10.0_rk)
+      call self%get_parameter(self%rn_attbac, 'rn_attbac', 'mol C mol C-1', &
+         'particle-attached bacteria per particle carbon, raising the floor (0 = NEMO PlankTOM)', &
+         default=0.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_gbadoc, 'rn_gbadoc', '', &
          'bacterial uptake preference for DOC (rescaled by rn_bmsdet_*)', default=0.088_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_gbapoc, 'rn_gbapoc', '', &
@@ -239,7 +242,7 @@ contains
             temp, tgf_bac, self%ferat3, self%rn_grabac, self%rn_rembac, self%rn_kmobac, &
             self%rn_gbadoc, self%rn_gbapoc, self%rn_gbagoc, self%rn_gbahoc, self%rn_gbagon, &
             self%rn_ggebac, self%rn_ggtbac, self%rn_kmfbac, self%rn_resbac, self%rn_retbac, &
-            self%rn_q10rembac, self%rn_trefbac, remdoc, rempoc, remgoc, remhoc, remsfe, rembfe, remufe, &
+            self%rn_q10rembac, self%rn_trefbac, self%rn_attbac, remdoc, rempoc, remgoc, remhoc, remsfe, rembfe, remufe, &
             bactge, resbac, ubafer, rbafer, consum_total, remgon=remgon)
 
          bac_growth = bactge * (remdoc + rempoc + remgoc + remhoc)

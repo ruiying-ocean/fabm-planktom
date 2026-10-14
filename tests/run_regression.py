@@ -1049,6 +1049,38 @@ def check_rembac_q10(library: Path) -> None:
     print("PASS rn_q10rembac doubles the particle floor per 10 degC and leaves DOC uptake alone")
 
 
+def check_rembac_attached(library: Path) -> None:
+    """rn_attbac raises the particle floor to rn_attbac*(POC+GOC+HOC) where that exceeds rn_rembac."""
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        config = yaml.safe_load(stream)
+    rates, state = {}, None
+    for attbac in (0.0, None):
+        trial = copy.deepcopy(config)
+        if attbac is None:
+            # pick rn_attbac so the attached bacteria are four times the floor
+            attbac = 4.0 * rn_rembac / particles
+        trial["instances"]["bacteria"]["parameters"]["rn_attbac"] = attbac
+        model = pyfabm.Model(trial, libname=str(library))
+        remgoc = model.findDiagnosticVariable("bacteria/remgoc")
+        remdoc = model.findDiagnosticVariable("bacteria/remdoc")
+        remgoc.save = remdoc.save = True
+        configure(model)
+        model.getRates(0.0)
+        rates[attbac] = (float(remgoc.value), float(remdoc.value))
+        if state is None:
+            state = {variable.path: float(variable.value) for variable in model.state_variables}
+            particles = state["pom_small/c"] + state["pom_large/c"] + state["pom_huge/c"]
+            rn_rembac = float(config["instances"]["bacteria"]["parameters"]["rn_rembac"])
+    (goc0, doc0), (goc1, doc1) = rates[0.0], rates[attbac]
+    bac = state["bacteria/bac"]
+    expected = max(bac, attbac * particles) / max(bac, rn_rembac)
+    if min(goc0, doc0) <= 0.0 or not math.isclose(goc1 / goc0, expected, rel_tol=1.0e-9):
+        raise AssertionError(f"GOC uptake with/without attached bacteria: {goc1 / goc0:.6f}, expected {expected:.6f}")
+    if not math.isclose(doc1, doc0, rel_tol=1.0e-12):
+        raise AssertionError(f"DOC uptake changed with rn_attbac: {doc1:.6e} against {doc0:.6e}")
+    print(f"PASS rn_attbac scales the particle floor with particle carbon (x{expected:.3f}) and leaves DOC uptake alone")
+
+
 def check_coastal_iron(library: Path) -> None:
     """Coastal release of iron, as in NEMO PlankTOM trcini_planktom.F90:258-366."""
     rn_sedfer = parse_namelist(NAMELIST)["rn_sedfer"][0]
@@ -1152,6 +1184,7 @@ def main() -> int:
     check_scavenging_retention(library)
     check_coastal_iron(library)
     check_rembac_q10(library)
+    check_rembac_attached(library)
     if args.skip_host:
         print("SKIP host smoke test (--skip-host)")
     else:
