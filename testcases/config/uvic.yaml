@@ -49,8 +49,6 @@ instances:
   cru: {parameters: {rn_denno3: *denno3}}
   iron:
     parameters:
-      # Without a minimum, all iron above rn_ligdpn/rn_ligdps is free and scavenged
-      rn_ligmin: 4.0e-10
       # POC, GOC and HOC keep half of the iron they scavenge (Aumont & Bopp, 2006,
       # keep all of it). The other half and what opal and calcite scavenge is lost
       rn_scaveff: 0.5
