@@ -1084,6 +1084,66 @@ def check_rembac_monod(library: Path) -> None:
     print(f"PASS rn_kmrbac saturates the particle floor with particle carbon (x{expected:.3f}) and leaves DOC uptake alone")
 
 
+def check_rematt_separated(library: Path) -> None:
+    """rn_rematt > 0: particles are remineralised by free-living bacteria (no floor) plus an attached term
+    rn_rematt*tgf*o2fac*Q10-factor*X, first order and without food saturation."""
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        config = yaml.safe_load(stream)
+
+    def rates(parameters, temperature=None):
+        trial = copy.deepcopy(config)
+        trial["instances"]["bacteria"]["parameters"].update(parameters)
+        model = pyfabm.Model(trial, libname=str(library))
+        remgoc = model.findDiagnosticVariable("bacteria/remgoc")
+        remdoc = model.findDiagnosticVariable("bacteria/remdoc")
+        remgoc.save = remdoc.save = True
+        configure(model)
+        if temperature is not None:
+            model.dependencies["temperature"].value = temperature
+        model.getRates(0.0)
+        state = {variable.path: float(variable.value) for variable in model.state_variables}
+        return float(remgoc.value), float(remdoc.value), state
+
+    rate = 0.2
+    free, doc_free, state = rates({"rn_rembac": 0.0})            # NEMO code with no floor: free-living only
+    one, doc_one, _ = rates({"rn_rematt": rate})
+    two, _, _ = rates({"rn_rematt": 2.0 * rate})
+    if not math.isclose(one - free, two - one, rel_tol=1.0e-9):
+        raise AssertionError(f"attached term not linear in rn_rematt or free-living term changed: {one - free:.6e} vs {two - one:.6e}")
+    oxy = next(value for path, value in state.items() if path.endswith("oxy"))
+    tgf = math.exp(-((14.0 - 15.2) / 30.5) ** 2)
+    o2fac = (oxy + 3.0e-6) / (10.0e-6 + oxy)
+    expected = rate * tgf * o2fac * state["pom_large/c"]
+    if not math.isclose(one - free, expected, rel_tol=1.0e-6):
+        raise AssertionError(f"attached GOC remineralisation {one - free:.6e}, expected {expected:.6e}")
+    if not math.isclose(doc_one, doc_free, rel_tol=1.0e-12):
+        raise AssertionError(f"DOC uptake changed with rn_rematt: {doc_one:.6e} against {doc_free:.6e}")
+    attached = {}
+    for temperature in (10.0, 20.0):
+        q10 = {"rn_q10rembac": 2.0, "rn_trefbac": 10.0}
+        free_t, _, _ = rates({**q10, "rn_rembac": 0.0}, temperature)
+        sep_t, _, _ = rates({**q10, "rn_rematt": rate}, temperature)
+        attached[temperature] = sep_t - free_t
+    tgf_t = {t: math.exp(-((t - 15.2) / 30.5) ** 2) for t in (10.0, 20.0)}
+    ratio, expected_ratio = attached[20.0] / attached[10.0], 2.0 * tgf_t[20.0] / tgf_t[10.0]
+    if not math.isclose(ratio, expected_ratio, rel_tol=1.0e-9):
+        raise AssertionError(f"attached term 20/10 degC with Q10 2: {ratio:.6f}, expected {expected_ratio:.6f}")
+    # the attached term goes through the same bookkeeping, so the closed case must still conserve C, P, Si, Fe
+    with (ROOT / "testcases/0d_conservation/fabm.yaml").open() as stream:
+        closed = yaml.safe_load(stream)
+    closed["instances"]["bacteria"]["parameters"]["rn_rematt"] = rate
+    model = pyfabm.Model(closed, libname=str(library))
+    configure(model, maximum_time_step=300.0)
+    _, totals = integrate(model, inventories=True)
+    relative = (totals - totals[0]) / np.abs(totals[0])
+    drift = dict(zip([quantity.name for quantity in model.conserved_quantities], np.max(np.abs(relative), axis=0)))
+    for name in ("total_carbon", "total_phosphorus", "total_silicate", "total_iron"):
+        if drift[name] > 1.0e-10:
+            raise AssertionError(f"{name} drift {drift[name]:.3e} with rn_rematt exceeds 1e-10")
+    print("PASS rn_rematt adds a first-order attached term to free-living bacteria, with the Q10, leaving DOC uptake "
+          f"alone; closed case conserves C, P, Si, Fe (max drift {max(drift[n] for n in ('total_carbon', 'total_phosphorus', 'total_silicate', 'total_iron')):.1e})")
+
+
 def check_coastal_iron(library: Path) -> None:
     """Coastal release of iron, as in NEMO PlankTOM trcini_planktom.F90:258-366."""
     rn_sedfer = parse_namelist(NAMELIST)["rn_sedfer"][0]
@@ -1188,6 +1248,7 @@ def main() -> int:
     check_coastal_iron(library)
     check_rembac_q10(library)
     check_rembac_monod(library)
+    check_rematt_separated(library)
     if args.skip_host:
         print("SKIP host smoke test (--skip-host)")
     else:
