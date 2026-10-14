@@ -1019,6 +1019,36 @@ def check_scavenging_retention(library: Path) -> None:
     print("PASS rn_scaveff keeps scavenged iron on POC, GOC and HOC; the opal and calcite share is lost")
 
 
+def check_rembac_q10(library: Path) -> None:
+    """rn_q10rembac tilts the rn_rembac floor with temperature; the simulated bacteria are untouched."""
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        config = yaml.safe_load(stream)
+    config["instances"]["bacteria"]["parameters"].update({"rn_q10rembac": 2.0, "rn_trefbac": 10.0})
+    model = pyfabm.Model(config, libname=str(library))
+    remgoc = model.findDiagnosticVariable("bacteria/remgoc")
+    remdoc = model.findDiagnosticVariable("bacteria/remdoc")
+    remgoc.save = remdoc.save = True
+    configure(model)
+    rates = {}
+    for temperature in (10.0, 20.0):
+        model.dependencies["temperature"].value = temperature
+        model.getRates(0.0)
+        rates[temperature] = (float(remgoc.value), float(remdoc.value))
+    if min(rates[10.0]) <= 0.0:
+        raise AssertionError("the floor test needs bacterial uptake of GOC and DOC")
+    # the Gaussian growth function (rn_mutbac 15.2, rn_mudbac 30.5) still applies to both
+    tgf = {t: math.exp(-((t - 15.2) / 30.5) ** 2) for t in (10.0, 20.0)}
+    expected_particle = 2.0 * tgf[20.0] / tgf[10.0]   # floor doubled per 10 degC above rn_trefbac
+    expected_doc = tgf[20.0] / tgf[10.0]              # DOC uptake uses the real bacteria: no tilt
+    particle = rates[20.0][0] / rates[10.0][0]
+    doc = rates[20.0][1] / rates[10.0][1]
+    if not math.isclose(particle, expected_particle, rel_tol=1.0e-9):
+        raise AssertionError(f"GOC uptake 20/10 degC: {particle:.6f}, expected {expected_particle:.6f}")
+    if not math.isclose(doc, expected_doc, rel_tol=1.0e-9):
+        raise AssertionError(f"DOC uptake 20/10 degC: {doc:.6f}, expected {expected_doc:.6f}")
+    print("PASS rn_q10rembac doubles the particle floor per 10 degC and leaves DOC uptake alone")
+
+
 def check_coastal_iron(library: Path) -> None:
     """Coastal release of iron, as in NEMO PlankTOM trcini_planktom.F90:258-366."""
     rn_sedfer = parse_namelist(NAMELIST)["rn_sedfer"][0]
@@ -1121,6 +1151,7 @@ def main() -> int:
     check_positivity_limiter(library)
     check_scavenging_retention(library)
     check_coastal_iron(library)
+    check_rembac_q10(library)
     if args.skip_host:
         print("SKIP host smoke test (--skip-host)")
     else:

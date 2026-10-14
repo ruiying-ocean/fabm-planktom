@@ -27,6 +27,11 @@ instances:
       # Bacteria stay below the floor at every depth, so the floor sets the
       # particle remineralisation rate (see commit 59952be)
       rn_rembac: 2.0e-07
+      # The floor doubles per 10 degC above 10 degC and halves below, so the rate at
+      # thermocline temperatures stays as tuned, the warm surface recycles at NEMO's
+      # pace and cold deep water remineralises slowly (TOM12_RY_T002 test, 2026-10-14)
+      rn_q10rembac: 2.0
+      rn_trefbac: 10.0
       # Oxygen at which half of respiration uses nitrate; it starts at four times
       # this. With 10e-6 (onset at 40 umol/L) the UVic ocean lost 6 % of its
       # nitrogen per century. Every model that respires carries its own copy

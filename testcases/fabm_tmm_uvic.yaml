@@ -516,6 +516,8 @@ instances:
       ferat3: 2.0e-06
       rn_denno3: 2.5e-06
       default_temperature: 14.0
+      rn_q10rembac: 2.0
+      rn_trefbac: 10.0
     initialization:
       bac: 5.0e-07
   silica_dissolution:
