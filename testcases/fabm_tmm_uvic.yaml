@@ -1,6 +1,7 @@
 instances:
   river:
     model: uea/river
+    use: false
   dust:
     model: uea/dust
     parameters:

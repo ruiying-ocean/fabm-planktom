@@ -90,19 +90,25 @@ def main() -> int:
         dust, on_grid=fabmos.input.OnGrid.ALL, climatology=True
     )
 
-    with xr.open_dataset(
-        domain_dir / "BiogeochemData/PlankTOM_RIVER_UVic.nc"
-    ) as dataset:
-        for channel in ("dic", "doc", "poc", "din", "po4", "sil", "fer"):
-            values = np.nan_to_num(
-                dataset[f"river_{channel}_flux"].values.astype(float), nan=0.0
-            )
-            forcing = fabmos.transport.tmm._wrap_ongrid_array(
-                values, domain._grid_file
-            )
-            sim.fabm.get_dependency(f"river/river_{channel}_flux").set(
-                forcing, on_grid=fabmos.input.OnGrid.ALL
-            )
+    # The river instance can be switched off in the FABM configuration (use: false)
+    try:
+        sim.fabm.model.dependencies.find("river/river_dic_flux")
+    except KeyError:
+        logging.getLogger().info("River instance disabled; no river forcing")
+    else:
+        with xr.open_dataset(
+            domain_dir / "BiogeochemData/PlankTOM_RIVER_UVic.nc"
+        ) as dataset:
+            for channel in ("dic", "doc", "poc", "din", "po4", "sil", "fer"):
+                values = np.nan_to_num(
+                    dataset[f"river_{channel}_flux"].values.astype(float), nan=0.0
+                )
+                forcing = fabmos.transport.tmm._wrap_ongrid_array(
+                    values, domain._grid_file
+                )
+                sim.fabm.get_dependency(f"river/river_{channel}_flux").set(
+                    forcing, on_grid=fabmos.input.OnGrid.ALL
+                )
 
     # Sea-floor fraction for the coastal release of iron (rn_sedfer), made from
     # NEMO's bathy.orca.nc by tools/make_coastal_fraction.py

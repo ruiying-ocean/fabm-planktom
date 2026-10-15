@@ -8,7 +8,7 @@ the complete configurations:
 
 - `testcases/fabm.yaml`: full default configuration with optics
 - `testcases/fabm_tmm.yaml`: full configuration with TMM forcing and dust
-- `testcases/fabm_tmm_uvic.yaml`: UVic TMM configuration with river forcing
+- `testcases/fabm_tmm_uvic.yaml`: UVic TMM configuration, river inputs off by default
 - `testcases/fabm_0d.yaml`: self-contained 0D configuration
 - `testcases/0d_conservation/fabm.yaml`: closed-system conservation case
 
@@ -242,7 +242,9 @@ pip install --force-reinstall --no-deps .
 ```
 
 For TMM, use `testcases/fabm_tmm.yaml`, or `testcases/fabm_tmm_uvic.yaml`
-when the UVic river forcing is available. These let the host provide wind,
+for the UVic matrices. Its river instance is off (`use: false` in
+`testcases/config/uvic.yaml`); remove that line to read the UVic river
+forcing, and the runner skips that forcing while it is off. These let the host provide wind,
 ice, shortwave radiation and atmospheric pressure, and expose the external
 flux dependencies. POM uses a top-down CFL-limited sinking sweep. For every
 enabled particle element, the outgoing interface flux is also capped against
