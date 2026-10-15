@@ -208,7 +208,7 @@ Constant atmospheric dissolved Fe is configured on the iron instance:
 ```yaml
 iron:
   parameters:
-    iron_source: 5.0e-13       # mol Fe m-2 d-1
+    iron_source: 1.2e-8        # mol Fe m-2 d-1, ocean-mean soluble dust Fe
 ```
 
 For a time-varying flux, let the host provide the optional

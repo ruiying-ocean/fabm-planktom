@@ -473,7 +473,7 @@ instances:
     model: uea/iron_planktom
     parameters:
       default_maximum_time_step: 7200.0
-      iron_source: 5.0e-13
+      iron_source: 1.2e-08
       rn_sedfer: 1.0e-11
       rn_scofer: 0.003
       rn_scmfer: 0.0

@@ -38,4 +38,5 @@ instances:
       par: optics/etot
   iron:
     parameters:
-      iron_source: 5.0e-13
+      # ocean-mean soluble dust iron: 1% of the UVic MERRA-2 dust iron
+      iron_source: 1.2e-8
