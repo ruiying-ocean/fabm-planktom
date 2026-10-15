@@ -1023,6 +1023,29 @@ def check_scavenging_retention(library: Path) -> None:
     print("PASS rn_scaveff keeps scavenged iron on POC, HOC, and GOC with its calcite and opal")
 
 
+def check_iron_floor(library: Path) -> None:
+    """Dissolved iron at or below the 1e-13 floor creates no iron in the closed 0-D cell."""
+    model = pyfabm.Model(str(ROOT / "testcases/0d_conservation/fabm.yaml"), libname=str(library))
+    configure(model)
+    iron = [quantity.name for quantity in model.conserved_quantities].index("total_iron")
+    fer = [variable.path for variable in model.state_variables].index("fer/fe")
+    base = model.state.copy()
+    dt = 3600.0
+    for value in (0.0, 5.0e-14):
+        state = base.copy()
+        state[fer] = value
+        model.state[:] = state
+        rates = model.getRates(0.0)
+        total = model.get_conserved_quantities()[iron]
+        # total iron is linear in the state, so one Euler step gives its exact tendency
+        model.state[:] = state + dt * rates
+        model.getRates(0.0)
+        relative = (model.get_conserved_quantities()[iron] - total) / total * 86400.0 / dt
+        if abs(relative) > 1.0e-12:
+            raise AssertionError(f"total iron changes by {relative:+.3e} per day at fer = {value:g}")
+    print("PASS dissolved iron at or below the 1e-13 floor creates no iron")
+
+
 def check_caco3_dissolution(library: Path) -> None:
     """CaCO3 dissolves at k*C*(1-omega)**n in the water column and the sediment."""
     with (ROOT / "testcases/0d_conservation/fabm.yaml").open() as stream:
@@ -1287,6 +1310,7 @@ def main() -> int:
     check_conservation(library)
     check_positivity_limiter(library)
     check_scavenging_retention(library)
+    check_iron_floor(library)
     check_caco3_dissolution(library)
     check_coastal_iron(library)
     check_rembac_q10(library)

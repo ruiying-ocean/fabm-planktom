@@ -215,7 +215,6 @@ contains
             fer_extra_loss)
 
          dy_fer = rbafer - ubafer - xscave
-         dy_fer = max(dy_fer, -(fer - 1.0e-13_rk) / limiter_dt_days)
 
          ! Coastal release of iron (NEMO PlankTOM trcini_planktom.F90:258-366):
          ! rn_sedfer per unit sea-floor area, at full strength down to 125 m and
