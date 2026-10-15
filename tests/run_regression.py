@@ -1156,6 +1156,40 @@ def check_caco3_dissolution(library: Path) -> None:
     print(f"PASS CaCO3 dissolves at k*C*(1-omega)**{n:g} in the water column and the sediment")
 
 
+def check_aggregation_turbulence(library: Path) -> None:
+    """Turbulent aggregation scales by min(avt/5e-4, 1) as NEMO bgcsnk.F90:125-149, else by the mixed layer."""
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        config = yaml.safe_load(stream)
+    config["instances"]["aggregation"]["parameters"]["rn_turbmin"] = 0.024
+    mld_name = "mixed_layer_thickness_defined_by_vertical_tracer_diffusivity"
+
+    def xaggdoc(depth, avt=None, mld=None):
+        model = pyfabm.Model(config, libname=str(library))
+        # an optional host field stays unavailable unless linked before start
+        for name, value in (("vertical_tracer_diffusivity", avt), (mld_name, mld)):
+            if value is not None:
+                model.dependencies[name].value = value
+        diagnostic = model.findDiagnosticVariable("aggregation/xaggdoc")
+        diagnostic.save = True
+        configure(model)
+        model.dependencies["depth"].value = depth
+        model.getRates(0.0)
+        return float(diagnostic.value)
+
+    # xaggdoc is linear in the factor; with neither field it is rn_turbf = 1
+    full = xaggdoc(500.0)
+    cases = {
+        "avt 1e-5 inside the mixed layer": (xaggdoc(20.0, avt=1.0e-5, mld=50.0), 0.02),
+        "avt 1e-3 below the mixed layer": (xaggdoc(500.0, avt=1.0e-3, mld=50.0), 1.0),
+        "above the mixed layer": (xaggdoc(20.0, mld=50.0), 1.0),
+        "below the mixed layer": (xaggdoc(500.0, mld=50.0), 0.024),
+    }
+    for case, (value, expected) in cases.items():
+        if not math.isclose(value / full, expected, rel_tol=1.0e-12):
+            raise AssertionError(f"{case}: turbulence factor {value / full:.6g}, expected {expected}")
+    print("PASS turbulent aggregation follows min(avt/5e-4, 1), else 1 above the mixed layer and rn_turbmin below")
+
+
 def check_rembac_q10(library: Path) -> None:
     """rn_q10rembac tilts the rn_rembac floor with temperature; the simulated bacteria are untouched."""
     with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
@@ -1460,6 +1494,7 @@ def main() -> int:
     check_caco3_dissolution(library)
     check_carbonate_mocsy(library)
     check_coastal_iron(library)
+    check_aggregation_turbulence(library)
     check_rembac_q10(library)
     check_rembac_monod(library)
     check_rematt_separated(library)

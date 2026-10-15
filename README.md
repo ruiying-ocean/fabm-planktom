@@ -331,8 +331,9 @@ cover Fe-rich particles in all three size classes and require closed-system
 Fe conservation at the same tolerance as C/P/Si.
 
 This is not yet a line-for-line NEMO reproduction. Important differences
-include constant rather than ballast-dependent particle sinking, a configured
-turbulence proxy for aggregation, omitted sea-ice-enhanced crustacean
+include constant rather than ballast-dependent particle sinking, aggregation
+turbulence from the mixed-layer depth where the host has no diffusivity (TMM;
+`rn_turbmin` below it), omitted sea-ice-enhanced crustacean
 recruitment, and several deliberate element-conservation corrections. Remaining `bgcnul` parity work includes
 same-step surface inputs and joint bacterial/chemical Fe priorities. These
 should be treated as science-parity work, separate from the completed

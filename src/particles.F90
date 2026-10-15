@@ -22,7 +22,7 @@ contains
 
       real(rk) :: xagg_turb
 
-      ! rn_turbf approximates min(avt/5e-4, 1) when host-supplied avt is unavailable.
+      ! rn_turbf is NEMO's turbulence factor min(avt/5e-4, 1), supplied by the caller.
       xagg_turb = rn_turbf
       xagg = (rn_ag1poc * xagg_turb + rn_ag4poc) * tr(jppoc) ** 2 &
            + (rn_ag2poc * xagg_turb + rn_ag3poc) * tr(jppoc) * tr(jpgoc)

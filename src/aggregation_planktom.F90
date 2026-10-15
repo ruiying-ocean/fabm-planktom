@@ -8,7 +8,8 @@
 module uea_aggregation_planktom
 
    use fabm_types
-   use uea_shared,    only: ntracer, jpdoc, jpsfe, jppoc, jpgoc, rday, redfield_nc
+   use uea_shared,    only: ntracer, jpdoc, jpsfe, jppoc, jpgoc, rday, redfield_nc, &
+                            mixed_layer_thickness_defined_by_vertical_tracer_diffusivity
    use uea_particles, only: particle_aggregation
 
    implicit none
@@ -19,8 +20,10 @@ module uea_aggregation_planktom
       type (type_state_variable_id) :: id_doc, id_poc, id_goc, id_gon, id_sfe, id_bfe
 
       type (type_diagnostic_variable_id) :: id_xagg, id_xaggfe, id_xaggdoc, id_xaggdoc2
+      type (type_dependency_id)          :: id_avt, id_depth
+      type (type_surface_dependency_id)  :: id_mld
 
-      real(rk) :: rn_turbf
+      real(rk) :: rn_turbf, rn_turbmin
       real(rk) :: rn_ag1poc, rn_ag2poc, rn_ag3poc, rn_ag4poc
       real(rk) :: rn_ag5doc, rn_ag6doc, rn_ag7doc
    contains
@@ -59,8 +62,19 @@ contains
       call self%register_diagnostic_variable(self%id_xaggdoc2, 'xaggdoc2', 'mol C L-1 d-1', &
          'DOC->GOC aggregation rate')
 
-      call self%get_parameter(self%rn_turbf, 'rn_turbf', 's-1', &
-         'effective turbulence factor (proxy for min(avt/5e-4, 1))', default=1.0_rk, minimum=0.0_rk)
+      ! NEMO scales the turbulent terms by min(avt/5e-4, 1) (bgcsnk.F90:125-149). TMM has no
+      ! diffusivity, so the mixed-layer depth stands in for it there.
+      call self%register_dependency(self%id_avt, type_interior_standard_variable( &
+         name='vertical_tracer_diffusivity', units='m2 s-1'), required=.false.)
+      call self%register_dependency(self%id_mld, mixed_layer_thickness_defined_by_vertical_tracer_diffusivity, &
+         required=.false.)
+      call self%register_dependency(self%id_depth, standard_variables%depth)
+
+      call self%get_parameter(self%rn_turbf, 'rn_turbf', '-', &
+         'turbulence factor without host diffusivity or mixed-layer depth', default=1.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_turbmin, 'rn_turbmin', '-', &
+         'turbulence factor below the mixed layer without host diffusivity', default=1.0_rk, &
+         minimum=0.0_rk, maximum=1.0_rk)
       call self%get_parameter(self%rn_ag1poc, 'rn_ag1poc', 'L mol C-1 d-1', &
          'turbulent POC self-aggregation rate constant', default=1.2e4_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_ag2poc, 'rn_ag2poc', 'L mol C-1 d-1', &
@@ -81,7 +95,7 @@ contains
       class (type_uea_aggregation_planktom), intent(in) :: self
       _DECLARE_ARGUMENTS_DO_
 
-      real(rk) :: doc, poc, goc, sfe
+      real(rk) :: doc, poc, goc, sfe, avt, mld, depth, turbf
       real(rk) :: tr_local(ntracer)
       real(rk) :: xagg, xaggfe, xaggdoc, xaggdoc2
 
@@ -98,7 +112,18 @@ contains
          tr_local(jpgoc) = goc
          tr_local(jpsfe) = sfe
 
-         call particle_aggregation(tr_local, self%rn_turbf, &
+         if (_AVAILABLE_(self%id_avt)) then
+            _GET_(self%id_avt, avt)
+            turbf = min(avt / 5.0e-4_rk, 1.0_rk)
+         elseif (_AVAILABLE_HORIZONTAL_(self%id_mld)) then
+            _GET_SURFACE_(self%id_mld, mld)
+            _GET_(self%id_depth, depth)
+            turbf = merge(1.0_rk, self%rn_turbmin, depth <= mld)
+         else
+            turbf = self%rn_turbf
+         end if
+
+         call particle_aggregation(tr_local, turbf, &
             self%rn_ag1poc, self%rn_ag2poc, self%rn_ag3poc, self%rn_ag4poc, &
             self%rn_ag5doc, self%rn_ag6doc, self%rn_ag7doc, &
             xagg, xaggfe, xaggdoc, xaggdoc2)

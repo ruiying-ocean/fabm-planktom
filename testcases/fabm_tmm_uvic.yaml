@@ -492,6 +492,7 @@ instances:
       rn_ag5doc: 180.0
       rn_ag6doc: 3.9e3
       rn_ag7doc: 1.0e3
+      rn_turbmin: 0.024
   bacteria:
     model: uea/bacteria_planktom
     parameters:

@@ -59,3 +59,8 @@ instances:
       # Every particle, calcite and opal included, keeps half of the iron it
       # scavenges (Aumont & Bopp, 2006, keep all of it). The other half is lost
       rn_scaveff: 0.5
+  aggregation:
+    parameters:
+      # TMM has no diffusivity, so below the mixed layer turbulent aggregation uses
+      # NEMO's background factor rn_avt0/5e-4 = 1.2e-5/5e-4 (namelist_ref)
+      rn_turbmin: 0.024
