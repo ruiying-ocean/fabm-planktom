@@ -3,7 +3,9 @@
 
 Nitrate, phosphate, silicate and oxygen come from the annual World Ocean Atlas
 2018 fields; pre-industrial dissolved inorganic carbon and alkalinity come from
-the GLODAPv2.2016b mapped climatology. Each field is averaged over the part of
+the GLODAPv2.2016b mapped climatology; dissolved iron comes from the
+data-driven climatology of Huang, Tagliabue & Cassar (2022, Frontiers in Marine
+Science), the start NEMO PlankTOM uses. Each field is averaged over the part of
 every target cell for which there are data, weighted by area and thickness.
 Ocean cells without any data take the value of the nearest cell that has some,
 at the same level.
@@ -103,9 +105,9 @@ def read(path: Path, variable: str):
         depth_name = "depth" if "depth" in dataset.variables else "Depth"
         depth = dataset[depth_name].values.astype(float)
         lat = dataset["lat"].values.astype(float)
-        lon = dataset["lon"].values.astype(float) % 360.0
-    order = np.argsort(lon)
-    return values[:, :, order], depth, lat, lon[order]
+        # sorted, and without a repeated column such as 180 W = 180 E
+        lon, order = np.unique(dataset["lon"].values.astype(float) % 360.0, return_index=True)
+    return values[:, :, order], depth, lat, lon
 
 
 def self_check() -> None:
@@ -126,6 +128,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("woa18", type=Path, help="folder with the WOA18 annual files")
     parser.add_argument("glodap", type=Path, help="folder with the GLODAPv2.2016b mapped files")
+    parser.add_argument("huang_fe", type=Path, help="Huang et al. (2022) dissolved iron, fe in nmol L-1")
     parser.add_argument("domain", type=Path, help="UVic TMM configuration directory")
     parser.add_argument("--output", type=Path, help="default: BiogeochemData/PlankTOM_INIT_UVic.nc")
     args = parser.parse_args()
@@ -143,35 +146,39 @@ def main() -> int:
     volume = np.where(wet, thickness[:, None, None] * area[None, :, :], 0.0)
     lat_edges, lon_edges = edges_from_centres(lat), edges_from_centres(lon)
 
-    fields = {}
-    sources = [(args.woa18, WOA18), (args.glodap, GLODAP)]
-    for folder, table in sources:
-        for name, (filename, variable) in table.items():
-            values, depth, source_lat, source_lon = read(folder / filename, variable)
-            field = regrid(values, depth, source_lat, source_lon, interfaces, lat_edges, lon_edges)
-            field[~wet] = np.nan
-            filled = fill_from_nearest(field, wet, lat, lon)
-            field = np.maximum(field, 0.0) * KILOGRAM_PER_LITRE * 1.0e-6  # mol L-1
-            assert np.isfinite(field[wet]).all(), f"{name}: ocean cells without a value"
+    # tracer: (file, variable, factor from the source unit to mol L-1, source unit)
+    per_kg = KILOGRAM_PER_LITRE * 1.0e-6
+    sources = {name: (args.woa18 / f, v, per_kg, "umol/kg") for name, (f, v) in WOA18.items()}
+    sources |= {name: (args.glodap / f, v, per_kg, "umol/kg") for name, (f, v) in GLODAP.items()}
+    sources["fer_fe"] = (args.huang_fe, "fe", 1.0e-9, "nmol/L")
 
-            # mean of the source over its own grid, for comparison
-            cell = np.cos(np.radians(source_lat))[None, :, None] * np.diff(
-                edges_from_centres(depth, first=0.0)
-            )[:, None, None] * np.ones_like(values)
-            ok = np.isfinite(values)
-            source_mean = (values[ok] * cell[ok]).sum() / cell[ok].sum()
-            mean = (field * volume)[wet].sum() / volume.sum() / KILOGRAM_PER_LITRE * 1.0e6
-            assert abs(mean / source_mean - 1.0) < 0.1, f"{name}: mean changed by regridding"
-            print(
-                f"{name:8s} from {filename}: mean {mean:8.2f} umol/kg (source {source_mean:8.2f}),"
-                f" surface {field[0][wet[0]].min() * 1e6:7.2f} to {field[0][wet[0]].max() * 1e6:7.2f}"
-                f" umol/L, {filled} of {wet.sum()} cells from a neighbour"
-            )
-            fields[name] = (
-                ("z", "y", "x"),
-                np.where(wet, field, 0.0),
-                {"units": "mol L-1", "source": f"{variable} in {filename}"},
-            )
+    fields = {}
+    for name, (path, variable, factor, unit) in sources.items():
+        values, depth, source_lat, source_lon = read(path, variable)
+        field = regrid(values, depth, source_lat, source_lon, interfaces, lat_edges, lon_edges)
+        field[~wet] = np.nan
+        filled = fill_from_nearest(field, wet, lat, lon)
+        field = np.maximum(field, 0.0) * factor  # mol L-1
+        assert np.isfinite(field[wet]).all(), f"{name}: ocean cells without a value"
+
+        # mean of the source over its own grid, for comparison
+        cell = np.cos(np.radians(source_lat))[None, :, None] * np.diff(
+            edges_from_centres(depth, first=0.0)
+        )[:, None, None] * np.ones_like(values)
+        ok = np.isfinite(values)
+        source_mean = (values[ok] * cell[ok]).sum() / cell[ok].sum()
+        mean = (field * volume)[wet].sum() / volume.sum() / factor
+        assert abs(mean / source_mean - 1.0) < 0.1, f"{name}: mean changed by regridding"
+        print(
+            f"{name:8s} from {path.name}: mean {mean:8.2f} {unit} (source {source_mean:8.2f}),"
+            f" surface {field[0][wet[0]].min() / factor:7.2f} to {field[0][wet[0]].max() / factor:7.2f}"
+            f" {unit}, {filled} of {wet.sum()} cells from a neighbour"
+        )
+        fields[name] = (
+            ("z", "y", "x"),
+            np.where(wet, field, 0.0),
+            {"units": "mol L-1", "source": f"{variable} in {path.name}"},
+        )
 
     xr.Dataset(
         fields,

@@ -272,13 +272,14 @@ python tools/make_coastal_fraction.py /path/to/bathy.orca.nc /path/to/UVicOSUpic
 ```
 
 The runner starts nitrate, phosphate, silicate and oxygen from the World Ocean
-Atlas 2018, and DIC and alkalinity from the pre-industrial GLODAPv2.2016b
-mapped climatology, read from `BiogeochemData/PlankTOM_INIT_UVic.nc`. All
-other state variables start from the uniform values in the FABM
-configuration. Make the file once with:
+Atlas 2018, DIC and alkalinity from the pre-industrial GLODAPv2.2016b mapped
+climatology, and dissolved iron from the data-driven climatology of Huang,
+Tagliabue & Cassar (2022), as NEMO PlankTOM does, read from
+`BiogeochemData/PlankTOM_INIT_UVic.nc`. All other state variables start from
+the uniform values in the FABM configuration. Make the file once with:
 
 ```sh
-python tools/make_initial_state.py /path/to/WOA18 /path/to/GLODAPv2.2016b_MappedClimatologies /path/to/UVicOSUpicdefault
+python tools/make_initial_state.py /path/to/WOA18 /path/to/GLODAPv2.2016b_MappedClimatologies /path/to/Huang2022_fe.nc /path/to/UVicOSUpicdefault
 ```
 
 Every configuration starts dissolved organic carbon at 3 umol/L, near the

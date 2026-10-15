@@ -124,8 +124,9 @@ def main() -> int:
     )
 
     # Observed initial state: WOA18 nutrients and oxygen, GLODAPv2 pre-industrial
-    # DIC and alkalinity, made by tools/make_initial_state.py. All other state
-    # variables start from the uniform values in the FABM configuration.
+    # DIC and alkalinity, Huang et al. (2022) dissolved iron, made by
+    # tools/make_initial_state.py. All other state variables start from the
+    # uniform values in the FABM configuration.
     with xr.open_dataset(
         domain_dir / "BiogeochemData/PlankTOM_INIT_UVic.nc"
     ) as dataset:
