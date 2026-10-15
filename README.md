@@ -41,7 +41,8 @@ The full configuration contains the original 43 pelagic state variables plus
 | `uea/aggregation_planktom` | DOC/POC/GOC aggregation and particle-Fe transfers |
 | `uea/silica_dissolution_planktom` | Water-column DSi dissolution |
 | `uea/iron_planktom` | Baseline ligand/scavenging Fe chemistry |
-| `uea/carbonate_planktom` | Carbonate speciation and CO2 exchange |
+| `uea/carbonate_mocsy` | Carbonate speciation and CO2 exchange with mocsy |
+| `uea/carbonate_planktom` | Former OCMIP-style carbonate chemistry, kept for comparison |
 | `uea/oxygen_planktom` | O2 air-sea exchange |
 | `uea/caco3_dissolution_planktom` | Calcite and aragonite dissolution |
 | `uea/sediment_planktom` | Benthic pools and sediment remineralisation |
@@ -86,6 +87,15 @@ by the FABM host. The global `bgcsed` external-input balancing correction and
 the original IOM diagnostics are not reproduced.
 
 ## Build
+
+The carbonate chemistry package mocsy is a git submodule. Clone with
+`--recurse-submodules`, or run this in an existing checkout and after every
+deploy that moves the submodule, such as the ssh push to HALI. The build also
+needs `m4`.
+
+```sh
+git submodule update --init
+```
 
 Configure FABM with this repository as the UEA institute:
 
@@ -138,6 +148,7 @@ the generated configuration is current, loads all three canonical
 configurations, checks the models' default couplings against
 `tests/data/couplings.yaml`, compares the complete 30-day hourly trajectory with the
 versioned namelist-derived reference, checks closed-system conservation,
+checks the mocsy carbonate chemistry against PyCO2SYS,
 starts the PISCES iron backend, and runs `build-uea-planktom/test_host` when
 present.
 Use `--library` or `FABM_PLANKTOM_LIBRARY` for a library built elsewhere, and
@@ -167,6 +178,20 @@ are outside the currently implemented FABM model set.
 and aragonite at `rn_lyscal` (`rn_lysara`) × C × (1 − Ω)^`rn_lyoco3` per day.
 NEMO PlankTOM raises the whole product to `rn_lyoco3`, so its CaCO3
 effectively never dissolves, in the water column or in the sediment.
+
+## Carbonate chemistry
+
+`uea/carbonate_mocsy` computes pH, CO3, HCO3, the calcite and aragonite
+saturation states and the air-sea CO2 flux with mocsy 2.4.1 (Orr and Epitalon
+2015). It uses Millero (2010) K1 and K2, Dickson and Riley (1979) Kf and Lee et
+al. (2010) total boron, and counts silicate and phosphate in total alkalinity.
+NEMO PlankTOM uses OCMIP-style chemistry instead, which treats host
+temperature as in situ and has no stated validity range below 2 °C;
+`uea/carbonate_planktom` still provides it for comparison. mocsy converts the
+host temperature to in situ according to `temperature_type`: `Tpot` (the
+default, as the TMM supplies), `Tinsitu`, or `Tcsv` for pygetm hosts, which
+supply conservative temperature. At 2 °C and 4000 dbar the calcite saturation
+falls from 0.94 to 0.77, so CaCO3 dissolves more in the deep ocean.
 
 ## Iron chemistry
 

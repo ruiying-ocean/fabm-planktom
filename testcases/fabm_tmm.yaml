@@ -436,12 +436,12 @@ instances:
       bc: sediment/sed_hoc
       bfe: sediment/sed_ufe
   carbonate:
-    model: uea/carbonate_planktom
+    model: uea/carbonate_mocsy
     parameters:
+      temperature_type: Tpot
       default_temperature: 14.0
       default_salinity: 35.0
       default_pressure: 0.0
-      default_density: 1025.0
       default_wind_speed: 0.0
       default_ice_fraction: 0.0
       atmospheric_pco2: 278.0
