@@ -19,6 +19,8 @@ instances:
   sediment:
     parameters:
       rn_remdsi: 0.02
+      # PRFE
+      rn_kmobac: &kmobac 1.0e-4
   bacteria:
     parameters:
       # Bacteria stay below the floor at every depth, so the floor sets the
@@ -38,17 +40,102 @@ instances:
       # this. With 10e-6 (onset at 40 umol/L) the UVic ocean lost 6 % of its
       # nitrogen per century. Every model that respires carries its own copy
       rn_denno3: &denno3 2.5e-06
-  dia: {parameters: {rn_denno3: *denno3}}
-  mix: {parameters: {rn_denno3: *denno3}}
-  coc: {parameters: {rn_denno3: *denno3}}
-  pic: {parameters: {rn_denno3: *denno3}}
-  pha: {parameters: {rn_denno3: *denno3}}
-  fix: {parameters: {rn_denno3: *denno3}}
-  pro: {parameters: {rn_denno3: *denno3}}
-  pte: {parameters: {rn_denno3: *denno3}}
-  mes: {parameters: {rn_denno3: *denno3}}
-  gel: {parameters: {rn_denno3: *denno3}}
-  cru: {parameters: {rn_denno3: *denno3}}
+      # PRFE
+      rn_kmobac: *kmobac
+      rn_resbac: 0.01
+  # PRFE parameter set (namelist.trc.sms.PRFE, 2026-10-15) for the plankton and bacteria;
+  # rn_kmpphy is the PRFE C-equivalent value / 122. rn_remdsi, rn_rembac and rn_denno3
+  # keep the UVic tuning above. At BATS (1-D) PRFE moved the community from Phaeocystis
+  # to picophytoplankton but left protozoa as the only zooplankton
+  dia:
+    parameters:
+      rn_denno3: *denno3
+      rn_kmnphy: 5e-07
+      rn_alpphy: 1.2e-06
+  mix:
+    parameters:
+      rn_denno3: *denno3
+      rn_kmnphy: 4e-07
+      rn_kmpphy: 4.918032786885245e-10
+  coc:
+    parameters:
+      rn_denno3: *denno3
+      rn_kmnphy: 3e-07
+      rn_kmpphy: 2.8688524590163937e-10
+      rn_coccal: &coccal 0.6
+  pic:
+    parameters:
+      rn_denno3: *denno3
+      rn_kmnphy: 1e-07
+      rn_kmpphy: 8.19672131147541e-11
+  pha:
+    parameters:
+      rn_denno3: *denno3
+      rn_kmnphy: 5e-07
+      rn_kmpphy: 4.918032786885245e-10
+      rn_alpphy: 1.2e-06
+  fix:
+    parameters:
+      rn_denno3: *denno3
+      rn_kmnphy: 1e-06
+      rn_kmpphy: 1.639344262295082e-10
+  pro:
+    parameters:
+      rn_denno3: *denno3
+      nn_morsqu: &morsqu 1
+      rn_holexp: &holexp 2.0
+      rn_grkzoo: 8.9e-06
+      rn_ggezoo: 0.35
+      rn_unazoo: 0.2
+      rn_coccal: *coccal
+      rn_prfzoo: 0.15,0.15,0.15,1,0,0,0,0,0,0.1,0.1,0.5,0.3,0.1,1
+      rn_bmspft: &bmspft 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+  pte:
+    parameters:
+      rn_denno3: *denno3
+      nn_morsqu: *morsqu
+      rn_holexp: *holexp
+      rn_ggezoo: 0.2
+      rn_unazoo: 0.3
+      rn_mutpft: 15.0
+      rn_coccal: *coccal
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0,0.2,0,0,0.6,0.7,0.7,0.5,1,0.1
+      rn_bmspft: *bmspft
+  mes:
+    parameters:
+      rn_denno3: *denno3
+      nn_morsqu: *morsqu
+      rn_holexp: *holexp
+      rn_grkzoo: 1.8e-05
+      rn_unazoo: 0.3
+      rn_reszoo: 0.008
+      rn_retzoo: 1.0887
+      rn_coccal: *coccal
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0,0,0,0,1,0.5,0.1,0,1,0.1
+      rn_bmspft: *bmspft
+  gel:
+    parameters:
+      rn_denno3: *denno3
+      nn_morsqu: *morsqu
+      rn_holexp: *holexp
+      rn_grkzoo: 1.65e-05
+      rn_ggezoo: 0.35
+      rn_unazoo: 0.3
+      rn_mortor: 0.01
+      rn_coccal: *coccal
+      rn_prfzoo: 0.1,0.1,0,0.1,0.5,0.7,1,0,0.1,0.2,0.2,0.2,0.1,0.2,0.1
+      rn_bmspft: *bmspft
+  cru:
+    parameters:
+      rn_denno3: *denno3
+      nn_morsqu: *morsqu
+      rn_holexp: *holexp
+      rn_grkzoo: 2e-05
+      rn_unazoo: 0.3
+      rn_mortor: 0.01
+      rn_coccal: *coccal
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0.5,0.4,0.1,0,1,1,0.3,0.1,1,0.1
+      rn_bmspft: *bmspft
   iron:
     parameters:
       # Every particle, calcite and opal included, keeps half of the iron it

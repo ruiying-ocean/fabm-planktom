@@ -24,6 +24,9 @@ GOTM/FABM reads the translated YAML configurations at runtime. When replacing
 the namelist with a different parameter set, update `testcases/fabm_0d.yaml`
 and regenerate the host configurations with `python tools/generate_configs.py`;
 the regression suite checks the translated coefficients against the namelist.
+The UVic configuration replaces the plankton and bacteria parameters with the
+PRFE set in `testcases/config/uvic.yaml`, keeping its own `rn_remdsi`,
+`rn_rembac` and `rn_denno3`; the suite does not check those against a namelist.
 
 The full configuration contains the original 43 pelagic state variables plus
 10 sediment pools.

@@ -73,14 +73,14 @@ instances:
       default_temperature: 14.0
       default_par: 35.0
       rn_mumpft: 1.67
-      rn_kmnphy: 2.0e-07
+      rn_kmnphy: 5e-07
       rn_kmpphy: 4.918032786885246e-10
       rn_kmfphy: 1.0e-08
       rn_rhfphy: 29.0
       rn_qmaphy: 2.0e-05
       rn_qmiphy: 4.0e-06
       rn_qopphy: 8.6e-06
-      rn_alpphy: 1.0e-06
+      rn_alpphy: 1.2e-06
       rn_thmphy: 0.6
       rn_resphy: 0.12
       rn_docphy: 0.05
@@ -106,8 +106,8 @@ instances:
       default_temperature: 14.0
       default_par: 35.0
       rn_mumpft: 1.27
-      rn_kmnphy: 2.0e-07
-      rn_kmpphy: 9.836065573770492e-10
+      rn_kmnphy: 4e-07
+      rn_kmpphy: 4.918032786885245e-10
       rn_kmfphy: 1.0e-08
       rn_rhfphy: 29.0
       rn_qmaphy: 2.0e-05
@@ -134,8 +134,8 @@ instances:
       default_temperature: 14.0
       default_par: 35.0
       rn_mumpft: 1.27
-      rn_kmnphy: 2.0e-07
-      rn_kmpphy: 7.377049180327869e-10
+      rn_kmnphy: 3e-07
+      rn_kmpphy: 2.8688524590163937e-10
       rn_kmfphy: 5.0e-09
       rn_rhfphy: 29.0
       rn_qmaphy: 2.0e-05
@@ -149,7 +149,7 @@ instances:
       rn_mutpft: 20.3
       rn_mudpft: 10.7
       rn_denno3: 2.5e-06
-      rn_coccal: 1.0
+      rn_coccal: 0.6
       rn_discal: 0.75
     initialization:
       c: 5.0e-08
@@ -163,8 +163,8 @@ instances:
       default_temperature: 14.0
       default_par: 35.0
       rn_mumpft: 1.43
-      rn_kmnphy: 1.5e-07
-      rn_kmpphy: 4.918032786885246e-10
+      rn_kmnphy: 1e-07
+      rn_kmpphy: 8.19672131147541e-11
       rn_kmfphy: 5.0e-09
       rn_rhfphy: 29.0
       rn_qmaphy: 2.0e-05
@@ -190,14 +190,14 @@ instances:
       default_temperature: 14.0
       default_par: 35.0
       rn_mumpft: 1.81
-      rn_kmnphy: 2.0e-07
-      rn_kmpphy: 3.278688524590164e-09
+      rn_kmnphy: 5e-07
+      rn_kmpphy: 4.918032786885245e-10
       rn_kmfphy: 1.5e-08
       rn_rhfphy: 29.0
       rn_qmaphy: 2.0e-05
       rn_qmiphy: 4.0e-06
       rn_qopphy: 8.6e-06
-      rn_alpphy: 1.0e-06
+      rn_alpphy: 1.2e-06
       rn_thmphy: 0.6
       rn_resphy: 0.15
       rn_docphy: 0.05
@@ -218,8 +218,8 @@ instances:
       default_temperature: 14.0
       default_par: 35.0
       rn_mumpft: 0.26
-      rn_kmnphy: 1.3e-06
-      rn_kmpphy: 2.0491803278688525e-09
+      rn_kmnphy: 1e-06
+      rn_kmpphy: 1.639344262295082e-10
       rn_kmfphy: 1.5e-08
       rn_rhfphy: 29.0
       rn_qmaphy: 2.0e-05
@@ -250,24 +250,24 @@ instances:
       is_macrozoo: false
       produces_aragonite: false
       fecal_size_class: 0
-      nn_morsqu: 0
+      nn_morsqu: 1
       ferat3: 2.0e-06
-      rn_holexp: 1.0
+      rn_holexp: 2.0
       rn_gramin: 1.0e-10
       rn_denno3: 2.5e-06
       rn_grazoo: 3.86
-      rn_grkzoo: 8.0e-06
-      rn_ggezoo: 0.29
+      rn_grkzoo: 8.9e-06
+      rn_ggezoo: 0.35
       rn_sigzoo: 0.66
-      rn_unazoo: 0.5
+      rn_unazoo: 0.2
       rn_reszoo: 0.008
       rn_retzoo: 1.0897
       rn_mutpft: 16.7
       rn_mudpft: 14.1
-      rn_coccal: 1.0
+      rn_coccal: 0.6
       rn_discal: 0.75
-      rn_prfzoo: 0.1,0.1,0.1,1.0,0.0,0.0,0.0,0.0,0.0,0.3,0.3,1.0,0.3,0.3,0.1
-      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
+      rn_prfzoo: 0.15,0.15,0.15,1,0,0,0,0,0,0.1,0.1,0.5,0.3,0.1,1
+      rn_bmspft: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
     initialization:
       c: 5.0e-08
   pte:
@@ -276,26 +276,26 @@ instances:
       is_macrozoo: false
       produces_aragonite: true
       fecal_size_class: 1
-      nn_morsqu: 0
+      nn_morsqu: 1
       ferat3: 2.0e-06
-      rn_holexp: 1.0
+      rn_holexp: 2.0
       rn_gramin: 1.0e-10
       rn_denno3: 2.5e-06
       rn_grazoo: 1.2
       rn_grkzoo: 2.0e-05
-      rn_ggezoo: 0.25
+      rn_ggezoo: 0.2
       rn_sigzoo: 0.68
-      rn_unazoo: 0.5
+      rn_unazoo: 0.3
       rn_reszoo: 0.015
       rn_retzoo: 1.0748
-      rn_mutpft: 3.0
+      rn_mutpft: 15.0
       rn_mudpft: 25.05
       rn_pteara: 0.52
       rn_disara: 0.75
-      rn_coccal: 1.0
+      rn_coccal: 0.6
       rn_discal: 0.75
-      rn_prfzoo: 0.1,0.1,0.1,0.1,0.0,0.0,0.0,0.0,0.0,1.0,0.7,0.0,0.1,1.0,0.1
-      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0,0.2,0,0,0.6,0.7,0.7,0.5,1,0.1
+      rn_bmspft: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
     initialization:
       c: 5.0e-08
   mes:
@@ -304,24 +304,24 @@ instances:
       is_macrozoo: false
       produces_aragonite: false
       fecal_size_class: 1
-      nn_morsqu: 0
+      nn_morsqu: 1
       ferat3: 2.0e-06
-      rn_holexp: 1.0
+      rn_holexp: 2.0
       rn_gramin: 1.0e-10
       rn_denno3: 2.5e-06
       rn_grazoo: 2.84
-      rn_grkzoo: 2.0e-05
+      rn_grkzoo: 1.8e-05
       rn_ggezoo: 0.25
       rn_sigzoo: 0.68
-      rn_unazoo: 0.5
-      rn_reszoo: 0.015
-      rn_retzoo: 1.095
+      rn_unazoo: 0.3
+      rn_reszoo: 0.008
+      rn_retzoo: 1.0887
       rn_mutpft: 28.4
       rn_mudpft: 22.7
-      rn_coccal: 1.0
+      rn_coccal: 0.6
       rn_discal: 0.75
-      rn_prfzoo: 0.1,0.1,0.1,0.1,1.0,0.0,0.0,0.0,0.0,1.0,0.7,0.0,0.1,1.0,0.1
-      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0,0,0,0,1,0.5,0.1,0,1,0.1
+      rn_bmspft: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
     initialization:
       c: 5.0e-08
   gel:
@@ -330,26 +330,26 @@ instances:
       is_macrozoo: true
       produces_aragonite: false
       fecal_size_class: 2
-      nn_morsqu: 0
+      nn_morsqu: 1
       ferat3: 2.0e-06
-      rn_holexp: 1.0
+      rn_holexp: 2.0
       rn_gramin: 1.0e-10
       rn_denno3: 2.5e-06
       rn_grazoo: 1.2
-      rn_grkzoo: 1.5e-05
-      rn_ggezoo: 0.3
+      rn_grkzoo: 1.65e-05
+      rn_ggezoo: 0.35
       rn_sigzoo: 0.7
-      rn_unazoo: 0.5
+      rn_unazoo: 0.3
       rn_reszoo: 0.0293
       rn_retzoo: 1.0654
       rn_mutpft: 26.6
       rn_mudpft: 24.6
-      rn_mortor: 0.03
+      rn_mortor: 0.01
       rn_motorc: 1.0184
-      rn_coccal: 1.0
+      rn_coccal: 0.6
       rn_discal: 0.75
-      rn_prfzoo: 0.1,0.1,0.1,0.1,0.0,3.0,3.0,0.0,0.0,0.1,0.1,0.0,0.1,0.1,0.1
-      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
+      rn_prfzoo: 0.1,0.1,0,0.1,0.5,0.7,1,0,0.1,0.2,0.2,0.2,0.1,0.2,0.1
+      rn_bmspft: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
     initialization:
       c: 5.0e-08
   cru:
@@ -358,26 +358,26 @@ instances:
       is_macrozoo: true
       produces_aragonite: false
       fecal_size_class: 2
-      nn_morsqu: 0
+      nn_morsqu: 1
       ferat3: 2.0e-06
-      rn_holexp: 1.0
+      rn_holexp: 2.0
       rn_gramin: 1.0e-10
       rn_denno3: 2.5e-06
       rn_grazoo: 0.53
-      rn_grkzoo: 1.5e-05
+      rn_grkzoo: 2e-05
       rn_ggezoo: 0.3
       rn_sigzoo: 0.7
-      rn_unazoo: 0.5
+      rn_unazoo: 0.3
       rn_reszoo: 0.0121
       rn_retzoo: 1.0942
       rn_mutpft: 16.9
       rn_mudpft: 15.8
-      rn_mortor: 0.015
+      rn_mortor: 0.01
       rn_motorc: 1.1161
-      rn_coccal: 1.0
+      rn_coccal: 0.6
       rn_discal: 0.75
-      rn_prfzoo: 0.1,0.1,0.1,0.1,0.0,0.1,0.1,0.0,0.0,1.0,0.7,0.1,0.1,1.0,0.1
-      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0.5,0.4,0.1,0,1,1,0.3,0.1,1,0.1
+      rn_bmspft: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
     initialization:
       c: 5.0e-08
   pom_small:
@@ -501,9 +501,9 @@ instances:
       rn_grabac: 4.76
       rn_ggebac: 0.21
       rn_ggtbac: 0.0
-      rn_kmobac: 4.5e-05
+      rn_kmobac: 0.0001
       rn_kmfbac: 2.5e-09
-      rn_resbac: 0.008
+      rn_resbac: 0.01
       rn_retbac: 1.1
       rn_rembac: 2.0e-07
       rn_gbadoc: 0.088
@@ -535,7 +535,7 @@ instances:
       rn_mudbac: 30.5
       rn_grabac: 4.76
       rn_rembac: 6.5e-07
-      rn_kmobac: 4.5e-05
+      rn_kmobac: 0.0001
       rn_gbapoc: 8.76
       rn_gbagoc: 8.76
       rn_gbahoc: 8.76
