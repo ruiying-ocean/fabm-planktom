@@ -287,10 +287,15 @@ respired within two years, which cost 64 umol/L of oxygen everywhere and
 released its nitrogen and phosphorus as nutrients.
 
 `--save-restart` writes the final state and `--restart` continues from it,
-with results identical to an uninterrupted run. This allows a spin-up with a
-longer biogeochemical time step (`--bgc-timestep 14400` is twice as fast and
-changes nutrients and oxygen by less than 0.3 %, but shifts the plankton
-types) followed by final years at the default 7200 s.
+with results identical to an uninterrupted run. `--bgc-timestep 14400` is
+about 1.5 times as fast on HALI as the default 7200 s and changes nutrients
+and oxygen by less than 0.3 %. `--bgc-timestep 28800`, equal to the UVic
+transport step, is another 1.5 to 2.4 times as fast; after 100 years it
+differs from 14400 s by at most 2 % in global plankton, nutrients and oxygen,
+with gyre coccolithophores 7 % and subtropical surface chlorophyll 10 % lower.
+A change of step shifts the plankton types, which had not settled five years
+after it, so keep one step throughout a run; `tools/hali_tmm_uvic.job` uses
+28800 s.
 
 Run ten UVic years on eight ranks with:
 

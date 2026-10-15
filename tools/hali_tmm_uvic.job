@@ -4,8 +4,9 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=32
 #SBATCH --mem=48G
-# PlankTOM on the UVic transport matrices with fabmos, on HALI: a spin-up with a
-# 4-hour biogeochemical step in segments, then final years with a 2-hour step.
+# PlankTOM on the UVic transport matrices with fabmos, on HALI: a spin-up in
+# segments with long-term means, then final years with monthly means, all with
+# the same 8-hour biogeochemical step, equal to the transport step.
 # Every segment continues from the restart file of the previous one and leaves a
 # .done file, so a job that ran out of time carries on from the last finished
 # segment when it is submitted again.
@@ -21,11 +22,12 @@
 #                  BiogeochemData/PlankTOM_{RIVER,BATHY,INIT}_UVic.nc and
 #                  BiogeochemData/MERRA2_DUST.MONTHLY_UVic.raw.nc
 #   RUNDIR         where output, restart and log files go (~/scratch/planktom_tmm/spinup)
-#   SPINUP_YEARS   200  years with SPINUP_STEP (14400 s); means over
-#                       SPINUP_MEAN_DAYS (7200, twenty years)
+#   BGC_STEP       28800  biogeochemical step in seconds, the same throughout: the
+#                       plankton had not settled five years after a change of step
+#   SPINUP_YEARS   200  years with means over SPINUP_MEAN_DAYS (7200, twenty years)
 #   SEGMENT_YEARS  20   length of one spin-up segment; choose it so that the
 #                       averaging period fits in a whole number of times
-#   FINAL_YEARS    5    further years with FINAL_STEP (7200 s); monthly means
+#   FINAL_YEARS    5    further years with monthly means
 #
 # Once, beforehand: install fabmos with this repository as its UEA institute into
 # that environment (README, "Using fabmos/TMM"). The fabmos version must have the
@@ -38,9 +40,8 @@ RUNDIR=${RUNDIR:-$HOME/scratch/planktom_tmm/spinup}
 SPINUP_YEARS=${SPINUP_YEARS:-200}
 SEGMENT_YEARS=${SEGMENT_YEARS:-20}
 FINAL_YEARS=${FINAL_YEARS:-5}
-SPINUP_STEP=${SPINUP_STEP:-14400}
+BGC_STEP=${BGC_STEP:-28800}
 SPINUP_MEAN_DAYS=${SPINUP_MEAN_DAYS:-7200}
-FINAL_STEP=${FINAL_STEP:-7200}
 NTASKS=${SLURM_NTASKS:-8}
 
 for path in "$ENV_BIN/python" "$ENV_BIN/mpiexec" "$REPO/tools/run_tmm_uvic.py" \
@@ -87,10 +88,10 @@ year=0
 while [ "$year" -lt "$SPINUP_YEARS" ]; do
   last=$((year + SEGMENT_YEARS))
   [ "$last" -gt "$SPINUP_YEARS" ] && last=$SPINUP_YEARS
-  segment $((year + 1)) "$last" "$SPINUP_STEP" "$SPINUP_MEAN_DAYS"
+  segment $((year + 1)) "$last" "$BGC_STEP" "$SPINUP_MEAN_DAYS"
   year=$last
 done
 if [ "$FINAL_YEARS" -gt 0 ]; then
-  segment $((SPINUP_YEARS + 1)) $((SPINUP_YEARS + FINAL_YEARS)) "$FINAL_STEP" 30
+  segment $((SPINUP_YEARS + 1)) $((SPINUP_YEARS + FINAL_YEARS)) "$BGC_STEP" 30
 fi
 echo "finished $(date)"
