@@ -4,10 +4,11 @@
 !
 ! Process models publish raw rates and apply their raw tendencies. This model
 ! runs last and adds limited-minus-raw corrections. Phase A protects PO4, DIN
-! and dissolved Fe. Phase B protects phytoplankton C/Fe/Chl, dissolved and
-! biogenic Si, zooplankton, DOC and bacteria. Phase C protects every sinking
-! particle element and publishes finalized local tendencies for the column
-! sinking limiter. Replaying complete process routes keeps every correction
+! and dissolved Fe against production. Phase B protects phytoplankton
+! C/Fe/Chl, dissolved and biogenic Si, zooplankton, DOC and bacteria. Phase C
+! protects every sinking particle element and publishes finalized local
+! tendencies for the column sinking limiter. Phase D caps denitrification at
+! the DIN left. Replaying complete process routes keeps every correction
 ! paired.
 
 module uea_bgcnul
@@ -82,7 +83,7 @@ module uea_bgcnul
       type (type_dependency_id) :: id_iron_nonproduction
       type (type_global_dependency_id) :: id_max_dt
 
-      type (type_diagnostic_variable_id) :: id_scale_po4, id_scale_din, id_scale_fe
+      type (type_diagnostic_variable_id) :: id_scale_po4, id_scale_din, id_scale_fe, id_scale_denit
       type (type_diagnostic_variable_id) :: id_scale_sil, id_scale_bsi
       type (type_diagnostic_variable_id) :: id_scale_phy(npft), id_scale_zoo(nzoo)
       type (type_diagnostic_variable_id) :: id_scale_doc, id_scale_bac
@@ -365,6 +366,8 @@ contains
          'shared phosphate availability scale')
       call self%register_diagnostic_variable(self%id_scale_din, 'scale_din', '1', &
          'shared DIN availability scale after phosphate limitation')
+      call self%register_diagnostic_variable(self%id_scale_denit, 'scale_denit', '1', &
+         'share of water-column denitrification the DIN can supply')
       call self%register_diagnostic_variable(self%id_scale_fe, 'scale_fe', '1', &
          'shared iron availability scale after phosphate and DIN limitation')
       call self%register_diagnostic_variable(self%id_scale_sil, 'scale_sil', '1', &
@@ -419,6 +422,7 @@ contains
       real(rk) :: fec_fe_raw, fec_fe_final
       real(rk) :: dgraze, dgrowth, dres, dtor, dgrapoc, dgrarem, dgrafer
       real(rk) :: raw_regen, final_regen, dregen, denitr_rate, aerobic_frac
+      real(rk) :: din_correction, denitr_final, denitr_cut
       real(rk) :: dcalc, darag, dproara, dlosara
 
       real(rk) :: remdoc, rempoc, remgoc, remhoc, remgon, remsfe, rembfe, remufe
@@ -882,7 +886,10 @@ contains
             _ADD_SOURCE_(self%id_phy_fe(i), delta_fe(i) / rday)
             _ADD_SOURCE_(self%id_phy_ch(i), delta_chl(i) / rday)
          end do
-         _ADD_SOURCE_(self%id_din, -sum(delta_prod * fix_fraction) * redfield_nc / rday)
+         ! running totals for Phase D
+         din_correction = -sum(delta_prod * fix_fraction) * redfield_nc
+         denitr_final = 0.0_rk
+         _ADD_SOURCE_(self%id_din, din_correction / rday)
          _ADD_SOURCE_(self%id_po4, -sum(delta_prod) * redfield_pc / rday)
          _ADD_SOURCE_(self%id_fer, -sum(delta_fe) / rday)
          _ADD_SOURCE_(self%id_doc, sum(delta_doc) / rday)
@@ -905,6 +912,8 @@ contains
             _ADD_SOURCE_(self%id_phy_c(i), -dresp_c / rday)
             _ADD_SOURCE_(self%id_phy_fe(i), -dresp_fe / rday)
             _ADD_SOURCE_(self%id_phy_ch(i), -dresp_chl / rday)
+            din_correction = din_correction + dresp_c * (redfield_nc - denitr_rate)
+            denitr_final = denitr_final + denitr_rate * (resp_c(i) + dresp_c)
             _ADD_SOURCE_(self%id_din, dresp_c * (redfield_nc - denitr_rate) / rday)
             _ADD_SOURCE_(self%id_po4, dresp_c * redfield_pc / rday)
             _ADD_SOURCE_(self%id_fer, dresp_fe / rday)
@@ -1008,6 +1017,8 @@ contains
 
             _ADD_SOURCE_(self%id_dic, dregen / rday)
             _ADD_SOURCE_(self%id_doc, dgrarem * (1.0_rk - zoo_sigzoo(j)) / rday)
+            din_correction = din_correction + dregen * (redfield_nc - denitr_rate)
+            denitr_final = denitr_final + denitr_rate * final_regen
             _ADD_SOURCE_(self%id_din, dregen * (redfield_nc - denitr_rate) / rday)
             _ADD_SOURCE_(self%id_po4, dregen * redfield_pc / rday)
             _ADD_SOURCE_(self%id_oxy, -rato2c * aerobic_frac * dregen / rday)
@@ -1092,6 +1103,8 @@ contains
          _ADD_SOURCE_(self%id_pom_fe(3), -delta_remufe / rday)
          _ADD_SOURCE_(self%id_dic, dorganic / rday)
          candidate = dconsump * redfield_nc - denitr_rate * dorganic
+         din_correction = din_correction + candidate
+         denitr_final = denitr_final + denitr_rate * organic_final
          _ADD_SOURCE_(self%id_din, candidate / rday)
          _ADD_SOURCE_(self%id_po4, dorganic * redfield_pc / rday)
          _ADD_SOURCE_(self%id_oxy, -rato2c * aerobic_frac * dorganic / rday)
@@ -1102,8 +1115,20 @@ contains
          candidate = -dbac * bac_ferat3 + delta_remsfe + delta_rembfe + delta_remufe
          _ADD_SOURCE_(self%id_fer, candidate / rday)
 
+         ! Phase D: denitrification may use only the DIN left after every other
+         ! process. Without O2 or nitrate the rest of the respiration still runs,
+         ! as if through an oxidant the model does not carry (sulfate), so the cut
+         ! returns only the nitrate and its alkalinity credit. NEMO PlankTOM
+         ! (bgcnul.F90:120-143) stops all respiration instead.
+         candidate = -(din - din_floor) / dt_days - (din_nonproduction &
+                     - sum((growth_c + docphy) * fix_fraction) * redfield_nc + din_correction)
+         denitr_cut = min(denitr_final, max(candidate, 0.0_rk))
+         _ADD_SOURCE_(self%id_din, denitr_cut / rday)
+         _ADD_SOURCE_(self%id_tal, -denitr_cut / rday)
+
          _SET_DIAGNOSTIC_(self%id_scale_po4, scale_po4)
          _SET_DIAGNOSTIC_(self%id_scale_din, scale_din)
+         _SET_DIAGNOSTIC_(self%id_scale_denit, 1.0_rk - denitr_cut / max(denitr_final, rtrn))
          _SET_DIAGNOSTIC_(self%id_scale_fe, scale_fe)
          _SET_DIAGNOSTIC_(self%id_scale_sil, scale_sil)
          _SET_DIAGNOSTIC_(self%id_scale_bsi, scale_bsi)

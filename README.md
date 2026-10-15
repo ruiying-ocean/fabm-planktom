@@ -307,6 +307,12 @@ This is not yet a line-for-line NEMO reproduction. Important differences
 include constant rather than ballast-dependent particle sinking, a configured
 turbulence proxy for aggregation, omitted sea-ice-enhanced crustacean
 recruitment, and several deliberate element-conservation corrections. Remaining `bgcnul` parity work includes
-same-step surface inputs, NEMO's later denitrification, and joint
-bacterial/chemical Fe priorities. These should be treated as science-parity
-work, separate from the completed state-ownership migration.
+same-step surface inputs and joint bacterial/chemical Fe priorities. These
+should be treated as science-parity work, separate from the completed
+state-ownership migration.
+
+`bgcnul` caps water-column denitrification at the DIN left after every other
+process (diagnostic `scale_denit`). Where O2 and nitrate are both used up, the
+rest of the respiration still runs, as sulfate reduction would, and releases
+DIC and PO4 without consuming O2 or nitrate and without an alkalinity credit. NEMO PlankTOM
+stops all respiration there instead.

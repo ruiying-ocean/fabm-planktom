@@ -1046,6 +1046,55 @@ def check_iron_floor(library: Path) -> None:
     print("PASS dissolved iron at or below the 1e-13 floor creates no iron")
 
 
+def check_denitrification_cap(library: Path) -> None:
+    """Without O2, denitrification uses at most the DIN present; the rest of the respiration still runs."""
+    maximum_time_step = 7200.0
+    model = pyfabm.Model(str(ROOT / "testcases/0d_conservation/fabm.yaml"), libname=str(library))
+    scale_denit = model.findDiagnosticVariable("bgcnul/scale_denit")
+    scale_denit.save = True
+    configure(model, maximum_time_step=maximum_time_step)
+    for name in PHYTOPLANKTON:
+        if f"{name}/par" in model.dependencies:
+            model.dependencies[f"{name}/par"].value = 0.0
+    paths = [variable.path for variable in model.state_variables]
+    din, oxy = paths.index("din/n"), paths.index("oxy/oxy")
+    names = [quantity.name for quantity in model.conserved_quantities]
+    base = model.state.copy()
+    base[oxy] = 0.0
+
+    def rates(state):
+        model.state[:] = state
+        return model.getRates(0.0)
+
+    # (a) no nitrate left: DIN may not fall, however much is respired
+    state = base.copy()
+    state[din] = 0.0
+    if rates(state)[din] < 0.0:
+        raise AssertionError(f"DIN falls at DIN = 0 without O2: {rates(state)[din] * 86400:.3e} mol L-1 d-1")
+    # (c) ample nitrate: denitrification is not capped
+    state[din] = 20.0e-6
+    rates(state)
+    if float(scale_denit.value) != 1.0:
+        raise AssertionError(f"denitrification capped with 20 uM DIN: scale_denit = {float(scale_denit.value)}")
+    # (b) Euler steps at the limiter step from 0.1 uM: DIN stays at the floor, C and P are conserved
+    state = base.copy()
+    state[din] = 0.1e-6
+    rates(state)
+    initial = model.get_conserved_quantities().copy()
+    lowest = state[din]
+    for _ in range(int(10 * 86400 / maximum_time_step)):
+        state = state + maximum_time_step * rates(state)
+        lowest = min(lowest, state[din])
+    rates(state)
+    drift = dict(zip(names, (model.get_conserved_quantities() - initial) / np.abs(initial)))
+    if lowest < 1.0e-10 * (1.0 - 1.0e-9):
+        raise AssertionError(f"DIN fell to {lowest:.3e} mol L-1 in an anoxic cell")
+    for name in ("total_carbon", "total_phosphorus"):
+        if abs(drift[name]) > 1.0e-12:
+            raise AssertionError(f"{name} drift {drift[name]:.3e} in the anoxic cell")
+    print(f"PASS denitrification is capped at the DIN present (lowest DIN {lowest:.2e} mol L-1 over 10 anoxic days)")
+
+
 def check_caco3_dissolution(library: Path) -> None:
     """CaCO3 dissolves at k*C*(1-omega)**n in the water column and the sediment."""
     with (ROOT / "testcases/0d_conservation/fabm.yaml").open() as stream:
@@ -1311,6 +1360,7 @@ def main() -> int:
     check_positivity_limiter(library)
     check_scavenging_retention(library)
     check_iron_floor(library)
+    check_denitrification_cap(library)
     check_caco3_dissolution(library)
     check_coastal_iron(library)
     check_rembac_q10(library)
