@@ -161,6 +161,13 @@ The namelist also contains controls for DMS, N2O, C14, foraminifera,
 host-side diagnostics, sedimentary Fe release, and variable GOC sinking that
 are outside the currently implemented FABM model set.
 
+## CaCO3 dissolution
+
+`uea/caco3_dissolution_planktom` and `uea/sediment_planktom` dissolve calcite
+and aragonite at `rn_lyscal` (`rn_lysara`) × C × (1 − Ω)^`rn_lyoco3` per day.
+NEMO PlankTOM raises the whole product to `rn_lyoco3`, so its CaCO3
+effectively never dissolves, in the water column or in the sediment.
+
 ## Iron chemistry
 
 `uea/iron_planktom` follows NEMO PlankTOM's `feature/iron-budget` scheme:

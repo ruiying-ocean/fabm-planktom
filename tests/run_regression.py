@@ -1023,6 +1023,44 @@ def check_scavenging_retention(library: Path) -> None:
     print("PASS rn_scaveff keeps scavenged iron on POC, HOC, and GOC with its calcite and opal")
 
 
+def check_caco3_dissolution(library: Path) -> None:
+    """CaCO3 dissolves at k*C*(1-omega)**n in the water column and the sediment."""
+    with (ROOT / "testcases/0d_conservation/fabm.yaml").open() as stream:
+        config = yaml.safe_load(stream)
+    parameters = config["instances"]["caco3_dissolution"]["parameters"]
+    n = float(parameters["rn_lyoco3"])
+    model = pyfabm.Model(config, libname=str(library))
+    diagnostics = {
+        name: model.findDiagnosticVariable(name)
+        for name in ("carbonate/omega_cal", "carbonate/omega_ara",
+                     "caco3_dissolution/cal_diss", "caco3_dissolution/ara_diss")
+    }
+    for variable in diagnostics.values():
+        variable.save = True
+    configure(model)
+    # undersaturate the water and give both pools calcite and aragonite
+    values = {"dic/c": 1.05 * float(model.findStateVariable("tal/tal").value),
+              "pom_large/cal": 1.0e-6, "pom_large/ara": 1.0e-6,
+              "sediment/sed_cal": 1.0e-3, "sediment/sed_ara": 1.0e-3}
+    for name, value in values.items():
+        model.findStateVariable(name).value = value
+    rates = dict(zip((variable.path for variable in model.state_variables), model.getRates(0.0)))
+    for mineral, k in (("cal", parameters["rn_lyscal"]), ("ara", parameters["rn_lysara"])):
+        omega = float(diagnostics[f"carbonate/omega_{mineral}"].value)
+        if not 0.0 < omega < 1.0:
+            raise AssertionError(f"the dissolution test needs undersaturated water, omega_{mineral} = {omega:.3f}")
+        water = float(diagnostics[f"caco3_dissolution/{mineral}_diss"].value)
+        expected = float(k) * values[f"pom_large/{mineral}"] * (1.0 - omega) ** n
+        if not math.isclose(water, expected, rel_tol=1.0e-12):
+            raise AssertionError(f"water-column {mineral} dissolution {water:.6e} mol L-1 d-1, expected {expected:.6e}")
+        # nothing sinks in the closed config, so the sediment pool only dissolves
+        sediment = -rates[f"sediment/sed_{mineral}"] * 86400.0
+        expected = float(k) * values[f"sediment/sed_{mineral}"] * (1.0 - omega) ** n
+        if not math.isclose(sediment, expected, rel_tol=1.0e-12):
+            raise AssertionError(f"sediment {mineral} dissolution {sediment:.6e} mol m-2 d-1, expected {expected:.6e}")
+    print(f"PASS CaCO3 dissolves at k*C*(1-omega)**{n:g} in the water column and the sediment")
+
+
 def check_rembac_q10(library: Path) -> None:
     """rn_q10rembac tilts the rn_rembac floor with temperature; the simulated bacteria are untouched."""
     with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
@@ -1249,6 +1287,7 @@ def main() -> int:
     check_conservation(library)
     check_positivity_limiter(library)
     check_scavenging_retention(library)
+    check_caco3_dissolution(library)
     check_coastal_iron(library)
     check_rembac_q10(library)
     check_rembac_monod(library)

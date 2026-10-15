@@ -7,10 +7,13 @@
 ! uea_carbonate_planktom or a swappable chemistry backend) and writes
 ! dissolution sources onto coupled cal, ara, dic, and tal state variables.
 !
-! Formula mirrors NEMO PlankTOM bgclys.F90: per-pool rate
-!   rem = (cal * rn_ly[s|s]al/rjjss * max(1 - omega, 0)) ** rn_lyoco3 * rjjss
-! capped at the pool size (implicit one-day positivity cap). Splits cleanly
-! along the same boundary as fabm-plus/extern/pisces/src/calcite_dissolution.F90.
+! Per-pool rate rem = rn_ly[s|a]al * C * max(1 - omega, 0) ** rn_lyoco3 (per
+! day), capped at the pool size (implicit one-day positivity cap). NEMO
+! PlankTOM bgclys.F90:171 raises the whole product C*k/rjjss*(1-omega) to
+! rn_lyoco3, which leaves CaCO3 an e-folding time of ~1e10 years; its namelist
+! calls rn_lyscal a maximum rate in 1/d, so the exponent belongs on (1 - omega).
+! Splits cleanly along the same boundary as
+! fabm-plus/extern/pisces/src/calcite_dissolution.F90.
 
 module uea_caco3_dissolution_planktom
 
@@ -64,9 +67,9 @@ contains
 
       call self%get_parameter(self%rn_lyoco3, 'rn_lyoco3', '', &
          'CaCO3 dissolution rate exponent on (1 - omega)', default=2.0_rk)
-      call self%get_parameter(self%rn_lyscal, 'rn_lyscal', 'd-1 (mol L-1)^(1-rn_lyoco3)', &
+      call self%get_parameter(self%rn_lyscal, 'rn_lyscal', 'd-1', &
          'calcite dissolution rate constant', default=0.253_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_lysara, 'rn_lysara', 'd-1 (mol L-1)^(1-rn_lyoco3)', &
+      call self%get_parameter(self%rn_lysara, 'rn_lysara', 'd-1', &
          'aragonite dissolution rate constant', default=0.253_rk, minimum=0.0_rk)
    end subroutine initialize
 
@@ -83,17 +86,9 @@ contains
          _GET_(self%id_omega_cal, omega_cal)
          _GET_(self%id_omega_ara, omega_ara)
 
-         ! NEMO bgclys.F90:171 puts /rjjss INSIDE the exponentiation, so the
-         ! per-second rate scales as rjjss**(-rn_lyoco3). remcal/remara are
-         ! kept in per-day units here (matching the dy() convention used by
-         ! uea_planktom in the in-line version) and divided by rday at
-         ! _ADD_SOURCE_ time. For the typical rn_lyoco3 = 2, the * rday
-         ! outside compensates the / rday inside the exponentiation,
-         ! correcting an 86400x rate overshoot.
-         remcal = (max(cal * self%rn_lyscal / rday * max(1.0_rk - omega_cal, 0.0_rk), 0.0_rk) &
-                  ** self%rn_lyoco3) * rday
-         remara = (max(ara * self%rn_lysara / rday * max(1.0_rk - omega_ara, 0.0_rk), 0.0_rk) &
-                  ** self%rn_lyoco3) * rday
+         ! per day; divided by rday at _ADD_SOURCE_ time
+         remcal = self%rn_lyscal * max(cal, 0.0_rk) * max(1.0_rk - omega_cal, 0.0_rk) ** self%rn_lyoco3
+         remara = self%rn_lysara * max(ara, 0.0_rk) * max(1.0_rk - omega_ara, 0.0_rk) ** self%rn_lyoco3
          remcal = min(remcal, cal)
          remara = min(remara, ara)
          carbonate_diss = remcal + remara

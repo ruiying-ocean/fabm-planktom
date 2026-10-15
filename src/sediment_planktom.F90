@@ -217,9 +217,9 @@ contains
          'biogenic silica remineralisation rate constant', default=0.2_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_lyoco3, 'rn_lyoco3', '', &
          'CaCO3 dissolution rate exponent on (1 - omega)', default=2.0_rk)
-      call self%get_parameter(self%rn_lyscal, 'rn_lyscal', 'd-1 (mol L-1)^(1-rn_lyoco3)', &
+      call self%get_parameter(self%rn_lyscal, 'rn_lyscal', 'd-1', &
          'sediment calcite dissolution rate constant', default=0.253_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_lysara, 'rn_lysara', 'd-1 (mol L-1)^(1-rn_lyoco3)', &
+      call self%get_parameter(self%rn_lysara, 'rn_lysara', 'd-1', &
          'sediment aragonite dissolution rate constant', default=0.253_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_snkpoc, 'rn_snkpoc', 'm d-1', &
          'small POM sinking speed used for deposition CFL cap', default=10.0_rk, minimum=0.0_rk)
