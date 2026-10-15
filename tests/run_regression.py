@@ -989,7 +989,7 @@ def check_positivity_limiter(library: Path) -> None:
 
 
 def check_scavenging_retention(library: Path) -> None:
-    """rn_scaveff keeps iron on the organic particle that scavenged it (NEMO PlankTOM bgcsnk.F90)."""
+    """rn_scaveff keeps iron on the particle that scavenged it; calcite and opal ride on GOC."""
     with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
         config = yaml.safe_load(stream)
     config["instances"]["iron"]["parameters"]["rn_scaveff"] = 0.5
@@ -1003,20 +1003,24 @@ def check_scavenging_retention(library: Path) -> None:
     configure(model)
     model.getRates(0.0)
     state = {variable.path: float(variable.value) for variable in model.state_variables}
-    organic = {"sfe": state["pom_small/c"], "bfe": state["pom_large/c"], "ufe": state["pom_huge/c"]}
     mineral = state["pom_large/cal"] + state["pom_large/si"]
+    particles = {
+        "sfe": state["pom_small/c"],
+        "bfe": state["pom_large/c"] + mineral,
+        "ufe": state["pom_huge/c"],
+    }
     xscave = float(fluxes["xscave"].value)
-    if min(xscave, mineral, *organic.values()) <= 0.0:
+    if min(xscave, mineral, *particles.values()) <= 0.0:
         raise AssertionError("scavenging retention needs iron scavenged by every particle type")
     # rn_scmfer is 0, so every particle scavenges in proportion to its concentration
-    for pool, carbon in organic.items():
+    for pool, amount in particles.items():
         actual = float(fluxes[f"xscave_to_{pool}"].value)
-        expected = 0.5 * xscave * carbon / (sum(organic.values()) + mineral)
+        expected = 0.5 * xscave * amount / sum(particles.values())
         if not math.isclose(actual, expected, rel_tol=1.0e-12):
             raise AssertionError(
                 f"scavenged iron kept on {pool}: {actual:.6e} mol Fe L-1 d-1, expected {expected:.6e}"
             )
-    print("PASS rn_scaveff keeps scavenged iron on POC, GOC and HOC; the opal and calcite share is lost")
+    print("PASS rn_scaveff keeps scavenged iron on POC, HOC, and GOC with its calcite and opal")
 
 
 def check_rembac_q10(library: Path) -> None:

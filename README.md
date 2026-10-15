@@ -165,8 +165,10 @@ are outside the currently implemented FABM model set.
 
 `uea/iron_planktom` follows NEMO PlankTOM's `feature/iron-budget` scheme:
 ligand-controlled scavenging with the `rn_ligmin` minimum ligand, and a fraction
-`rn_scaveff` of what POC, GOC and HOC scavenge kept on that particle, the rest
-lost. Bacteria always return respired and surplus iron to dissolved iron, as
+`rn_scaveff` of what each particle scavenges kept on that particle, the rest
+lost. Unlike NEMO, calcite and opal keep their share too, on the large particles
+that carry them; in NEMO it is lost, which made them the main deep-ocean iron
+sink. Bacteria always return respired and surplus iron to dissolved iron, as
 NEMO does with `ln_bacfer = .true.`.
 
 Constant atmospheric dissolved Fe is configured on the iron instance:

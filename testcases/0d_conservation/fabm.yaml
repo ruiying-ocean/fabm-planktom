@@ -457,10 +457,11 @@ instances:
       default_maximum_time_step: 7200.0
       iron_source: 0.0
       rn_sedfer: 1.0e-11
-      # scavenging is a permanent sink of iron: what opal and calcite scavenge is
-      # lost whatever rn_scaveff is, so this closed test has no scavenging
-      rn_scofer: 0.0
+      # with rn_scaveff = 1 and no minimum rate every particle keeps the iron it
+      # scavenges, so scavenging conserves iron and this closed test covers it
+      rn_scofer: 3.0e-3
       rn_scmfer: 0.0
+      rn_scaveff: 1.0
       rn_ligfrn: 0.8e-9
       rn_ligfrs: 0.5e-9
       rn_ligdpn: 100.0

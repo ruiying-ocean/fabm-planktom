@@ -49,6 +49,6 @@ instances:
   cru: {parameters: {rn_denno3: *denno3}}
   iron:
     parameters:
-      # POC, GOC and HOC keep half of the iron they scavenge (Aumont & Bopp, 2006,
-      # keep all of it). The other half and what opal and calcite scavenge is lost
+      # Every particle, calcite and opal included, keeps half of the iron it
+      # scavenges (Aumont & Bopp, 2006, keep all of it). The other half is lost
       rn_scaveff: 0.5

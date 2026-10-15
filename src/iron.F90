@@ -22,11 +22,13 @@ contains
       xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe)
       ! Scavenging of Parekh et al. (2005) as implemented by Aumont & Bopp (2006),
       ! NEMO PlankTOM bgcsnk.F90 on branch feature/iron-budget. xscave leaves the
-      ! dissolved pool. A fraction rn_scaveff of what POC, GOC and HOC scavenge
-      ! stays on that particle (sfe, bfe, ufe) and returns to dissolved iron
-      ! where the particle is remineralised. What calcite, opal and the minimum
-      ! rate rn_scmfer scavenge is a permanent sink, and so is all of it when
-      ! rn_scaveff = 0, as in the original PlankTOM scheme.
+      ! dissolved pool. A fraction rn_scaveff of what each particle scavenges
+      ! stays on it and returns to dissolved iron where the particle is
+      ! remineralised: POC on sfe, HOC on ufe, and GOC with the calcite and opal
+      ! it carries on bfe. NEMO loses the calcite and opal share, which made
+      ! them the main deep-ocean iron sink. What the minimum rate rn_scmfer
+      ! scavenges has no particle and stays a permanent sink, and so is all of
+      ! it when rn_scaveff = 0, as in the original PlankTOM scheme.
       real(rk), intent(in)  :: tr(ntracer), temp, ligand, rn_scmfer, rn_scofer, rn_scaveff
       real(rk), intent(out) :: xscave, xscave_to_sfe, xscave_to_bfe, xscave_to_ufe
 
@@ -43,7 +45,7 @@ contains
 
       xlamfc = rn_scaveff * rn_scofer * 1.0e6_rk * xfeequi
       xscave_to_sfe = xlamfc * tr(jppoc)
-      xscave_to_bfe = xlamfc * tr(jpgoc)
+      xscave_to_bfe = xlamfc * (tr(jpgoc) + tr(jpcal) + tr(jpdsi))
       xscave_to_ufe = xlamfc * tr(jphoc)
    end subroutine iron_scavenging_redistribution
 

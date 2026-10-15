@@ -121,7 +121,7 @@ contains
       call self%get_parameter(self%rn_scmfer, 'rn_scmfer', 'd-1', &
          'constant minimum scavenging rate', default=0.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_scaveff, 'rn_scaveff', '1', &
-         'fraction of scavenged iron kept on the organic particles that scavenged it (0: all lost)', &
+         'fraction of scavenged iron kept on the particles that scavenged it (0: all lost)', &
          default=0.0_rk, minimum=0.0_rk, maximum=1.0_rk)
       call self%get_parameter(self%rn_ligfrn, 'rn_ligfrn', 'mol L-1', &
          'subsurface iron-binding ligand concentration north of rn_liglat', &
