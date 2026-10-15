@@ -31,6 +31,9 @@ target_link_libraries(fabm_models_uea PRIVATE fabm_base)
 # mocsy (Orr and Epitalon 2015), a git submodule pinned at v2.4.1. Its sources
 # compile into fabm_models_uea itself, because FABM installs that object library
 # into an export set that a separate mocsy library could not join.
+if(CMAKE_VERSION VERSION_LESS 3.19)
+  message(FATAL_ERROR "the mocsy build needs CMake 3.19 or later, found ${CMAKE_VERSION}")
+endif()
 set(MOCSY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../extern/mocsy/src)
 if(NOT EXISTS ${MOCSY_DIR}/vars.f90)
   message(FATAL_ERROR "mocsy source not found in ${MOCSY_DIR}; run: git submodule update --init")

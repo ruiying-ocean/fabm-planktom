@@ -91,7 +91,7 @@ the original IOM diagnostics are not reproduced.
 The carbonate chemistry package mocsy is a git submodule. Clone with
 `--recurse-submodules`, or run this in an existing checkout and after every
 deploy that moves the submodule, such as the ssh push to HALI. The build also
-needs `m4`.
+needs `m4` and CMake 3.19 or later.
 
 ```sh
 git submodule update --init
