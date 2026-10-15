@@ -1221,41 +1221,6 @@ def check_rembac_q10(library: Path) -> None:
     print("PASS rn_q10rembac doubles the particle floor per 10 degC and leaves DOC uptake alone")
 
 
-def check_rembac_monod(library: Path) -> None:
-    """rn_kmrbac makes the particle floor rn_rembac*P/(rn_kmrbac+P), P = POC+GOC+HOC."""
-    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
-        config = yaml.safe_load(stream)
-    rates, state = {}, None
-    for kmrbac in (0.0, None):
-        trial = copy.deepcopy(config)
-        if kmrbac is None:
-            # a quarter of the particle carbon: the floor drops to 0.8 rn_rembac
-            kmrbac = 0.25 * particles
-        trial["instances"]["bacteria"]["parameters"]["rn_kmrbac"] = kmrbac
-        model = pyfabm.Model(trial, libname=str(library))
-        remgoc = model.findDiagnosticVariable("bacteria/remgoc")
-        remdoc = model.findDiagnosticVariable("bacteria/remdoc")
-        remgoc.save = remdoc.save = True
-        configure(model)
-        model.getRates(0.0)
-        rates[kmrbac] = (float(remgoc.value), float(remdoc.value))
-        if state is None:
-            state = {variable.path: float(variable.value) for variable in model.state_variables}
-            particles = state["pom_small/c"] + state["pom_large/c"] + state["pom_huge/c"]
-            rn_rembac = float(config["instances"]["bacteria"]["parameters"]["rn_rembac"])
-    (goc0, doc0), (goc1, doc1) = rates[0.0], rates[kmrbac]
-    bac = state["bacteria/bac"]
-    floor = rn_rembac * particles / (kmrbac + particles)
-    if floor <= bac:
-        raise AssertionError("the Monod test needs the reduced floor to stay above the simulated bacteria")
-    expected = floor / max(bac, rn_rembac)
-    if min(goc0, doc0) <= 0.0 or not math.isclose(goc1 / goc0, expected, rel_tol=1.0e-9):
-        raise AssertionError(f"GOC uptake with/without rn_kmrbac: {goc1 / goc0:.6f}, expected {expected:.6f}")
-    if not math.isclose(doc1, doc0, rel_tol=1.0e-12):
-        raise AssertionError(f"DOC uptake changed with rn_kmrbac: {doc1:.6e} against {doc0:.6e}")
-    print(f"PASS rn_kmrbac saturates the particle floor with particle carbon (x{expected:.3f}) and leaves DOC uptake alone")
-
-
 def check_rematt_separated(library: Path) -> None:
     """rn_rematt > 0: particles are remineralised by free-living bacteria (no floor) plus an attached term
     rn_rematt*tgf*o2fac*Q10-factor*X, first order and without food saturation."""
@@ -1497,7 +1462,6 @@ def main() -> int:
     check_coastal_iron(library)
     check_aggregation_turbulence(library)
     check_rembac_q10(library)
-    check_rembac_monod(library)
     check_rematt_separated(library)
     if args.skip_host:
         print("SKIP host smoke test (--skip-host)")

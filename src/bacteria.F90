@@ -15,12 +15,12 @@ contains
 
    subroutine bacterial_remineralisation(doc, poc, goc, hoc, sfe, bfe, ufe, gon, fer, oxy, bac, temp, tgf_bac, &
       ferat3, rn_grabac, rn_rembac, rn_kmobac, rn_gbadoc, rn_gbapoc, rn_gbagoc, rn_gbahoc, rn_gbagon, &
-      rn_ggebac, rn_ggtbac, rn_kmfbac, rn_resbac, rn_retbac, rn_q10rembac, rn_trefbac, rn_kmrbac, rn_rematt, remdoc, &
+      rn_ggebac, rn_ggtbac, rn_kmfbac, rn_resbac, rn_retbac, rn_q10rembac, rn_trefbac, rn_rematt, remdoc, &
       rempoc, remgoc, remhoc, remsfe, rembfe, remufe, bactge, resbac, ubafer, rbafer, consum_total, remgon)
       real(rk), intent(in)  :: doc, poc, goc, hoc, sfe, bfe, ufe, gon, fer, oxy, bac, temp, tgf_bac, ferat3
       real(rk), intent(in)  :: rn_grabac, rn_rembac, rn_kmobac, rn_gbadoc, rn_gbapoc, rn_gbagoc
       real(rk), intent(in)  :: rn_gbahoc, rn_gbagon, rn_ggebac, rn_ggtbac, rn_kmfbac, rn_resbac, rn_retbac
-      real(rk), intent(in)  :: rn_q10rembac, rn_trefbac, rn_kmrbac, rn_rematt
+      real(rk), intent(in)  :: rn_q10rembac, rn_trefbac, rn_rematt
       real(rk), intent(out) :: remdoc, rempoc, remgoc, remhoc, remsfe, rembfe, remufe
       real(rk), intent(out) :: bactge, resbac, ubafer, rbafer, consum_total
       real(rk), intent(out), optional :: remgon
@@ -29,11 +29,9 @@ contains
 
       o2fac = (oxy + 3.0e-6_rk) / (10.0e-6_rk + oxy + rtrn)
       remik_doc = rn_grabac * tgf_bac * o2fac * bac
-      ! The floor stands for particle-attached bacteria that are not simulated. rn_q10rembac lets it
-      ! follow temperature; rn_kmrbac makes it saturate with particle carbon (Monod), so decay turns
-      ! second order where particles are scarce. rn_q10rembac 1 and rn_kmrbac 0 give NEMO PlankTOM
+      ! The floor stands for particle-attached bacteria that are not simulated; rn_q10rembac
+      ! (1 = NEMO PlankTOM) lets it follow temperature
       floor_bac = rn_rembac * rn_q10rembac ** ((temp - rn_trefbac) / 10.0_rk)
-      if (rn_kmrbac > 0.0_rk) floor_bac = floor_bac * (poc + goc + hoc) / (rn_kmrbac + poc + goc + hoc)
       if (rn_rematt > 0.0_rk) then
          ! Separate communities instead of the floor: free-living bacteria take particles with the
          ! same kinetics as DOC, and attached bacteria, which sit in their food, remineralise them
