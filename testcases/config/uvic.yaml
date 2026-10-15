@@ -32,6 +32,11 @@ instances:
       # pace and cold deep water remineralises slowly (TOM12_RY_T002 test, 2026-10-14)
       rn_q10rembac: 2.0
       rn_trefbac: 10.0
+      # Attached bacteria remineralise particles first order at this rate per day,
+      # scaled by temperature, oxygen and the Q10 above, which replaces the rn_rembac
+      # floor (2e-7 is about 0.185). 0.12 rather than 0.16, after the HALI spin-ups
+      # rematt012 and rematt016 of 2026-10-15
+      rn_rematt: 0.12
       # Oxygen at which half of respiration uses nitrate; it starts at four times
       # this. With 10e-6 (onset at 40 umol/L) the UVic ocean lost 6 % of its
       # nitrogen per century. Every model that respires carries its own copy
