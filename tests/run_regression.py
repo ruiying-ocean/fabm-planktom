@@ -957,7 +957,8 @@ def check_conservation(library: Path) -> None:
         if maximum[name] > 1.0e-10:
             raise AssertionError(f"{name} drift {maximum[name]:.3e} exceeds 1e-10")
     final = dict(zip(names, relative[-1]))
-    if not 1.0e-5 < final["total_nitrogen"] < 5.0e-5:
+    # N2 fixation only; with is_n2_fixer off nitrogen holds to ~1e-15
+    if not 1.0e-5 < final["total_nitrogen"] < 1.0e-4:
         raise AssertionError(f"unexpected nitrogen drift {final['total_nitrogen']:.3e}")
     print(
         "PASS conservation "

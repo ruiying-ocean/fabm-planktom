@@ -9,11 +9,6 @@ instances:
       # The release from sinking dust added another 2.9 %, three quarters of the
       # dust iron here, and put a maximum at 300-1300 m that observations lack
       rn_fersub: 0.0
-  doc:
-    initialization:
-      # Near the level the model settles at. From the 0-D value of 50 umol/L the
-      # excess is respired within two years, at the cost of 64 umol/L of oxygen.
-      c: 3.0e-6
   silica_dissolution:
     parameters:
       # With the PISCES-v2 saturation and temperature factor, 0.2 dissolved opal

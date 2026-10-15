@@ -53,7 +53,8 @@ instances:
       has_nitrogen: true
       has_phosphorus: true
     initialization:
-      c: 50.0e-6
+      # Near the level the model settles at; respiring a 50e-6 start releases its N and P as nutrients
+      c: 3.0e-6
   # Phytoplankton: one uea/phytoplankton instance per PFT (Phase 1b).
   dia:
     model: uea/phytoplankton

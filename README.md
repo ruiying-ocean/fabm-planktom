@@ -278,9 +278,10 @@ configuration. Make the file once with:
 python tools/make_initial_state.py /path/to/WOA18 /path/to/GLODAPv2.2016b_MappedClimatologies /path/to/UVicOSUpicdefault
 ```
 
-The UVic configuration starts dissolved organic carbon at 3 umol/L, near the
-level the model settles at. From the 0-D value of 50 umol/L the excess is
-respired within two years, which costs 64 umol/L of oxygen everywhere.
+Every configuration starts dissolved organic carbon at 3 umol/L, near the
+level the model settles at. From the former 50 umol/L the excess was
+respired within two years, which cost 64 umol/L of oxygen everywhere and
+released its nitrogen and phosphorus as nutrients.
 
 `--save-restart` writes the final state and `--restart` continues from it,
 with results identical to an uninterrupted run. This allows a spin-up with a

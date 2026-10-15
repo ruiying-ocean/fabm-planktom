@@ -53,7 +53,7 @@ instances:
       has_nitrogen: true
       has_phosphorus: true
     initialization:
-      c: 50.0e-6
+      c: 3.0e-6
   # Phytoplankton: one uea/phytoplankton instance per PFT (Phase 1b).
   dia:
     model: uea/phytoplankton

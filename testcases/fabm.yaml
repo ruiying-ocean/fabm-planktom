@@ -68,7 +68,7 @@ instances:
       has_nitrogen: true
       has_phosphorus: true
     initialization:
-      c: 5.0e-05
+      c: 3.0e-06
   dia:
     model: uea/phytoplankton
     parameters:
