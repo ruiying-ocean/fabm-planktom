@@ -391,7 +391,7 @@ instances:
       has_si: true
       ws: 50.0
       initial_c: 0.1e-6
-      initial_n: 0.0
+      initial_n: 1.3115e-8
       initial_fe: 2.0e-13
       initial_cal: 0.0
       initial_ara: 0.0
