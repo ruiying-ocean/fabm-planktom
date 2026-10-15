@@ -1,0 +1,3 @@
+[submodule "extern/mocsy"]
+	path = extern/mocsy
+	url = https://github.com/jamesorr/mocsy.git
