@@ -16,6 +16,7 @@ add_library(fabm_models_uea OBJECT
             dust.F90
             river.F90
             carbonate_planktom.F90
+            carbonate_mocsy.F90
             caco3_dissolution_planktom.F90
             oxygen_planktom.F90
             silica_dissolution_planktom.F90

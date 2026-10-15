@@ -59,6 +59,29 @@ ENVIRONMENT = {
     "maximum_time_step": 7200.0,
     "iron/iron_deposition_flux": 0.0,
 }
+CARBONATE_FORCING = {
+    "wind_speed": 0.0,
+    "ice_area_fraction": 0.0,
+    "mole_fraction_of_carbon_dioxide_in_air": 280.0,
+    "surface_air_pressure": 101325.0,
+}
+# Reference values from PyCO2SYS 1.8.3.4 with opt_k_carbonic=14 (Millero 2010),
+# opt_total_borate=2 (Lee 2010), opt_k_fluoride=1 (Dickson and Riley 1979) and
+# opt_k_bisulfate=1 on the total pH scale. mol L-1 is converted with the EOS-80
+# in-situ density of seawater 3.3.5. mocsy 2.4.1 alone agrees to 1e-6 in pH and
+# 0.03 % in omega, the omega offset coming from the default calcium.
+CARBONATE_REFERENCE = {
+    "surface": (
+        {"temperature": 14.0, "practical_salinity": 35.0, "pressure": 0.0},
+        {"tal/tal": 2.30e-3, "dic/c": 2.10e-3, "sil/si": 1.0e-5, "po4/p": 1.0e-6},
+        {"pH": 8.010839, "co3": 1.422075e-04, "omega_cal": 3.301962, "omega_ara": 2.116082},
+    ),
+    "deep": (
+        {"temperature": 2.0, "practical_salinity": 34.7, "pressure": 4000.0},
+        {"tal/tal": 2.35e-3, "dic/c": 2.25e-3, "sil/si": 1.2e-4, "po4/p": 2.5e-6},
+        {"pH": 7.767061, "co3": 7.484106e-05, "omega_cal": 0.773960, "omega_ara": 0.511337},
+    ),
+}
 
 pyfabm.logger = logging.getLogger("pyfabm")
 
@@ -1295,6 +1318,79 @@ def check_coastal_iron(library: Path) -> None:
     )
 
 
+def carbonate_mocsy_config(temperature_type: str) -> dict:
+    return {"instances": {
+        "dic": {"model": "uea/tracer", "parameters": {"has_carbon": True, "is_dic": True}},
+        "tal": {"model": "uea/tracer", "parameters": {"has_alkalinity": True}},
+        "sil": {"model": "uea/tracer", "parameters": {"has_silicon": True}},
+        "po4": {"model": "uea/tracer", "parameters": {"has_phosphorus": True}},
+        "carbonate": {"model": "uea/carbonate_mocsy", "parameters": {"temperature_type": temperature_type}},
+    }}
+
+
+def carbonate_mocsy(library: Path, environment: dict, state: dict, *,
+                    temperature_type: str = "Tinsitu", **forcing):
+    """Evaluate one tracer-only uea/carbonate_mocsy cell; return the model and its rates."""
+    model = pyfabm.Model(carbonate_mocsy_config(temperature_type), libname=str(library))
+    for variable in model.diagnostic_variables:
+        variable.save = True
+    model.cell_thickness = ENVIRONMENT["cell_thickness"]
+    for name, value in {**CARBONATE_FORCING, **environment, **forcing}.items():
+        model.dependencies[name].value = value
+    if not model.start():
+        raise AssertionError("uea/carbonate_mocsy has unmet dependencies")
+    for name, value in state.items():
+        model.findStateVariable(name).value = value
+    rates = dict(zip((variable.path for variable in model.state_variables), model.getRates(0.0)))
+    return model, rates
+
+
+def check_carbonate_mocsy(library: Path) -> None:
+    """uea/carbonate_mocsy matches PyCO2SYS, survives zero DIC and passes its CO2 flux to DIC."""
+
+    def value(model: pyfabm.Model, name: str) -> float:
+        return float(model.findDiagnosticVariable(f"carbonate/{name}").value)
+
+    for case, (environment, state, expected) in CARBONATE_REFERENCE.items():
+        model, _ = carbonate_mocsy(library, environment, state)
+        if abs(value(model, "pH") - expected["pH"]) > 1.0e-4:
+            raise AssertionError(f"{case} pH {value(model, 'pH'):.6f}, PyCO2SYS {expected['pH']:.6f}")
+        for name in ("co3", "omega_cal", "omega_ara"):
+            if not math.isclose(value(model, name), expected[name], rel_tol=1.0e-3):
+                raise AssertionError(f"{case} {name} {value(model, name):.6e}, PyCO2SYS {expected[name]:.6e}")
+
+    # the TMM passes potential temperature: 2 degC at 4000 dbar is 2.34 degC in situ
+    environment, state, expected = CARBONATE_REFERENCE["deep"]
+    model, _ = carbonate_mocsy(library, environment, state, temperature_type="Tpot")
+    if not value(model, "omega_cal") > 1.003 * expected["omega_cal"]:
+        raise AssertionError(f"Tpot omega_cal {value(model, 'omega_cal'):.6f} shows no in-situ conversion")
+
+    # the host clamps negative DIC to zero, where mocsy alone returns its 1e20 land marker
+    environment, state, _ = CARBONATE_REFERENCE["surface"]
+    model, _ = carbonate_mocsy(library, environment, {**state, "dic/c": 0.0})
+    names = ("pH", "hi", "co3", "hco3", "omega_cal", "omega_ara", "pco2", "co2_flux")
+    if not all(math.isfinite(value(model, name)) and abs(value(model, name)) < 1.0e10 for name in names):
+        raise AssertionError(f"zero DIC gives {[value(model, name) for name in names]}")
+
+    # outgassing at 10 m/s; mocsy 2.4.1 flxco2 alone gives -3.694563e-7 mol m-2 s-1 here
+    model, rates = carbonate_mocsy(library, environment, state, wind_speed=10.0)
+    flux = value(model, "co2_flux")
+    if not (value(model, "dpco2") > 0.0 and math.isclose(flux, -3.694563e-7, rel_tol=1.0e-6)):
+        raise AssertionError(f"CO2 flux {flux:.6e} mol m-2 s-1 at dpCO2 {value(model, 'dpco2'):.3f}")
+    surface_flux = rates["dic/c"] * ENVIRONMENT["cell_thickness"]
+    if not math.isclose(surface_flux, 1.0e-3 * flux, rel_tol=1.0e-12):
+        raise AssertionError(f"DIC surface flux {surface_flux:.6e} mol L-1 m s-1, expected {1.0e-3 * flux:.6e}")
+
+    try:
+        pyfabm.Model(carbonate_mocsy_config("potential"), libname=str(library))
+    except pyfabm.FABMException as error:
+        if "temperature_type must be" not in str(error):
+            raise
+    else:
+        raise AssertionError("an unknown temperature_type was accepted")
+    print("PASS mocsy carbonate chemistry matches PyCO2SYS, survives zero DIC and feeds its CO2 flux to DIC")
+
+
 def check_host(host: Path | None) -> None:
     if host is None:
         candidate = ROOT / "build-uea-planktom/test_host"
@@ -1362,6 +1458,7 @@ def main() -> int:
     check_iron_floor(library)
     check_denitrification_cap(library)
     check_caco3_dissolution(library)
+    check_carbonate_mocsy(library)
     check_coastal_iron(library)
     check_rembac_q10(library)
     check_rembac_monod(library)
