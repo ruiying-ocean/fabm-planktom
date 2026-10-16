@@ -831,6 +831,14 @@ def check_pom_column_limiter(library: Path) -> None:
 
     sink = pyfabm.Model(sink_config, libname=str(library))
     still = pyfabm.Model(still_config, libname=str(library))
+    carbon = {"POC": "pom_small", "GOC": "pom_large", "HOC": "pom_huge"}
+    flux_diagnostics = {
+        label: [sink.findDiagnosticVariable(f"{name}/{flux}") for flux in ("c_flux", "bottom_c_flux")]
+        for label, name in carbon.items()
+    }
+    for pair in flux_diagnostics.values():
+        for variable in pair:
+            variable.save = True
     configure(sink)
     configure(still)
     paths = [variable.path for variable in sink.state_variables]
@@ -883,8 +891,17 @@ def check_pom_column_limiter(library: Path) -> None:
             )
         bottom_fluxes[label] = sediment_gain
 
+    # in one cell the lower face is the bed, so the export profile equals the deposition
+    for label, pair in flux_diagnostics.items():
+        c_flux, bottom_c_flux = (float(variable.value) for variable in pair)
+        if not np.allclose([c_flux, bottom_c_flux], bottom_fluxes[label], rtol=1.0e-13, atol=1.0e-30):
+            raise AssertionError(
+                f"{carbon[label]}/c_flux {c_flux:.6e} and bottom_c_flux {bottom_c_flux:.6e} "
+                f"differ from the deposited {label} flux {bottom_fluxes[label]:.6e}"
+            )
+
     print(
-        "PASS all particle elements preserve floors and exact bottom pairing "
+        "PASS all particle elements preserve floors and exact bottom pairing, and c_flux matches it "
         + "(" + ", ".join(f"{name}={flux:.3e}" for name, flux in bottom_fluxes.items()) + ")"
     )
 

@@ -23,6 +23,7 @@ module uea_pom
       type (type_state_variable_id) :: id_c, id_n, id_fe, id_cal, id_ara, id_si
 
       type (type_bottom_state_variable_id) :: id_bc, id_bn, id_bfe, id_bcal, id_bara, id_bsi
+      type (type_diagnostic_variable_id) :: id_c_flux
       type (type_horizontal_diagnostic_variable_id) :: id_bottom_c_flux, id_bottom_n_flux
       type (type_horizontal_diagnostic_variable_id) :: id_bottom_fe_flux, id_bottom_cal_flux
       type (type_horizontal_diagnostic_variable_id) :: id_bottom_ara_flux, id_bottom_si_flux
@@ -154,6 +155,10 @@ contains
       if (self%has_ara) self%id_bara%bottom_sms%link%target%source = source_do_column
       if (self%has_si)  self%id_bsi%bottom_sms%link%target%source = source_do_column
 
+      ! export at any depth: the sum over the particle classes at that cell face
+      call self%register_diagnostic_variable(self%id_c_flux, 'c_flux', &
+         'mol C m-2 s-1', 'sinking carbon flux through the lower face of the cell', &
+         source=source_do_column)
       call self%register_diagnostic_variable(self%id_bottom_c_flux, 'bottom_c_flux', &
          'mol C m-2 s-1', 'final carbon flux through the bottom water-column interface', &
          source=source_do_column)
@@ -233,6 +238,7 @@ contains
          flux_out_c = limited_outgoing_flux(c, self%c_floor, local_c_tendency, &
             flux_in_c, e3t_n, max_dt, ws_eff)
          _ADD_SOURCE_(self%id_c, (flux_in_c - flux_out_c) / e3t_n)
+         _SET_DIAGNOSTIC_(self%id_c_flux, flux_out_c * vol_to_area)
          flux_in_c = flux_out_c
 
          if (self%has_n) then
