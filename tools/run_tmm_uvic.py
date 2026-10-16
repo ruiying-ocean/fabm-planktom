@@ -155,6 +155,8 @@ def main() -> int:
             "total_phosphorus",
             "total_silicate",
             "total_iron",
+            # carbon fixation of each phytoplankton type, NEMO PlankTOM's PPT_*
+            *(f"{pft}_growth_c" for pft in ("dia", "mix", "coc", "pic", "pha", "fix")),
         )
         if name in sim.output_manager.fields
     ]
