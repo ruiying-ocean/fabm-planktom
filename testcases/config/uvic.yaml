@@ -147,6 +147,11 @@ instances:
       # 2026-10-16); iron still falls 3.7 % per century in the ligand-free surface layer
       rn_ligfrn: 1.0e-09
       rn_ligfrs: 5.7e-10
+      # Without a floor the top 100 m (300 m south of 50S) has no ligand and took 78 %
+      # of the scavenging loss in ligdeep. Estimated offline from its last five years,
+      # 0.05 nM turns the iron loss of 2.9e8 mol/yr into a gain of 2.2e8, enough to
+      # settle near the Huang mean; not yet tested in a spin-up
+      rn_ligmin: 5.0e-11
   aggregation:
     parameters:
       # TMM has no diffusivity, so below the mixed layer turbulent aggregation uses
