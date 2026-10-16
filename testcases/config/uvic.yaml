@@ -141,6 +141,12 @@ instances:
       # Every particle, calcite and opal included, keeps half of the iron it
       # scavenges (Aumont & Bopp, 2006, keep all of it). The other half is lost
       rn_scaveff: 0.5
+      # Deep ligand north and south of rn_liglat; NEMO has 0.8 and 0.5 nM, with which
+      # iron fell from the Huang et al. (2022) start by 4.8 % per century. These halve
+      # the 1-2 km deficit with no change in the N loss (HALI spin-up ligdeep,
+      # 2026-10-16); iron still falls 3.7 % per century in the ligand-free surface layer
+      rn_ligfrn: 1.0e-09
+      rn_ligfrs: 5.7e-10
   aggregation:
     parameters:
       # TMM has no diffusivity, so below the mixed layer turbulent aggregation uses

@@ -474,8 +474,8 @@ instances:
       rn_sedfer: 1.0e-11
       rn_scofer: 0.003
       rn_scmfer: 0.0
-      rn_ligfrn: 8.0e-10
-      rn_ligfrs: 5.0e-10
+      rn_ligfrn: 1.0e-09
+      rn_ligfrs: 5.7e-10
       rn_ligdpn: 100.0
       rn_ligdps: 300.0
       rn_liglat: 40.0
