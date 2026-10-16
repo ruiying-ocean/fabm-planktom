@@ -138,20 +138,18 @@ instances:
       rn_bmspft: *bmspft
   iron:
     parameters:
-      # Every particle, calcite and opal included, keeps half of the iron it
-      # scavenges (Aumont & Bopp, 2006, keep all of it). The other half is lost
-      rn_scaveff: 0.5
+      # Every particle, calcite and opal included, keeps 63 % of the iron it
+      # scavenges (Aumont & Bopp, 2006, keep all of it); the rest is lost. With 0.5
+      # iron fell 3.4 % per century; with 0.63 the 1-2 km layer matches Huang et al.
+      # (2022) and the whole-ocean mean is 0.611 against 0.634 nmol/L, falling 1.4 %
+      # per century; N loss 80 against 84 Tg N/yr (HALI spin-up scaveff063, 2026-10-16)
+      rn_scaveff: 0.63
       # Deep ligand north and south of rn_liglat; NEMO has 0.8 and 0.5 nM, with which
       # iron fell from the Huang et al. (2022) start by 4.8 % per century. These halve
       # the 1-2 km deficit with no change in the N loss (HALI spin-up ligdeep,
       # 2026-10-16); iron still falls 3.7 % per century in the ligand-free surface layer
       rn_ligfrn: 1.0e-09
       rn_ligfrs: 5.7e-10
-      # Without a floor the top 100 m (300 m south of 50S) has no ligand and took 78 %
-      # of the scavenging loss in ligdeep. Estimated offline from its last five years,
-      # 0.05 nM turns the iron loss of 2.9e8 mol/yr into a gain of 2.2e8, enough to
-      # settle near the Huang mean; not yet tested in a spin-up
-      rn_ligmin: 5.0e-11
   aggregation:
     parameters:
       # TMM has no diffusivity, so below the mixed layer turbulent aggregation uses
