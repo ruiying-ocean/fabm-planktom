@@ -520,7 +520,7 @@ instances:
       default_temperature: 14.0
       rn_q10rembac: 2.0
       rn_trefbac: 10.0
-      rn_rematt: 0.12
+      rn_rematt: 0.08
     initialization:
       bac: 5.0e-07
   silica_dissolution:

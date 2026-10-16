@@ -33,9 +33,12 @@ instances:
       rn_trefbac: 10.0
       # Attached bacteria remineralise particles first order at this rate per day,
       # scaled by temperature, oxygen and the Q10 above, which replaces the rn_rembac
-      # floor (2e-7 is about 0.185). 0.12 rather than 0.16, after the HALI spin-ups
-      # rematt012 and rematt016 of 2026-10-15
-      rn_rematt: 0.12
+      # floor (with PRFE's rn_kmobac the 2e-7 floor is about 0.08). Against 0.12 the
+      # HALI spin-up rematt008 (2026-10-16) loses 64 instead of 83 Tg N/yr, brings
+      # surface PO4 to WOA18 (0.57 vs 0.56 umol/L) and the 826/90 m flux ratio near
+      # Martin (0.141 vs 0.149), and lowers NPP from 94 to 86 Pg C/yr; water below
+      # 10 umol/L O2 grows from 0.85 to 1.10 % of the volume
+      rn_rematt: 0.08
       # Oxygen at which half of respiration uses nitrate; it starts at four times
       # this. With 10e-6 (onset at 40 umol/L) the UVic ocean lost 6 % of its
       # nitrogen per century. Every model that respires carries its own copy
