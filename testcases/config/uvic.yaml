@@ -55,33 +55,44 @@ instances:
       rn_denno3: *denno3
       rn_kmnphy: 5e-07
       rn_alpphy: 1.2e-06
+      # Iron-starved cells raise their iron uptake by up to this factor (NEMO 29).
+      # With 29 they strip the Southern Ocean surface to 0.04 nmol/L iron (Huang et
+      # al., 2022: 0.15) and leave too little phosphate. With 5 and rn_rematt 0.018
+      # (HALI spin-up rhfphy5, 2026-10-17) it holds 0.10 nmol/L and surface PO4 rises
+      # from 0.27 to 0.46 umol/L (WOA18 0.56), but NPP falls from 60 to 44 Pg C/yr
+      rn_rhfphy: &rhfphy 5.0
   mix:
     parameters:
       rn_denno3: *denno3
       rn_kmnphy: 4e-07
       rn_kmpphy: 4.918032786885245e-10
+      rn_rhfphy: *rhfphy
   coc:
     parameters:
       rn_denno3: *denno3
       rn_kmnphy: 3e-07
       rn_kmpphy: 2.8688524590163937e-10
       rn_coccal: &coccal 0.6
+      rn_rhfphy: *rhfphy
   pic:
     parameters:
       rn_denno3: *denno3
       rn_kmnphy: 1e-07
       rn_kmpphy: 8.19672131147541e-11
+      rn_rhfphy: *rhfphy
   pha:
     parameters:
       rn_denno3: *denno3
       rn_kmnphy: 5e-07
       rn_kmpphy: 4.918032786885245e-10
       rn_alpphy: 1.2e-06
+      rn_rhfphy: *rhfphy
   fix:
     parameters:
       rn_denno3: *denno3
       rn_kmnphy: 1e-06
       rn_kmpphy: 1.639344262295082e-10
+      rn_rhfphy: *rhfphy
   pro:
     parameters:
       rn_denno3: *denno3
