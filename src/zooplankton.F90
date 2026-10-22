@@ -108,6 +108,8 @@ module uea_zooplankton
       real(rk) :: default_temperature
       real(rk) :: ferat3
       real(rk) :: rn_holexp, rn_gramin
+      real(rk) :: grkzoo_hol   ! rn_grkzoo ** rn_holexp, fixed per instance
+      logical  :: holexp_is_2  ! square instead of calling pow (see do)
       real(rk) :: rn_grazoo, rn_grkzoo, rn_ggezoo, rn_sigzoo, rn_unazoo
       real(rk) :: rn_reszoo, rn_retzoo
       real(rk) :: rn_mortor, rn_motorc          ! mortality rate + T factor (macrozoo only)
@@ -212,6 +214,8 @@ contains
          'maximum specific grazing rate', default=1.0_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_grkzoo, 'rn_grkzoo', 'mol C L-1', &
          'half-saturation for grazing', default=10.0e-6_rk, minimum=0.0_rk)
+      self%grkzoo_hol = self%rn_grkzoo ** self%rn_holexp
+      self%holexp_is_2 = self%rn_holexp == 2.0_rk
       call self%get_parameter(self%rn_ggezoo, 'rn_ggezoo', '', &
          'gross growth efficiency', default=0.30_rk, minimum=0.0_rk, maximum=1.0_rk)
       call self%get_parameter(self%rn_sigzoo, 'rn_sigzoo', '', &
@@ -442,7 +446,7 @@ contains
       real(rk) :: phy_fe(6), phy_ch(6)
       real(rk) :: food(nfood), cmp_food(nfood), graze(nfood), fec_food(nfood)
       real(rk) :: oxy, din, po4, fer
-      real(rk) :: tgf, denom, zprozoo
+      real(rk) :: tgf, denom, zprozoo, t
       real(rk) :: reszoo_c, grazoc, grazof, grazon
       real(rk) :: mgezoo, grapoc, grarem, grafer
       real(rk) :: tor, compabio, cmp_self
@@ -509,14 +513,23 @@ contains
          if (self%rn_holexp == 0.0_rk) then
             denom = 1.0_rk
          else
-            denom = self%rn_grkzoo ** self%rn_holexp
+            ! The general real power (libm pow) was the model's largest cost; rn_holexp is 2 in practice.
+            denom = self%grkzoo_hol
             do ifood = 1, nfood
-               denom = denom + (self%xpref(ifood) * food(ifood)) ** self%rn_holexp
+               if (self%holexp_is_2) then
+                  t = self%xpref(ifood) * food(ifood)
+                  denom = denom + t * t
+               else
+                  denom = denom + (self%xpref(ifood) * food(ifood)) ** self%rn_holexp
+               end if
             end do
          end if
          zprozoo = self%rn_grazoo * tgf * c / (denom + rtrn)
          do ifood = 1, nfood
-            if (self%rn_holexp > 1.0_rk) then
+            if (self%holexp_is_2) then
+               t = self%xpref(ifood) * cmp_food(ifood)
+               graze(ifood) = zprozoo * (t * t)
+            elseif (self%rn_holexp > 1.0_rk) then
                graze(ifood) = zprozoo * (self%xpref(ifood) * cmp_food(ifood)) ** self%rn_holexp
             else
                graze(ifood) = zprozoo * self%xpref(ifood) * cmp_food(ifood)
