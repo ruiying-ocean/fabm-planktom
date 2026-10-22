@@ -100,6 +100,12 @@ def fill_from_nearest(field: np.ndarray, wet: np.ndarray, lat: np.ndarray, lon: 
 
 def read(path: Path, variable: str):
     with xr.open_dataset(path, decode_times=False) as dataset:
+        # Huang's own release names its variable dFe_RF and capitalises the coordinates
+        if variable == "fe" and "dFe_RF" in dataset:
+            variable = "dFe_RF"
+        names = {"latitude": "lat", "longitude": "lon", "depth": "depth"}
+        dataset = dataset.rename({n: names[n.lower()] for n in dataset.dims
+                                  if n.lower() in names and n != names[n.lower()]})
         values = dataset[variable].values.astype(float)
         values = values.reshape(values.shape[-3:])
         depth_name = "depth" if "depth" in dataset.variables else "Depth"
@@ -129,19 +135,35 @@ def main() -> int:
     parser.add_argument("woa18", type=Path, help="folder with the WOA18 annual files")
     parser.add_argument("glodap", type=Path, help="folder with the GLODAPv2.2016b mapped files")
     parser.add_argument("huang_fe", type=Path, help="Huang et al. (2022) dissolved iron, fe in nmol L-1")
-    parser.add_argument("domain", type=Path, help="UVic TMM configuration directory")
+    parser.add_argument("domain", type=Path, nargs="?", help="UVic TMM configuration directory")
+    parser.add_argument("--grid", type=Path, help="prepared grid.nc, instead of a UVic directory")
     parser.add_argument("--output", type=Path, help="default: BiogeochemData/PlankTOM_INIT_UVic.nc")
     args = parser.parse_args()
+    if (args.domain is None) == (args.grid is None):
+        parser.error("give either the UVic domain directory or --grid, not both")
+    if args.grid is not None and args.output is None:
+        parser.error("--grid needs --output")
     output = args.output or args.domain / "BiogeochemData/PlankTOM_INIT_UVic.nc"
     self_check()
 
-    with h5py.File(args.domain / "grid.mat") as grid:
-        lon = np.asarray(grid["x"]).ravel()
-        lat = np.asarray(grid["y"]).ravel()
-        wet_layers = np.asarray(grid["ideep"]).astype(int)
-        thickness = np.asarray(grid["dznom"]).ravel()
-        area = np.asarray(grid["da"])[0]
-    interfaces = np.concatenate(([0.0], thickness.cumsum()))
+    if args.grid is not None:
+        with xr.open_dataset(args.grid) as grid:
+            lon, lat = grid["lon"].values.astype(float), grid["lat"].values.astype(float)
+            interfaces = grid["z_interface"].values.astype(float)
+            wet_layers = grid["nwet"].values.astype(int)
+        thickness = np.diff(interfaces)
+        # relative cell area on a sphere, only used to weight means
+        area = np.diff(np.sin(np.radians(np.clip(edges_from_centres(lat), -90.0, 90.0))))[:, None] * np.diff(
+            edges_from_centres(lon)
+        )[None, :]
+    else:
+        with h5py.File(args.domain / "grid.mat") as grid:
+            lon = np.asarray(grid["x"]).ravel()
+            lat = np.asarray(grid["y"]).ravel()
+            wet_layers = np.asarray(grid["ideep"]).astype(int)
+            thickness = np.asarray(grid["dznom"]).ravel()
+            area = np.asarray(grid["da"])[0]
+        interfaces = np.concatenate(([0.0], thickness.cumsum()))
     wet = np.arange(thickness.size)[:, None, None] < wet_layers[None, :, :]
     volume = np.where(wet, thickness[:, None, None] * area[None, :, :], 0.0)
     lat_edges, lon_edges = edges_from_centres(lat), edges_from_centres(lon)
@@ -187,7 +209,11 @@ def main() -> int:
             "lat": ("y", lat, {"units": "degrees_north"}),
             "lon": ("x", lon, {"units": "degrees_east"}),
         },
-        attrs={"history": "made by tools/make_initial_state.py"},
+        attrs={
+            "history": "made by tools/make_initial_state.py",
+            "source": "WOA18 (n, p, i, o annual), GLODAPv2.2016b (PI_TCO2, TAlk), Huang et al. 2022 (fe)",
+            "license": "WOA18: NOAA public domain; GLODAPv2.2016b: CC BY 4.0; Huang et al. 2022: see its data release",
+        },
     ).to_netcdf(output)
     print(f"wrote {output}")
     return 0
