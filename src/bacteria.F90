@@ -25,19 +25,20 @@ contains
       real(rk), intent(out) :: bactge, resbac, ubafer, rbafer, consum_total
       real(rk), intent(out), optional :: remgon
 
-      real(rk) :: o2fac, remik_doc, remik_part, denom_bac, demand_fe, avail_fe, floor_bac, att
+      real(rk) :: o2fac, remik_doc, remik_part, denom_bac, demand_fe, avail_fe, floor_bac, att, q10fac
 
       o2fac = (oxy + 3.0e-6_rk) / (10.0e-6_rk + oxy + rtrn)
       remik_doc = rn_grabac * tgf_bac * o2fac * bac
       ! The floor stands for particle-attached bacteria that are not simulated; rn_q10rembac
       ! (1 = NEMO PlankTOM) lets it follow temperature
-      floor_bac = rn_rembac * rn_q10rembac ** ((temp - rn_trefbac) / 10.0_rk)
+      q10fac = rn_q10rembac ** ((temp - rn_trefbac) / 10.0_rk)
+      floor_bac = rn_rembac * q10fac
       if (rn_rematt > 0.0_rk) then
          ! Separate communities instead of the floor: free-living bacteria take particles with the
          ! same kinetics as DOC, and attached bacteria, which sit in their food, remineralise them
          ! first order at rn_rematt per day (POC; other pools in proportion to their preference)
          remik_part = remik_doc
-         att = rn_rematt * tgf_bac * o2fac * rn_q10rembac ** ((temp - rn_trefbac) / 10.0_rk) / max(rn_gbapoc, rtrn)
+         att = rn_rematt * tgf_bac * o2fac * q10fac / max(rn_gbapoc, rtrn)
       else
          remik_part = rn_grabac * tgf_bac * o2fac * max(bac, floor_bac)
          att = 0.0_rk

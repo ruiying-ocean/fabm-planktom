@@ -393,7 +393,12 @@ contains
          ! so the phyto-resp contribution to anaerobic respiration is preserved
          ! after the split). ----
          nitrfac = max(-0.5_rk, (self%rn_denno3 - oxy) / (2.0_rk * self%rn_denno3 + oxy))
-         nitrfac = (sin(nitrfac * pi) + 1.0_rk) / 2.0_rk
+         ! (sin(-pi/2) + 1)/2 is exactly 0, so oxic water skips the sin
+         if (nitrfac > -0.5_rk) then
+            nitrfac = (sin(nitrfac * pi) + 1.0_rk) / 2.0_rk
+         else
+            nitrfac = 0.0_rk
+         end if
          aerobic_frac = 1.0_rk - nitrfac
          denitr_rate  = 0.8_rk * rato2c * nitrfac
 

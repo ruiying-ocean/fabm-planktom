@@ -513,14 +513,16 @@ contains
          if (self%rn_holexp == 0.0_rk) then
             denom = 1.0_rk
          else
-            ! The general real power (libm pow) was the model's largest cost; rn_holexp is 2 in practice.
+            ! The general real power (libm pow) was the model's largest cost; rn_holexp is 2 or 1 in practice.
             denom = self%grkzoo_hol
             do ifood = 1, nfood
+               t = self%xpref(ifood) * food(ifood)
                if (self%holexp_is_2) then
-                  t = self%xpref(ifood) * food(ifood)
                   denom = denom + t * t
+               elseif (self%rn_holexp == 1.0_rk) then
+                  denom = denom + t
                else
-                  denom = denom + (self%xpref(ifood) * food(ifood)) ** self%rn_holexp
+                  denom = denom + t ** self%rn_holexp
                end if
             end do
          end if
@@ -580,7 +582,12 @@ contains
 
          ! ---- Denitrification split (matches phytoplankton.F90 formula) ----
          nitrfac = max(-0.5_rk, (self%rn_denno3 - oxy) / (2.0_rk * self%rn_denno3 + oxy))
-         nitrfac = (sin(nitrfac * pi) + 1.0_rk) / 2.0_rk
+         ! (sin(-pi/2) + 1)/2 is exactly 0, so oxic water skips the sin
+         if (nitrfac > -0.5_rk) then
+            nitrfac = (sin(nitrfac * pi) + 1.0_rk) / 2.0_rk
+         else
+            nitrfac = 0.0_rk
+         end if
          aerobic_frac = 1.0_rk - nitrfac
          denitr_rate  = 0.8_rk * rato2c * nitrfac
 
