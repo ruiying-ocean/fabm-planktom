@@ -1,0 +1,5 @@
+instances:
+  dust:
+    parameters:
+      rn_psol: 0.0
+      rn_silsol: 0.0
