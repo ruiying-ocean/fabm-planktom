@@ -246,6 +246,7 @@ instances:
     model: uea/bgcnul
     parameters:
       default_maximum_time_step: 7200.0
+      ln_fecap_ratio: true
   pro:
     model: uea/zooplankton
     parameters:
@@ -270,6 +271,7 @@ instances:
       rn_discal: 0.75
       rn_prfzoo: 0.15,0.15,0.15,1,0,0,0,0,0,0.1,0.1,0.5,0.3,0.1,1
       rn_bmspft: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+      ln_fecap_ratio: true
     initialization:
       c: 5.0e-08
   pte:
@@ -298,6 +300,7 @@ instances:
       rn_discal: 0.75
       rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0,0.2,0,0,0.6,0.7,0.7,0.5,1,0.1
       rn_bmspft: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+      ln_fecap_ratio: true
     initialization:
       c: 5.0e-08
   mes:
@@ -324,6 +327,7 @@ instances:
       rn_discal: 0.75
       rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0,0,0,0,1,0.5,0.1,0,1,0.1
       rn_bmspft: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+      ln_fecap_ratio: true
     initialization:
       c: 5.0e-08
   gel:
@@ -332,7 +336,7 @@ instances:
       is_macrozoo: true
       produces_aragonite: false
       fecal_size_class: 2
-      nn_morsqu: 1
+      nn_morsqu: 2
       ferat3: 2.0e-06
       rn_holexp: 2.0
       rn_gramin: 1.0e-10
@@ -346,27 +350,32 @@ instances:
       rn_retzoo: 1.0654
       rn_mutpft: 26.6
       rn_mudpft: 24.6
-      rn_mortor: 0.01
+      rn_mortor: 0.03
       rn_motorc: 1.0184
       rn_coccal: 0.6
       rn_discal: 0.75
       rn_prfzoo: 0.1,0.1,0,0.1,0.5,0.7,1,0,0.1,0.2,0.2,0.2,0.1,0.2,0.1
       rn_bmspft: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+      ln_fecap_ratio: true
+      rn_mortor_partner: 0.015
+      rn_motorc_partner: 1.1161
     initialization:
       c: 5.0e-08
+    coupling:
+      partner_c: cru/c
   cru:
     model: uea/zooplankton
     parameters:
       is_macrozoo: true
       produces_aragonite: false
       fecal_size_class: 2
-      nn_morsqu: 1
+      nn_morsqu: 2
       ferat3: 2.0e-06
       rn_holexp: 2.0
       rn_gramin: 1.0e-10
       rn_denno3: 2.5e-06
       rn_grazoo: 0.53
-      rn_grkzoo: 2e-05
+      rn_grkzoo: 1.0e-05
       rn_ggezoo: 0.3
       rn_sigzoo: 0.7
       rn_unazoo: 0.3
@@ -374,14 +383,19 @@ instances:
       rn_retzoo: 1.0942
       rn_mutpft: 16.9
       rn_mudpft: 15.8
-      rn_mortor: 0.01
+      rn_mortor: 0.015
       rn_motorc: 1.1161
       rn_coccal: 0.6
       rn_discal: 0.75
       rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0.5,0.4,0.1,0,1,1,0.3,0.1,1,0.1
       rn_bmspft: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+      ln_fecap_ratio: true
+      rn_mortor_partner: 0.03
+      rn_motorc_partner: 1.0184
     initialization:
       c: 5.0e-08
+    coupling:
+      partner_c: gel/c
   pom_small:
     model: uea/pom
     parameters:
