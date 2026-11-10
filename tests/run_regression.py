@@ -1450,6 +1450,161 @@ def check_host(host: Path | None) -> None:
     print("PASS standalone FABM host smoke test")
 
 
+MACROZOO_PARTNERS = (("gel", "cru"), ("cru", "gel"))
+
+
+def enable_macrozoo_split(config: dict) -> dict:
+    """nn_morsqu 2: GEL and CRU share one implicit predator, split kill-the-winner."""
+    instances = config["instances"]
+    for name, partner in MACROZOO_PARTNERS:
+        own, other = instances[name]["parameters"], instances[partner]["parameters"]
+        own.update({"nn_morsqu": 2, "rn_mortor_partner": other["rn_mortor"],
+                    "rn_motorc_partner": other["rn_motorc"]})
+        instances[name].setdefault("coupling", {})["partner_c"] = f"{partner}/c"
+    return config
+
+
+def enable_fecap_ratio(config: dict) -> dict:
+    """Iron cap on assimilation as the food's Fe:C relative to ferat3, in every zooplankton and in bgcnul."""
+    for name in (*ZOOPLANKTON, "bgcnul"):
+        config["instances"][name]["parameters"]["ln_fecap_ratio"] = True
+    return config
+
+
+def check_macrozoo_split(library: Path) -> None:
+    """nn_morsqu 2 keeps the nn_morsqu 0 predator's total intake and splits it between GEL and CRU
+    in proportion to rn_mortor*rn_motorc**T*(c - rn_gramin)**2."""
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        base = yaml.safe_load(stream)
+    split = enable_macrozoo_split(copy.deepcopy(base))
+
+    def tor(config, gel_c, cru_c):
+        model = pyfabm.Model(copy.deepcopy(config), libname=str(library))
+        diagnostics = [model.findDiagnosticVariable(f"{name}/tor") for name in ("gel", "cru")]
+        for diagnostic in diagnostics:
+            diagnostic.save = True
+        configure(model)
+        model.findStateVariable("gel/c").value = gel_c
+        model.findStateVariable("cru/c").value = cru_c
+        model.getRates(0.0)
+        return tuple(float(diagnostic.value) for diagnostic in diagnostics)
+
+    old, new = tor(base, 2.0e-7, 0.0), tor(split, 2.0e-7, 0.0)
+    if not (old[0] > 0.0 and math.isclose(new[0], old[0], rel_tol=1.0e-12) and new[1] == 0.0):
+        raise AssertionError(f"GEL alone: tor {new} with the split, {old} without")
+    old, new = tor(base, 2.0e-7, 5.0e-7), tor(split, 2.0e-7, 5.0e-7)
+    if not math.isclose(sum(new), sum(old), rel_tol=1.0e-12):
+        raise AssertionError(f"predator intake {sum(new):.6e} with the split, {sum(old):.6e} without")
+    p = {name: base["instances"][name]["parameters"] for name in ("gel", "cru")}
+    weight = {name: p[name]["rn_mortor"] * p[name]["rn_motorc"] ** ENVIRONMENT["temperature"]
+              * (c - p[name]["rn_gramin"]) ** 2 for name, c in (("gel", 2.0e-7), ("cru", 5.0e-7))}
+    if not math.isclose(new[0] / new[1], weight["gel"] / weight["cru"], rel_tol=1.0e-9):
+        raise AssertionError(f"GEL/CRU loss {new[0] / new[1]:.6e}, expected {weight['gel'] / weight['cru']:.6e}")
+    old, new = tor(base, 1.0e-9, 1.0e-6), tor(split, 1.0e-9, 1.0e-6)
+    if not new[0] < 0.01 * old[0]:
+        raise AssertionError(f"rare GEL loses {new[0] / old[0]:.3e} of its unsplit loss, expected < 1 %")
+    print(f"PASS nn_morsqu 2 keeps the predator's intake, splits it by a*c**2 and spares a rare group "
+          f"({new[0] / old[0]:.1e} of its unsplit loss at 1/1000 of its partner)")
+
+
+def check_mokzoo(library: Path) -> None:
+    """rn_mokzoo, the half-saturation of the implicit predator (NEMO bgclos.F90 zmokcru/zmokgel, 20e-6),
+    scales the closure loss as (20e-6 + c')/(rn_mokzoo + c')."""
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        base = yaml.safe_load(stream)
+    gel_c = 2.0e-7
+
+    def gel_tor(config):
+        model = pyfabm.Model(copy.deepcopy(config), libname=str(library))
+        diagnostic = model.findDiagnosticVariable("gel/tor")
+        diagnostic.save = True
+        configure(model)
+        model.findStateVariable("gel/c").value = gel_c
+        model.getRates(0.0)
+        return float(diagnostic.value)
+
+    wide = copy.deepcopy(base)
+    wide["instances"]["gel"]["parameters"]["rn_mokzoo"] = 40.0e-6
+    cmp = gel_c - base["instances"]["gel"]["parameters"]["rn_gramin"]
+    ratio, expected = gel_tor(wide) / gel_tor(base), (20.0e-6 + cmp) / (40.0e-6 + cmp)
+    if not math.isclose(ratio, expected, rel_tol=1.0e-9):
+        raise AssertionError(f"GEL loss with rn_mokzoo 40e-6 / default: {ratio:.9f}, expected {expected:.9f}")
+    print(f"PASS rn_mokzoo sets the half-saturation of the closure loss (default 20e-6 as NEMO; 40e-6 gives {ratio:.3f})")
+
+
+def check_fecap_ratio(library: Path) -> None:
+    """ln_fecap_ratio: a group at 1e-11 mol C/L assimilates at rn_ggezoo, also after bgcnul's replay;
+    the minfer floor of NEMO's form (bgcbio.F90:160-163) traps it near zero."""
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        base = yaml.safe_load(stream)
+
+    def rare_cru(config):
+        model = pyfabm.Model(copy.deepcopy(config), libname=str(library))
+        names = ("mgezoo", "ggezoo", "grazoc")
+        diagnostics = [model.findDiagnosticVariable(f"cru/{name}") for name in names]
+        for diagnostic in diagnostics:
+            diagnostic.save = True
+        configure(model)
+        model.findStateVariable("cru/c").value = 1.0e-11   # below rn_gramin: no respiration, mortality or predation
+        paths = [variable.path for variable in model.state_variables]
+        rate = float(model.getRates(0.0)[paths.index("cru/c")])
+        return rate, *(float(diagnostic.value) for diagnostic in diagnostics)
+
+    rate, mgezoo, ggezoo, grazoc = rare_cru(enable_fecap_ratio(copy.deepcopy(base)))
+    expected = ggezoo * grazoc / 86400.0
+    if not (grazoc > 0.0 and math.isclose(mgezoo, ggezoo, rel_tol=1.0e-12)):
+        raise AssertionError(f"rare CRU assimilates at {mgezoo:.3e}, expected rn_ggezoo {ggezoo:.3e}")
+    if not math.isclose(rate, expected, rel_tol=1.0e-9):
+        raise AssertionError(f"rare CRU grows at {rate:.6e} mol C L-1 s-1 after bgcnul, expected {expected:.6e}")
+    trapped = rare_cru(base)[0]
+    if not trapped < 0.01 * expected:
+        raise AssertionError(f"without ln_fecap_ratio rare CRU grows at {trapped / expected:.3e} of the free rate")
+    print(f"PASS ln_fecap_ratio lets a group at 1e-11 mol C/L assimilate at rn_ggezoo "
+          f"(minfer form: {trapped / expected:.1e} of that rate)")
+
+
+def check_macrozoo_split_conservation(library: Path) -> None:
+    """The closed case conserves C, P, Si and Fe with nn_morsqu 2 and ln_fecap_ratio on."""
+    with (ROOT / "testcases/0d_conservation/fabm.yaml").open() as stream:
+        closed = enable_fecap_ratio(enable_macrozoo_split(yaml.safe_load(stream)))
+    model = pyfabm.Model(closed, libname=str(library))
+    configure(model, maximum_time_step=300.0)
+    history, totals = integrate(model, inventories=True)
+    paths = [variable.path for variable in model.state_variables]
+    if not (history[-1, paths.index("gel/c")] > 0.0 and history[-1, paths.index("cru/c")] > 0.0):
+        raise AssertionError("the closed case must keep both GEL and CRU to test the split")
+    relative = (totals - totals[0]) / np.abs(totals[0])
+    drift = dict(zip([quantity.name for quantity in model.conserved_quantities], np.max(np.abs(relative), axis=0)))
+    names = ("total_carbon", "total_phosphorus", "total_silicate", "total_iron")
+    for name in names:
+        if drift[name] > 1.0e-10:
+            raise AssertionError(f"{name} drift {drift[name]:.3e} with nn_morsqu 2 and ln_fecap_ratio exceeds 1e-10")
+    print(f"PASS closed case conserves C, P, Si, Fe with nn_morsqu 2 and ln_fecap_ratio "
+          f"(max drift {max(drift[name] for name in names):.1e})")
+
+
+def check_uvic_macrozoo() -> None:
+    """The UVic setup uses the split with partner values equal to the partner's own, and ln_fecap_ratio everywhere."""
+    with (ROOT / "testcases/fabm_tmm_uvic.yaml").open() as stream:
+        instances = yaml.safe_load(stream)["instances"]
+    for name, partner in MACROZOO_PARTNERS:
+        own, other = instances[name]["parameters"], instances[partner]["parameters"]
+        if own.get("nn_morsqu") != 2:
+            raise AssertionError(f"UVic {name} nn_morsqu is {own.get('nn_morsqu')}, expected 2")
+        for key in ("rn_mortor", "rn_motorc"):
+            if own.get(f"{key}_partner") != other[key]:
+                raise AssertionError(f"UVic {name} {key}_partner {own.get(f'{key}_partner')} != {partner} {key} {other[key]}")
+        if instances[name].get("coupling", {}).get("partner_c") != f"{partner}/c":
+            raise AssertionError(f"UVic {name} partner_c must couple to {partner}/c")
+        for key, default in (("rn_gramin", None), ("rn_mokzoo", 20.0e-6)):  # the partner's loss uses the own values
+            if own.get(key, default) != other.get(key, default):
+                raise AssertionError(f"UVic {name} and {partner} {key} differ")
+    missing = [name for name in (*ZOOPLANKTON, "bgcnul") if instances[name]["parameters"].get("ln_fecap_ratio") is not True]
+    if missing:
+        raise AssertionError(f"UVic ln_fecap_ratio missing on {missing}")
+    print("PASS UVic GEL and CRU share the predator (nn_morsqu 2, partner values match) and use ln_fecap_ratio")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--library", type=Path, help="path to libfabm_0d_uea")
@@ -1480,6 +1635,11 @@ def main() -> int:
     check_aggregation_turbulence(library)
     check_rembac_q10(library)
     check_rematt_separated(library)
+    check_macrozoo_split(library)
+    check_mokzoo(library)
+    check_fecap_ratio(library)
+    check_macrozoo_split_conservation(library)
+    check_uvic_macrozoo()
     if args.skip_host:
         print("SKIP host smoke test (--skip-host)")
     else:

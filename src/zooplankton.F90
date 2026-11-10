@@ -90,6 +90,8 @@ module uea_zooplankton
       type (type_state_variable_id) :: id_fec_c, id_fec_fe, id_fec_n
       ! Macrozoo mortality target (pom_huge)
       type (type_state_variable_id) :: id_mort_c, id_mort_fe
+      ! The other macrozooplankton, which shares the implicit predator (nn_morsqu 2)
+      type (type_state_variable_id) :: id_partner_c
       type (type_dependency_id)     :: id_temp
       type (type_dependency_id)     :: id_total_phy_c, id_total_zoo_c
       type (type_diagnostic_variable_id) :: id_diag_graze(nfood)
@@ -103,6 +105,7 @@ module uea_zooplankton
       type (type_diagnostic_variable_id) :: id_diag_po4_nonproduction, id_diag_din_nonproduction
 
       logical  :: is_macrozoo, produces_aragonite
+      logical  :: ln_fecap_ratio
       integer  :: fecal_size_class
       integer  :: nn_morsqu
       real(rk) :: default_temperature
@@ -113,6 +116,8 @@ module uea_zooplankton
       real(rk) :: rn_grazoo, rn_grkzoo, rn_ggezoo, rn_sigzoo, rn_unazoo
       real(rk) :: rn_reszoo, rn_retzoo
       real(rk) :: rn_mortor, rn_motorc          ! mortality rate + T factor (macrozoo only)
+      real(rk) :: rn_mortor_partner, rn_motorc_partner   ! the partner's own values (nn_morsqu 2)
+      real(rk) :: rn_mokzoo                     ! half-saturation of the implicit predator (nn_morsqu 0, 2)
       real(rk) :: rn_mutpft, rn_mudpft
       real(rk) :: rn_denno3
       ! Aragonite (produces_aragonite only)
@@ -192,8 +197,9 @@ contains
          'fecal-pellet target (0 = pom_small, 1 = pom_large, 2 = pom_huge)', &
          default=1, minimum=0, maximum=2)
       call self%get_parameter(self%nn_morsqu, 'nn_morsqu', '', &
-         'closure mortality switch (0=linear with compabio, 1=quadratic on own c)', &
-         default=0, minimum=0, maximum=1)
+         'closure mortality switch (0=linear with compabio, 1=quadratic on own c, ' // &
+         '2=compabio predator shared with partner_c, split by rn_mortor*rn_motorc**T*c**2)', &
+         default=0, minimum=0, maximum=2)
 
       ! ----- Defaults / fall-back environment -----
       call self%get_parameter(self%default_temperature, 'default_temperature', 'degree_Celsius', &
@@ -241,7 +247,20 @@ contains
             'closure mortality rate constant', default=0.01_rk, minimum=0.0_rk)
          call self%get_parameter(self%rn_motorc, 'rn_motorc', '', &
             'mortality temperature factor', default=1.0184_rk, minimum=0.0_rk)
+         call self%get_parameter(self%rn_mokzoo, 'rn_mokzoo', 'mol C L-1', &
+            'half-saturation of the implicit predator feeding on this group (NEMO zmokcru, zmokgel)', &
+            default=20.0e-6_rk, minimum=0.0_rk)
+         if (self%nn_morsqu == 2) then
+            call self%get_parameter(self%rn_mortor_partner, 'rn_mortor_partner', 'd-1', &
+               'rn_mortor of the partner instance (must match it)', minimum=0.0_rk)
+            call self%get_parameter(self%rn_motorc_partner, 'rn_motorc_partner', '', &
+               'rn_motorc of the partner instance (must match it)', minimum=0.0_rk)
+         end if
       end if
+      call self%get_parameter(self%ln_fecap_ratio, 'ln_fecap_ratio', '', &
+         'cap assimilation by the Fe:C of the food relative to ferat3 instead of NEMO''s ' // &
+         'absolute minfer floor, which stops a rare group from growing (must match bgcnul)', &
+         default=.false.)
 
       ! Aragonite parameters: all zoo apply graze-driven dissolution when they
       ! ingest pte (carrying implicit aragonite at ratio rn_pteara). The pte
@@ -384,6 +403,9 @@ contains
             'closure-mortality iron target (typically pom_huge)')
          call self%request_coupling(self%id_mort_c,  'pom_huge/c')
          call self%request_coupling(self%id_mort_fe, 'pom_huge/fe')
+         ! no default: the yaml names the partner (gel for cru, cru for gel)
+         if (self%nn_morsqu == 2) call self%register_state_dependency(self%id_partner_c, &
+            'partner_c', 'mol C L-1', 'carbon of the macrozooplankton sharing the predator')
       end if
 
       ! ----- Environment + cross-instance aggregates -----
@@ -450,6 +472,7 @@ contains
       real(rk) :: reszoo_c, grazoc, grazof, grazon
       real(rk) :: mgezoo, grapoc, grarem, grafer
       real(rk) :: tor, compabio, cmp_self
+      real(rk) :: partner_c, cmp_partner, tor_partner, w_self, w_partner, mor_self, mor_partner
       real(rk) :: regen, grarsig, fe_regen, denitr
       real(rk) :: nitrfac, aerobic_frac, denitr_rate
       real(rk) :: dy_dic, dy_tal, dy_din, dy_po4, dy_oxy, dy_doc, dy_fer
@@ -558,8 +581,14 @@ contains
          ! ---- Assimilation efficiency (matches update_grazing_fluxes) ----
          mgezoo = min(1.0_rk - self%rn_unazoo, &
                       self%rn_ggezoo + reszoo_c / (grazoc + rtrn))
-         mgezoo = min(mgezoo, &
-                      grazof * (1.0_rk - self%rn_unazoo) / max(grazoc * self%ferat3, minfer))
+         if (self%ln_fecap_ratio) then
+            ! food Fe:C against ferat3, whatever the amount grazed
+            mgezoo = min(mgezoo, grazof * (1.0_rk - self%rn_unazoo) &
+                         / max(max(grazoc, rtrn) * self%ferat3, tiny(1.0_rk)))
+         else
+            mgezoo = min(mgezoo, &
+                         grazof * (1.0_rk - self%rn_unazoo) / max(grazoc * self%ferat3, minfer))
+         end if
          mgezoo = max(mgezoo, 0.0_rk)
          grapoc = grazoc * self%rn_unazoo
          grarem = grazoc * (1.0_rk - mgezoo - self%rn_unazoo)
@@ -575,8 +604,20 @@ contains
                _GET_(self%id_total_phy_c, total_phy_c)
                _GET_(self%id_total_zoo_c, total_zoo_c)
                compabio = total_phy_c + total_zoo_c
-               tor = self%rn_mortor * (self%rn_motorc ** temp) * cmp_self &
-                     / (20.0e-6_rk + cmp_self + rtrn) * compabio
+               mor_self = self%rn_mortor * (self%rn_motorc ** temp)
+               tor = mor_self * cmp_self / (self%rn_mokzoo + cmp_self + rtrn) * compabio
+               if (self%nn_morsqu == 2) then
+                  ! The partner's loss in the same form gives the predator's total intake,
+                  ! shared by rn_mortor*rn_motorc**T*c**2: the common group is eaten more and
+                  ! a rare one finds a refuge (kill-the-winner), which lets the two coexist.
+                  _GET_(self%id_partner_c, partner_c)
+                  cmp_partner = max(partner_c - self%rn_gramin, 0.0_rk)
+                  mor_partner = self%rn_mortor_partner * (self%rn_motorc_partner ** temp)
+                  tor_partner = mor_partner * cmp_partner / (self%rn_mokzoo + cmp_partner + rtrn) * compabio
+                  w_self    = mor_self * cmp_self ** 2
+                  w_partner = mor_partner * cmp_partner ** 2
+                  if (w_self + w_partner > 0.0_rk) tor = (tor + tor_partner) * w_self / (w_self + w_partner)
+               end if
             end if
          end if
 
