@@ -94,7 +94,7 @@ module uea_bgcnul
       type (type_diagnostic_variable_id) :: id_local_dsi, id_local_cal, id_local_ara
 
       real(rk) :: default_maximum_time_step
-      logical  :: ln_fecap_ratio
+      logical  :: ln_fecap_ratio, ln_resadd
    contains
       procedure :: initialize
       procedure :: do
@@ -383,6 +383,9 @@ contains
       call self%get_parameter(self%default_maximum_time_step, 'default_maximum_time_step', 's', &
          'fallback time scale when the host does not provide maximum_time_step', &
          default=7200.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%ln_resadd, 'ln_resadd', '', &
+         'always subtract zooplankton respiration from growth (must match ln_resadd of the zooplankton)', &
+         default=.false.)
       call self%get_parameter(self%ln_fecap_ratio, 'ln_fecap_ratio', '', &
          'replay the zooplankton Fe cap on assimilation as food Fe:C against ferat3 ' // &
          '(must match ln_fecap_ratio of the zooplankton)', default=.false.)
@@ -693,7 +696,8 @@ contains
             pom_mort_fe = 0.0_rk
             do j = 1, nzoo
                call derive_zoo_partition(graze_final(:, j), food_fe_ratio(:, j), zoo_res_final(j), &
-                  zoo_ggezoo(j), zoo_unazoo(j), zoo_ferat3(j), self%ln_fecap_ratio, grazoc_final(j), grazof_final(j), &
+                  zoo_ggezoo(j), zoo_unazoo(j), zoo_ferat3(j), self%ln_fecap_ratio, self%ln_resadd, &
+                  grazoc_final(j), grazof_final(j), &
                   mgezoo_final, zoo_growth(j), grapoc_final(j), grarem_final(j), grafer_final(j))
                zoo_doc_source = zoo_doc_source + grarem_final(j) * (1.0_rk - zoo_sigzoo(j))
                pom_fecal(fecal_class(j)) = pom_fecal(fecal_class(j)) + grapoc_final(j)
@@ -803,7 +807,8 @@ contains
          pom_mort_fe = 0.0_rk
          do j = 1, nzoo
             call derive_zoo_partition(graze_final(:, j), food_fe_ratio(:, j), zoo_res_final(j), &
-               zoo_ggezoo(j), zoo_unazoo(j), zoo_ferat3(j), self%ln_fecap_ratio, grazoc_final(j), grazof_final(j), &
+               zoo_ggezoo(j), zoo_unazoo(j), zoo_ferat3(j), self%ln_fecap_ratio, self%ln_resadd, &
+               grazoc_final(j), grazof_final(j), &
                mgezoo_final, growth_final(j), grapoc_final(j), grarem_final(j), grafer_final(j))
             pom_fecal(fecal_class(j)) = pom_fecal(fecal_class(j)) + grapoc_final(j)
             if (grazoc_final(j) > rtrn) then
@@ -1172,16 +1177,20 @@ contains
       _LOOP_END_
    end subroutine do
 
-   pure subroutine derive_zoo_partition(graze, fec_ratio, reszoo, ggezoo, unazoo, ferat3, fecap_ratio, &
+   pure subroutine derive_zoo_partition(graze, fec_ratio, reszoo, ggezoo, unazoo, ferat3, fecap_ratio, resadd, &
       grazoc, grazof, mgezoo, growth, grapoc, grarem, grafer)
       real(rk), intent(in)  :: graze(nfood), fec_ratio(nfood)
       real(rk), intent(in)  :: reszoo, ggezoo, unazoo, ferat3
-      logical,  intent(in)  :: fecap_ratio
+      logical,  intent(in)  :: fecap_ratio, resadd
       real(rk), intent(out) :: grazoc, grazof, mgezoo, growth, grapoc, grarem, grafer
 
       grazoc = sum(graze)
       grazof = sum(graze * fec_ratio)
-      mgezoo = min(1.0_rk - unazoo, ggezoo + reszoo / (grazoc + rtrn))
+      if (resadd) then
+         mgezoo = min(1.0_rk - unazoo, ggezoo)
+      else
+         mgezoo = min(1.0_rk - unazoo, ggezoo + reszoo / (grazoc + rtrn))
+      end if
       if (fecap_ratio) then
          ! same form as the zooplankton with ln_fecap_ratio: food Fe:C against ferat3
          mgezoo = min(mgezoo, grazof * (1.0_rk - unazoo) / max(max(grazoc, rtrn) * ferat3, tiny(1.0_rk)))

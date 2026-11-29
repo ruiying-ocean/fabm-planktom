@@ -1726,6 +1726,87 @@ def check_zoo_mortality_conservation(library: Path) -> None:
           f" and C, N, P, Si, Fe when bgcnul cuts it ({max(cut[n] for n in (*elements, 'total_nitrogen')):.1e})")
 
 
+def check_respiration_additive(library: Path) -> None:
+    """ln_resadd: growth is rn_ggezoo*G - R, the same for fed and hungry animals, where the default pays R out of
+    excretion unless food is scarce; excretion is (1 - rn_unazoo - rn_ggezoo)*G; bgcnul's replay uses the same form."""
+    with (ROOT / "testcases/0d_conservation/fabm.yaml").open() as stream:
+        base = yaml.safe_load(stream)
+
+    def evaluate(additive, values, step):
+        config = copy.deepcopy(base)
+        for name in (*ZOOPLANKTON, "bgcnul"):
+            config["instances"][name]["parameters"].update({"ln_resadd": additive, "ln_fecap_ratio": True})
+        model = pyfabm.Model(config, libname=str(library))
+        wanted = [f"{name}/{key}" for name in ZOOPLANKTON
+                  for key in ("grazoc", "reszoo", "mgezoo", "tor", "graze_goc", *(f"graze_{prey}" for prey in ZOOPLANKTON))]
+        wanted += ["bgcnul/scale_gon", *(f"bgcnul/scale_zoo_{name}" for name in ZOOPLANKTON)]
+        diagnostics = {name: model.findDiagnosticVariable(name) for name in wanted}
+        for diagnostic in diagnostics.values():
+            diagnostic.save = True
+        configure(model, maximum_time_step=step)
+        for path, value in values.items():
+            model.findStateVariable(path).value = value
+        rates = dict(zip([variable.path for variable in model.state_variables], model.getRates(0.0) * 86400.0))
+        return rates, {name: float(diagnostic.value) for name, diagnostic in diagnostics.items()}
+
+    replay = {"pom_large/n": 1.0e-13, "pom_large/c": 2.0e-5, "pom_large/fe": 2.0e-10, "pom_small/c": 0.0, "doc/c": 0.0,
+              "pro/c": 2.0e-6, "mes/c": 1.0e-6, "pte/c": 1.0e-7}
+    hungry = {f"{name}/c": 1.0e-9 for name in PHYTOPLANKTON}
+    for values, label in (({}, "fed"), (hungry, "hungry"), (replay, "replay")):
+        for additive in (False, True):
+            rates, value = evaluate(additive, values, 7200.0 if label == "replay" else 300.0)
+            if any(value[f"bgcnul/scale_zoo_{name}"] != 1.0 for name in ZOOPLANKTON):
+                raise AssertionError(f"{label}: the {additive} case must not cut the zooplankton losses")
+            if (value["bgcnul/scale_gon"] == 0.0) != (label == "replay"):
+                raise AssertionError(f"{label}: scale_gon {value['bgcnul/scale_gon']}")
+            for name in ZOOPLANKTON:
+                parameters = base["instances"][name]["parameters"]
+                grazed, respired = value[f"{name}/grazoc"], value[f"{name}/reszoo"]
+                efficiency = lambda food: min(1.0 - parameters["rn_unazoo"],
+                                              parameters["rn_ggezoo"] + (0.0 if additive else respired / (food + 1.0e-15)))  # rtrn
+                if not math.isclose(value[f"{name}/mgezoo"], efficiency(grazed), rel_tol=1.0e-9):
+                    raise AssertionError(f"{label} {name} mgezoo {value[f'{name}/mgezoo']:.6f} with ln_resadd {additive}, "
+                                         f"expected {efficiency(grazed):.6f}")
+                # bgcnul removes the grazing on GOC when GON is empty, and must recompute the efficiency on the rest
+                final = grazed - (value[f"{name}/graze_goc"] if label == "replay" else 0.0)
+                eaten = sum(value[f"{predator}/graze_{name}"] for predator in ZOOPLANKTON)
+                expected = efficiency(final) * final - respired - value[f"{name}/tor"] - eaten
+                if abs(rates[f"{name}/c"] - expected) > 1.0e-9 * (final + respired + eaten):
+                    raise AssertionError(f"{label} {name} grows at {rates[f'{name}/c']:.6e} with ln_resadd {additive}, "
+                                         f"expected {expected:.6e}")
+    print("PASS ln_resadd makes growth rn_ggezoo*G - R, fed, hungry and in bgcnul's replay")
+
+
+def check_respiration_additive_conservation(library: Path) -> None:
+    """The closed case conserves C, P, Si and Fe with ln_resadd, in a 30-day run and when bgcnul cuts a large loss."""
+    with (ROOT / "testcases/0d_conservation/fabm.yaml").open() as stream:
+        base = yaml.safe_load(stream)
+    names = ("total_carbon", "total_phosphorus", "total_silicate", "total_iron")
+
+    def setup(linear, step):
+        config = copy.deepcopy(base)
+        for name in ZOOPLANKTON:
+            config["instances"][name]["parameters"]["rn_mlnzoo"] = linear
+        for name in (*ZOOPLANKTON, "bgcnul"):
+            config["instances"][name]["parameters"]["ln_resadd"] = True
+        model = pyfabm.Model(config, libname=str(library))
+        configure(model, maximum_time_step=step)
+        return model, [quantity.name for quantity in model.conserved_quantities]
+
+    model, quantities = setup(0.0, 300.0)
+    _, totals = integrate(model, inventories=True)
+    drift = dict(zip(quantities, np.max(np.abs((totals - totals[0]) / totals[0]), axis=0)))
+    model, quantities = setup(50.0, 7200.0)
+    rates, before = model.getRates(0.0).copy(), np.array(model.get_conserved_quantities())
+    model.state[:] = model.state + 7200.0 * rates
+    model.getRates(0.0)
+    cut = dict(zip(quantities, np.abs((np.array(model.get_conserved_quantities()) - before) / before)))
+    for name in names:
+        if drift[name] > 1.0e-10 or cut[name] > 1.0e-12:
+            raise AssertionError(f"{name} with ln_resadd: 30-day drift {drift[name]:.3e}, cut loss {cut[name]:.3e}")
+    print(f"PASS closed case conserves C, P, Si, Fe with ln_resadd (max drift {max(drift[n] for n in names):.1e})")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--library", type=Path, help="path to libfabm_0d_uea")
@@ -1763,6 +1844,8 @@ def main() -> int:
     check_uvic_macrozoo()
     check_zoo_mortality(library)
     check_zoo_mortality_conservation(library)
+    check_respiration_additive(library)
+    check_respiration_additive_conservation(library)
     if args.skip_host:
         print("SKIP host smoke test (--skip-host)")
     else:

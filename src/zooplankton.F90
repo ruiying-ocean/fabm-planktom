@@ -30,6 +30,10 @@
 !                  +TAL (denitr alkalinity bump). grafer → +Fer (dissolved Fe
 !                  regen from grazing). reszoo_c*ferat3 → +Fer (Fe from basal
 !                  respiration on own biomass).
+!   growth       : mgezoo = min(1-rn_unazoo, rn_ggezoo + reszoo_c/grazoc), so a fed
+!                  animal pays respiration out of grarem (NEMO). With ln_resadd the
+!                  reszoo_c/grazoc term is dropped: growth is rn_ggezoo*grazoc -
+!                  reszoo_c and rn_ggezoo the maximum efficiency (grazoc >> reszoo_c).
 !   fecal        : grapoc → pom_<target>/c; grapoc*(grazof/grazoc) → pom_<target>/fe;
 !                  if target is pom_large: grapoc*redfield_nc → pom_large/n.
 !   mortality    : tor = (rn_mlnzoo*c + rn_msqzoo*c**2)*rn_motorc**T, plus the closure
@@ -108,7 +112,7 @@ module uea_zooplankton
       type (type_diagnostic_variable_id) :: id_diag_po4_nonproduction, id_diag_din_nonproduction
 
       logical  :: is_macrozoo, produces_aragonite
-      logical  :: ln_fecap_ratio
+      logical  :: ln_fecap_ratio, ln_resadd
       integer  :: fecal_size_class
       integer  :: nn_morsqu
       real(rk) :: default_temperature
@@ -265,6 +269,9 @@ contains
                'rn_motorc of the partner instance (must match it)', minimum=0.0_rk)
          end if
       end if
+      call self%get_parameter(self%ln_resadd, 'ln_resadd', '', &
+         'always subtract respiration from growth instead of NEMO''s refund to a fed animal, ' // &
+         'making rn_ggezoo the maximum growth efficiency (must match bgcnul)', default=.false.)
       call self%get_parameter(self%ln_fecap_ratio, 'ln_fecap_ratio', '', &
          'cap assimilation by the Fe:C of the food relative to ferat3 instead of NEMO''s ' // &
          'absolute minfer floor, which stops a rare group from growing (must match bgcnul)', &
@@ -587,8 +594,12 @@ contains
          reszoo_c = self%rn_reszoo * (self%rn_retzoo ** temp) * max(c - self%rn_gramin, 0.0_rk)
 
          ! ---- Assimilation efficiency (matches update_grazing_fluxes) ----
-         mgezoo = min(1.0_rk - self%rn_unazoo, &
-                      self%rn_ggezoo + reszoo_c / (grazoc + rtrn))
+         if (self%ln_resadd) then
+            mgezoo = min(1.0_rk - self%rn_unazoo, self%rn_ggezoo)
+         else
+            mgezoo = min(1.0_rk - self%rn_unazoo, &
+                         self%rn_ggezoo + reszoo_c / (grazoc + rtrn))
+         end if
          if (self%ln_fecap_ratio) then
             ! food Fe:C against ferat3, whatever the amount grazed
             mgezoo = min(mgezoo, grazof * (1.0_rk - self%rn_unazoo) &
