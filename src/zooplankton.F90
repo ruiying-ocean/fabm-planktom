@@ -18,7 +18,7 @@
 ! ferat3 and redfield_nc).
 !
 ! Each instance applies (rates in mol/L/day; converted to per-second in do()):
-!   own state    : mgezoo*grazoc - reszoo_c [- tor_macrozoo]
+!   own state    : mgezoo*grazoc - reszoo_c - tor
 !   prey C/Fe/Ch : -graze on each prey C; -graze*(fe/c) on prey Fe; -graze*(ch/c)
 !                  on prey Chl. Diatom BSi: -graze_dia*(si/c) on dia_si and
 !                  +graze_dia*(si/c) on dsi (graze-driven BSi loss to detrital).
@@ -32,11 +32,14 @@
 !                  respiration on own biomass).
 !   fecal        : grapoc → pom_<target>/c; grapoc*(grazof/grazoc) → pom_<target>/fe;
 !                  if target is pom_large: grapoc*redfield_nc → pom_large/n.
-!   mortality    : if is_macrozoo, tor → pom_huge/c and tor*ferat3 → pom_huge/fe.
+!   mortality    : tor = (rn_mlnzoo*c + rn_msqzoo*c**2)*rn_motorc**T, plus the closure
+!                  if is_macrozoo. tor and tor*ferat3 → pom_<target>/c and /fe
+!                  (pom_huge if is_macrozoo); if target is pom_large, also
+!                  tor*redfield_nc → pom_large/n.
 !   CaCO3        : on grazing coc, (1-rn_discal)*rn_coccal*graze_coc → cal,
 !                  rn_discal*rn_coccal*graze_coc → DIC + 2*TAL.
 !   Aragonite    : if produces_aragonite (pte), rn_pteara*mgezoo*grazoc → -DIC,
-!                  -2*TAL (growth-time production); rn_pteara*reszoo_c on resp
+!                  -2*TAL (growth-time production); rn_pteara*(reszoo_c + tor)
 !                  splits into (1-rn_disara)*… → ara, rn_disara*… → DIC + 2*TAL.
 !                  When grazing pte, (1-rn_disara)*rn_pteara*graze_pte → ara,
 !                  rn_disara*rn_pteara*graze_pte → DIC + 2*TAL.
@@ -115,7 +118,8 @@ module uea_zooplankton
       logical  :: holexp_is_2  ! square instead of calling pow (see do)
       real(rk) :: rn_grazoo, rn_grkzoo, rn_ggezoo, rn_sigzoo, rn_unazoo
       real(rk) :: rn_reszoo, rn_retzoo
-      real(rk) :: rn_mortor, rn_motorc          ! mortality rate + T factor (macrozoo only)
+      real(rk) :: rn_mlnzoo, rn_msqzoo          ! linear and squared mortality
+      real(rk) :: rn_mortor, rn_motorc          ! closure mortality rate (macrozoo only) + T factor
       real(rk) :: rn_mortor_partner, rn_motorc_partner   ! the partner's own values (nn_morsqu 2)
       real(rk) :: rn_mokzoo                     ! half-saturation of the implicit predator (nn_morsqu 0, 2)
       real(rk) :: rn_mutpft, rn_mudpft
@@ -241,12 +245,16 @@ contains
          'oxygen dependence of denitrification', &
          default=10.0e-6_rk, minimum=0.0_rk)
 
+      call self%get_parameter(self%rn_mlnzoo, 'rn_mlnzoo', 'd-1', &
+         'linear mortality rate, added to any closure', default=0.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_msqzoo, 'rn_msqzoo', 'd-1 (mol C L-1)-1', &
+         'squared mortality rate, added to any closure', default=0.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_motorc, 'rn_motorc', '', &
+         'mortality temperature factor', default=1.0184_rk, minimum=0.0_rk)
       if (self%is_macrozoo) then
          call self%get_parameter(self%rn_mortor, 'rn_mortor', &
             'd-1 (mol C L-1)^(nn_morsqu-1)', &
             'closure mortality rate constant', default=0.01_rk, minimum=0.0_rk)
-         call self%get_parameter(self%rn_motorc, 'rn_motorc', '', &
-            'mortality temperature factor', default=1.0184_rk, minimum=0.0_rk)
          call self%get_parameter(self%rn_mokzoo, 'rn_mokzoo', 'mol C L-1', &
             'half-saturation of the implicit predator feeding on this group (NEMO zmokcru, zmokgel)', &
             default=20.0e-6_rk, minimum=0.0_rk)
@@ -428,7 +436,7 @@ contains
       call self%register_diagnostic_variable(self%id_diag_reszoo, 'reszoo', 'mol C L-1 d-1', &
          'basal respiration rate')
       call self%register_diagnostic_variable(self%id_diag_tor, 'tor', 'mol C L-1 d-1', &
-         'closure mortality rate')
+         'mortality rate (linear, squared and closure)')
       call self%register_diagnostic_variable(self%id_diag_ggezoo, 'ggezoo', '1', &
          'configured baseline gross growth efficiency')
       call self%register_diagnostic_variable(self%id_diag_sigzoo, 'sigzoo', '1', &
@@ -596,8 +604,8 @@ contains
 
          ! ---- Closure mortality (macrozoo only) ----
          tor = 0.0_rk
+         cmp_self = max(c - self%rn_gramin, 0.0_rk)
          if (self%is_macrozoo) then
-            cmp_self = max(c - self%rn_gramin, 0.0_rk)
             if (self%nn_morsqu == 1) then
                tor = self%rn_mortor * (self%rn_motorc ** temp) * cmp_self ** 2
             else
@@ -620,6 +628,10 @@ contains
                end if
             end if
          end if
+
+         ! ---- Linear and squared mortality (the power is costly, so only when used) ----
+         if (self%rn_mlnzoo + self%rn_msqzoo > 0.0_rk) &
+            tor = tor + (self%rn_mlnzoo + self%rn_msqzoo * cmp_self) * cmp_self * self%rn_motorc ** temp
 
          ! ---- Denitrification split (matches phytoplankton.F90 formula) ----
          nitrfac = max(-0.5_rk, (self%rn_denno3 - oxy) / (2.0_rk * self%rn_denno3 + oxy))
@@ -669,10 +681,16 @@ contains
             _ADD_SOURCE_(self%id_fec_n, fec_n_flux / rday)
          end if
 
-         ! ---- Closure mortality → pom_huge ----
+         ! ---- Mortality → pom_huge (macrozoo) or the fecal-pellet pool ----
          if (self%is_macrozoo) then
             _ADD_SOURCE_(self%id_mort_c,  tor / rday)
             _ADD_SOURCE_(self%id_mort_fe, tor * self%ferat3 / rday)
+         else
+            _ADD_SOURCE_(self%id_fec_c,  tor / rday)
+            _ADD_SOURCE_(self%id_fec_fe, tor * self%ferat3 / rday)
+            if (self%fecal_size_class == 1) then
+               _ADD_SOURCE_(self%id_fec_n, tor * redfield_nc / rday)
+            end if
          end if
 
          ! ---- Dissolved-pool regeneration ----
@@ -708,10 +726,10 @@ contains
             dy_tal = dy_tal + 2.0_rk * self%rn_disara * losara_graze
          end if
 
-         ! ---- Aragonite production and own-resp dissolution (pte only) ----
+         ! ---- Aragonite production and release by own respiration and mortality (pte only) ----
          if (self%produces_aragonite) then
             proara_grow = self%rn_pteara * mgezoo * grazoc
-            losara_resp = self%rn_pteara * reszoo_c
+            losara_resp = self%rn_pteara * (reszoo_c + tor)
             ! Growth-time aragonite production pulls C and TAL out of the dissolved
             ! pools and creates implicit aragonite carried on biomass.
             dy_dic = dy_dic - proara_grow + self%rn_disara * losara_resp

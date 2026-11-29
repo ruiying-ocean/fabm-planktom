@@ -166,7 +166,7 @@ contains
          call self%register_dependency(self%id_zoo_reszoo(j), trim(zoo_tags(j)) // '_reszoo', &
             'mol C L-1 d-1', trim(zoo_tags(j)) // ' raw respiration')
          call self%register_dependency(self%id_zoo_tor(j), trim(zoo_tags(j)) // '_tor', &
-            'mol C L-1 d-1', trim(zoo_tags(j)) // ' raw closure mortality')
+            'mol C L-1 d-1', trim(zoo_tags(j)) // ' raw mortality')
          call self%register_dependency(self%id_zoo_ggezoo(j), trim(zoo_tags(j)) // '_ggezoo', &
             '1', trim(zoo_tags(j)) // ' baseline growth efficiency')
          call self%register_dependency(self%id_zoo_sigzoo(j), trim(zoo_tags(j)) // '_sigzoo', &
@@ -439,6 +439,7 @@ contains
       real(rk) :: zoo_doc_source, phy_doc_source, doc_demand
       real(rk) :: pom_fecal(npom), pom_source(npom), pom_loss(npom), local_pom_c(npom)
       real(rk) :: pom_fecal_fe(npom), pom_fe_source(npom), pom_fe_loss(npom)
+      real(rk) :: pom_mort(npom), pom_mort_fe(npom)
       real(rk) :: local_gon, local_pom_fe(npom), iron_external(npom)
       real(rk) :: gon_source, gon_loss
       real(rk) :: organic_raw, organic_final
@@ -688,6 +689,8 @@ contains
             zoo_doc_source = 0.0_rk
             pom_fecal = 0.0_rk
             pom_fecal_fe = 0.0_rk
+            pom_mort = 0.0_rk
+            pom_mort_fe = 0.0_rk
             do j = 1, nzoo
                call derive_zoo_partition(graze_final(:, j), food_fe_ratio(:, j), zoo_res_final(j), &
                   zoo_ggezoo(j), zoo_unazoo(j), zoo_ferat3(j), self%ln_fecap_ratio, grazoc_final(j), grazof_final(j), &
@@ -700,6 +703,8 @@ contains
                   fec_fe_final = grapoc_final(j) * zoo_ferat3(j)
                end if
                pom_fecal_fe(fecal_class(j)) = pom_fecal_fe(fecal_class(j)) + fec_fe_final
+               pom_mort(fecal_class(j)) = pom_mort(fecal_class(j)) + zoo_tor_final(j)
+               pom_mort_fe(fecal_class(j)) = pom_mort_fe(fecal_class(j)) + zoo_tor_final(j) * zoo_ferat3(j)
                available = max(0.0_rk, (zoo_c(j) - zoo_floor) / dt_days + zoo_growth(j))
                zoo_scale(j) = min(zoo_scale(j), bounded_scale(zoo_loss(j), available))
             end do
@@ -719,9 +724,9 @@ contains
             xagg_final = xagg * scale_pom_c(1)
             xaggdoc_final = xaggdoc * scale_doc
             xaggdoc2_final = xaggdoc2 * scale_doc
-            pom_source(1) = xaggdoc_final + resbac_final / 3.0_rk + pom_fecal(1)
-            pom_source(2) = xagg_final + xaggdoc2_final + pom_fecal(2)
-            pom_source(3) = pom_fecal(3) + sum(zoo_tor_final(4:5))
+            pom_source(1) = xaggdoc_final + resbac_final / 3.0_rk + pom_fecal(1) + pom_mort(1)
+            pom_source(2) = xagg_final + xaggdoc2_final + pom_fecal(2) + pom_mort(2)
+            pom_source(3) = pom_fecal(3) + pom_mort(3)
 
             ! Preserve the original binary small/large-carbon checks. Huge
             ! particles retain the original gradual 1e-10 donor floor.
@@ -733,7 +738,7 @@ contains
             scale_pom_c(3) = min(scale_pom_c(3), bounded_scale(pom_loss(3), available))
 
             remgon_final = remgon * scale_pom_c(2) * scale_gon
-            gon_source = (xagg_final + xaggdoc2_final + pom_fecal(2)) * redfield_nc
+            gon_source = (xagg_final + xaggdoc2_final + pom_fecal(2) + pom_mort(2)) * redfield_nc
             gon_loss = remgon_final + sum(graze_final(jgoc, :)) * redfield_nc
             if (gon + dt_days * (gon_source - gon_loss) < 0.0_rk) scale_gon = 0.0_rk
 
@@ -741,10 +746,9 @@ contains
             rembfe_final = rembfe * scale_pom_fe(2)
             remufe_final = remufe * scale_pom_fe(3)
             xaggfe_final = xaggfe * scale_pom_fe(1)
-            pom_fe_source(1) = pom_fecal_fe(1)
-            pom_fe_source(2) = xaggfe_final + pom_fecal_fe(2)
-            pom_fe_source(3) = pom_fecal_fe(3) &
-                             + sum(zoo_tor_final(4:5) * zoo_ferat3(4:5))
+            pom_fe_source(1) = pom_fecal_fe(1) + pom_mort_fe(1)
+            pom_fe_source(2) = xaggfe_final + pom_fecal_fe(2) + pom_mort_fe(2)
+            pom_fe_source(3) = pom_fecal_fe(3) + pom_mort_fe(3)
             pom_fe_loss(1) = remsfe_final + xaggfe_final &
                            + sum(graze_final(jpoc, :) * food_fe_ratio(jpoc, :))
             pom_fe_loss(2) = rembfe_final &
@@ -795,6 +799,8 @@ contains
          graze_final(jgoc, :) = graze_final(jgoc, :) * scale_gon
          pom_fecal = 0.0_rk
          pom_fecal_fe = 0.0_rk
+         pom_mort = 0.0_rk
+         pom_mort_fe = 0.0_rk
          do j = 1, nzoo
             call derive_zoo_partition(graze_final(:, j), food_fe_ratio(:, j), zoo_res_final(j), &
                zoo_ggezoo(j), zoo_unazoo(j), zoo_ferat3(j), self%ln_fecap_ratio, grazoc_final(j), grazof_final(j), &
@@ -806,23 +812,25 @@ contains
                fec_fe_final = grapoc_final(j) * zoo_ferat3(j)
             end if
             pom_fecal_fe(fecal_class(j)) = pom_fecal_fe(fecal_class(j)) + fec_fe_final
+            pom_mort(fecal_class(j)) = pom_mort(fecal_class(j)) + zoo_tor_final(j)
+            pom_mort_fe(fecal_class(j)) = pom_mort_fe(fecal_class(j)) + zoo_tor_final(j) * zoo_ferat3(j)
          end do
-         local_pom_c(1) = xaggdoc_final + resbac_final / 3.0_rk + pom_fecal(1) &
+         local_pom_c(1) = xaggdoc_final + resbac_final / 3.0_rk + pom_fecal(1) + pom_mort(1) &
                         - rempoc_final - xagg_final - sum(graze_final(jpoc, :))
-         local_pom_c(2) = xagg_final + xaggdoc2_final + pom_fecal(2) &
+         local_pom_c(2) = xagg_final + xaggdoc2_final + pom_fecal(2) + pom_mort(2) &
                         - remgoc_final - sum(graze_final(jgoc, :))
-         local_pom_c(3) = pom_fecal(3) + sum(zoo_tor_final(4:5)) &
+         local_pom_c(3) = pom_fecal(3) + pom_mort(3) &
                         - remhoc_final - sum(graze_final(jhoc, :))
-         local_gon = (xagg_final + xaggdoc2_final + pom_fecal(2)) * redfield_nc &
+         local_gon = (xagg_final + xaggdoc2_final + pom_fecal(2) + pom_mort(2)) * redfield_nc &
                    - remgon_final - sum(graze_final(jgoc, :)) * redfield_nc
-         local_pom_fe(1) = iron_external(1) + pom_fecal_fe(1) - remsfe_final &
+         local_pom_fe(1) = iron_external(1) + pom_fecal_fe(1) + pom_mort_fe(1) - remsfe_final &
                          - xaggfe_final &
                          - sum(graze_final(jpoc, :) * food_fe_ratio(jpoc, :))
-         local_pom_fe(2) = iron_external(2) + xaggfe_final + pom_fecal_fe(2) &
+         local_pom_fe(2) = iron_external(2) + xaggfe_final + pom_fecal_fe(2) + pom_mort_fe(2) &
                          - rembfe_final &
                          - sum(graze_final(jgoc, :) * food_fe_ratio(jgoc, :))
          local_pom_fe(3) = iron_external(3) + pom_fecal_fe(3) &
-                         + sum(zoo_tor_final(4:5) * zoo_ferat3(4:5)) - remufe_final &
+                         + pom_mort_fe(3) - remufe_final &
                          - sum(graze_final(jhoc, :) * food_fe_ratio(jhoc, :))
 
          ! Couple dissolved Si, diatom BSi and sinking DSi monotonically: DSi
@@ -867,7 +875,7 @@ contains
                        * graze_final(jpte, j)
          end do
          ara_source = ara_source + (1.0_rk - zoo_disara(jpte_zoo)) &
-                    * zoo_pteara(jpte_zoo) * zoo_res_final(jpte_zoo)
+                    * zoo_pteara(jpte_zoo) * (zoo_res_final(jpte_zoo) + zoo_tor_final(jpte_zoo))
          scale_cal = bounded_scale(cal_diss, max(0.0_rk, cal / dt_days + cal_source))
          scale_ara = bounded_scale(ara_diss, max(0.0_rk, ara / dt_days + ara_source))
          cal_diss_final = cal_diss * scale_cal
@@ -1016,12 +1024,9 @@ contains
             ifec = fecal_class(j)
             _ADD_SOURCE_(self%id_pom_c(ifec), dgrapoc / rday)
             _ADD_SOURCE_(self%id_pom_fe(ifec), (fec_fe_final - fec_fe_raw) / rday)
-            if (ifec == 2) _ADD_SOURCE_(self%id_gon, dgrapoc * redfield_nc / rday)
-
-            if (j >= 4) then
-               _ADD_SOURCE_(self%id_pom_c(3), dtor / rday)
-               _ADD_SOURCE_(self%id_pom_fe(3), dtor * zoo_ferat3(j) / rday)
-            end if
+            if (ifec == 2) _ADD_SOURCE_(self%id_gon, (dgrapoc + dtor) * redfield_nc / rday)
+            _ADD_SOURCE_(self%id_pom_c(ifec), dtor / rday)
+            _ADD_SOURCE_(self%id_pom_fe(ifec), dtor * zoo_ferat3(j) / rday)
 
             aerobic_frac = 1.0_rk - min(max(denitr_rate / (0.8_rk * rato2c), 0.0_rk), 1.0_rk)
 
@@ -1049,7 +1054,7 @@ contains
 
             if (j == jpte_zoo) then
                dproara = zoo_pteara(j) * dgrowth
-               dlosara = zoo_pteara(j) * dres
+               dlosara = zoo_pteara(j) * (dres + dtor)
                _ADD_SOURCE_(self%id_dic, (-dproara + zoo_disara(j) * dlosara) / rday)
                candidate = -2.0_rk * dproara + 2.0_rk * zoo_disara(j) * dlosara
                _ADD_SOURCE_(self%id_tal, candidate / rday)

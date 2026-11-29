@@ -1605,6 +1605,127 @@ def check_uvic_macrozoo() -> None:
     print("PASS UVic GEL and CRU share the predator (nn_morsqu 2, partner values match) and use ln_fecap_ratio")
 
 
+def check_zoo_mortality(library: Path) -> None:
+    """rn_mlnzoo and rn_msqzoo add (rn_mlnzoo*c' + rn_msqzoo*c'**2)*rn_motorc**T to each group's loss, sent where its
+    pellets go (with the N of GOC, the Fe, and the aragonite of pteropods) and nowhere else; both are 0 by default."""
+    linear, squared, motorc = 0.02, 5.0e3, 1.03
+    with (ROOT / "testcases/0d_conservation/fabm.yaml").open() as stream:
+        base = yaml.safe_load(stream)
+    targets = {"pro": "pom_small", "pte": "pom_large", "mes": "pom_large", "gel": "pom_huge", "cru": "pom_huge"}
+
+    def evaluate(config, name):
+        model = pyfabm.Model(copy.deepcopy(config), libname=str(library))
+        tor = model.findDiagnosticVariable(f"{name}/tor")
+        tor.save = True
+        configure(model, maximum_time_step=300.0)
+        model.findStateVariable(f"{name}/c").value = 3.0e-7
+        rates = model.getRates(0.0).copy()
+        state, totals = model.state.copy(), []
+        for value in (state, state + 300.0 * rates):
+            model.state[:] = value
+            model.getRates(0.0)
+            totals.append(np.array(model.get_conserved_quantities()))
+        paths = [variable.path for variable in model.state_variables]
+        quantities = [quantity.name for quantity in model.conserved_quantities]
+        return dict(zip(paths, rates * 86400.0)), float(tor.value), dict(zip(quantities, totals[1] - totals[0])), \
+            dict(zip(quantities, totals[0]))
+
+    for name, target in targets.items():
+        parameters = base["instances"][name]["parameters"]
+        changed = copy.deepcopy(base)
+        changed["instances"][name]["parameters"].update({"rn_mlnzoo": linear, "rn_msqzoo": squared, "rn_motorc": motorc})
+        reference = copy.deepcopy(base)
+        if parameters["is_macrozoo"]:  # the same temperature factor on the closure in both
+            reference["instances"][name]["parameters"]["rn_motorc"] = motorc
+        off, tor_off, gain_off, total = evaluate(reference, name)
+        on, tor_on, gain_on, _ = evaluate(changed, name)
+        c = 3.0e-7 - parameters["rn_gramin"]
+        loss = (linear * c + squared * c * c) * motorc ** ENVIRONMENT["temperature"]
+        expected = {f"{name}/c": -loss, f"{target}/c": loss, f"{target}/fe": loss * parameters["ferat3"]}
+        if target == "pom_large":
+            expected["pom_large/n"] = loss * 16.0 / 122.0
+        if parameters["produces_aragonite"]:
+            aragonite, dissolved = loss * parameters["rn_pteara"], parameters["rn_disara"]
+            expected.update({"pom_large/ara": (1.0 - dissolved) * aragonite, "dic/c": dissolved * aragonite,
+                             "tal/tal": 2.0 * dissolved * aragonite})
+        for path in on:
+            if abs(on[path] - off[path] - expected.get(path, 0.0)) > 1.0e-9 * loss:
+                raise AssertionError(f"{name} mortality changes {path} by {on[path] - off[path]:.6e} mol L-1 d-1, "
+                                     f"expected {expected.get(path, 0.0):.6e}")
+        for quantity in gain_on:
+            if abs(gain_on[quantity] - gain_off[quantity]) > 1.0e-13 * abs(total[quantity]):
+                raise AssertionError(f"{name} mortality creates {quantity}")
+    print("PASS rn_mlnzoo and rn_msqzoo add a linear and a squared loss to every zooplankton, sent to its pellet pool")
+
+
+def check_zoo_mortality_conservation(library: Path) -> None:
+    """The closed case conserves C, P, Si and Fe with mortality on every zooplankton in a 30-day run, and also N
+    (no N2 fixers, oxic water) in one step where the loss is so large that bgcnul must cut it and replay it."""
+    with (ROOT / "testcases/0d_conservation/fabm.yaml").open() as stream:
+        base = yaml.safe_load(stream)
+    elements = ("total_carbon", "total_phosphorus", "total_silicate", "total_iron")
+
+    def setup(linear, squared, step, saved=()):
+        config = copy.deepcopy(base)
+        for name in ZOOPLANKTON:
+            config["instances"][name]["parameters"].update({"rn_mlnzoo": linear, "rn_msqzoo": squared})
+        model = pyfabm.Model(config, libname=str(library))
+        diagnostics = {name: model.findDiagnosticVariable(f"bgcnul/{name}") for name in saved}
+        for diagnostic in diagnostics.values():
+            diagnostic.save = True
+        configure(model, maximum_time_step=step)
+        return model, diagnostics
+
+    def relative(model, totals, reference):
+        names = [quantity.name for quantity in model.conserved_quantities]
+        return dict(zip(names, np.max(np.abs((totals - reference) / reference), axis=0)))
+
+    model, _ = setup(0.02, 5.0e3, 300.0)
+    _, totals = integrate(model, inventories=True)
+    drift = relative(model, totals, totals[0])
+
+    local = {"gon": "pom_large/n", "ara": "pom_large/ara", "poc": "pom_small/c", "goc": "pom_large/c", "hoc": "pom_huge/c",
+             "sfe": "pom_small/fe", "bfe": "pom_large/fe", "ufe": "pom_huge/fe"}
+    local = {f"{name}_local_tendency": path for name, path in local.items()}
+    scales = [f"scale_zoo_{name}" for name in ZOOPLANKTON]
+    model, saved = setup(50.0, 0.0, 7200.0, (*scales, *local))
+    paths = [variable.path for variable in model.state_variables]
+    model.findStateVariable("fix/c").value = 0.0
+    model.findStateVariable("oxy/oxy").value = 3.0e-4
+    rates = model.getRates(0.0).copy()
+    cut = [float(saved[name].value) for name in scales]
+    if not all(0.0 < scale < 1.0 for scale in cut):
+        raise AssertionError(f"bgcnul did not cut the loss: {cut}")
+    for name, path in local.items():
+        actual = rates[paths.index(path)] * 86400.0
+        if not math.isclose(float(saved[name].value), actual, rel_tol=1.0e-9):
+            raise AssertionError(f"bgcnul {name} {float(saved[name].value):.6e} differs from the {path} rate {actual:.6e}")
+    start, before = model.state.copy(), np.array(model.get_conserved_quantities())
+    model.state[:] = start + 7200.0 * rates
+    if min(model.state[paths.index(f"{name}/c")] for name in ZOOPLANKTON) < 0.0:
+        raise AssertionError("a zooplankton group becomes negative in one step")
+    model.getRates(0.0)
+    cut = relative(model, np.array([model.get_conserved_quantities()]), before)
+    for name in elements:
+        if drift[name] > 1.0e-10:
+            raise AssertionError(f"{name} drift {drift[name]:.3e} with zooplankton mortality exceeds 1e-10")
+    for name in (*elements, "total_nitrogen"):
+        if cut[name] > 1.0e-12:
+            raise AssertionError(f"{name} changes by {cut[name]:.3e} when bgcnul cuts zooplankton mortality")
+
+    # the N of the dead zooplankton must count as a source when bgcnul checks an almost empty GON pool
+    for linear, expected in ((0.0, 0.0), (3.0, 1.0)):
+        model, saved = setup(linear, 0.0, 7200.0, ("scale_gon",))
+        for path, value in (("pom_large/n", 1.0e-13), ("pom_large/c", 2.0e-5), ("pom_small/c", 0.0), ("doc/c", 0.0),
+                            ("pro/c", 2.0e-6), ("mes/c", 1.0e-6), ("pte/c", 0.0)):
+            model.findStateVariable(path).value = value
+        model.getRates(0.0)
+        if float(saved["scale_gon"].value) != expected:
+            raise AssertionError(f"scale_gon {float(saved['scale_gon'].value)} with rn_mlnzoo {linear}, expected {expected}")
+    print(f"PASS closed case conserves C, P, Si, Fe with zooplankton mortality (max drift {max(drift[n] for n in elements):.1e})"
+          f" and C, N, P, Si, Fe when bgcnul cuts it ({max(cut[n] for n in (*elements, 'total_nitrogen')):.1e})")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--library", type=Path, help="path to libfabm_0d_uea")
@@ -1640,6 +1761,8 @@ def main() -> int:
     check_fecap_ratio(library)
     check_macrozoo_split_conservation(library)
     check_uvic_macrozoo()
+    check_zoo_mortality(library)
+    check_zoo_mortality_conservation(library)
     if args.skip_host:
         print("SKIP host smoke test (--skip-host)")
     else:
