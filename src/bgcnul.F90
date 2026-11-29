@@ -421,8 +421,8 @@ contains
       real(rk) :: zoo_coccal(nzoo), zoo_discal(nzoo), zoo_din_nonprod(nzoo)
       real(rk) :: zoo_res_final(nzoo), zoo_tor_final(nzoo)
       real(rk) :: grazoc_raw, grazof_raw, growth_raw, grapoc_raw, grarem_raw, grafer_raw
-      real(rk) :: grazoc_final, grazof_final, mgezoo_final, growth_final
-      real(rk) :: grapoc_final, grarem_final, grafer_final
+      real(rk) :: grazoc_final(nzoo), grazof_final(nzoo), mgezoo_final, growth_final(nzoo)
+      real(rk) :: grapoc_final(nzoo), grarem_final(nzoo), grafer_final(nzoo)
       real(rk) :: fec_fe_raw, fec_fe_final
       real(rk) :: dgraze, dgrowth, dres, dtor, dgrapoc, dgrarem, dgrafer
       real(rk) :: raw_regen, final_regen, dregen, denitr_rate, aerobic_frac
@@ -690,14 +690,14 @@ contains
             pom_fecal_fe = 0.0_rk
             do j = 1, nzoo
                call derive_zoo_partition(graze_final(:, j), food_fe_ratio(:, j), zoo_res_final(j), &
-                  zoo_ggezoo(j), zoo_unazoo(j), zoo_ferat3(j), self%ln_fecap_ratio, grazoc_final, grazof_final, &
-                  mgezoo_final, zoo_growth(j), grapoc_final, grarem_final, grafer_final)
-               zoo_doc_source = zoo_doc_source + grarem_final * (1.0_rk - zoo_sigzoo(j))
-               pom_fecal(fecal_class(j)) = pom_fecal(fecal_class(j)) + grapoc_final
-               if (grazoc_final > rtrn) then
-                  fec_fe_final = grapoc_final * grazof_final / grazoc_final
+                  zoo_ggezoo(j), zoo_unazoo(j), zoo_ferat3(j), self%ln_fecap_ratio, grazoc_final(j), grazof_final(j), &
+                  mgezoo_final, zoo_growth(j), grapoc_final(j), grarem_final(j), grafer_final(j))
+               zoo_doc_source = zoo_doc_source + grarem_final(j) * (1.0_rk - zoo_sigzoo(j))
+               pom_fecal(fecal_class(j)) = pom_fecal(fecal_class(j)) + grapoc_final(j)
+               if (grazoc_final(j) > rtrn) then
+                  fec_fe_final = grapoc_final(j) * grazof_final(j) / grazoc_final(j)
                else
-                  fec_fe_final = grapoc_final * zoo_ferat3(j)
+                  fec_fe_final = grapoc_final(j) * zoo_ferat3(j)
                end if
                pom_fecal_fe(fecal_class(j)) = pom_fecal_fe(fecal_class(j)) + fec_fe_final
                available = max(0.0_rk, (zoo_c(j) - zoo_floor) / dt_days + zoo_growth(j))
@@ -797,13 +797,13 @@ contains
          pom_fecal_fe = 0.0_rk
          do j = 1, nzoo
             call derive_zoo_partition(graze_final(:, j), food_fe_ratio(:, j), zoo_res_final(j), &
-               zoo_ggezoo(j), zoo_unazoo(j), zoo_ferat3(j), self%ln_fecap_ratio, grazoc_final, grazof_final, &
-               mgezoo_final, growth_final, grapoc_final, grarem_final, grafer_final)
-            pom_fecal(fecal_class(j)) = pom_fecal(fecal_class(j)) + grapoc_final
-            if (grazoc_final > rtrn) then
-               fec_fe_final = grapoc_final * grazof_final / grazoc_final
+               zoo_ggezoo(j), zoo_unazoo(j), zoo_ferat3(j), self%ln_fecap_ratio, grazoc_final(j), grazof_final(j), &
+               mgezoo_final, growth_final(j), grapoc_final(j), grarem_final(j), grafer_final(j))
+            pom_fecal(fecal_class(j)) = pom_fecal(fecal_class(j)) + grapoc_final(j)
+            if (grazoc_final(j) > rtrn) then
+               fec_fe_final = grapoc_final(j) * grazof_final(j) / grazoc_final(j)
             else
-               fec_fe_final = grapoc_final * zoo_ferat3(j)
+               fec_fe_final = grapoc_final(j) * zoo_ferat3(j)
             end if
             pom_fecal_fe(fecal_class(j)) = pom_fecal_fe(fecal_class(j)) + fec_fe_final
          end do
@@ -885,21 +885,23 @@ contains
          delta_fix_o2 = delta_prod(jfix) * redfield_nc &
                       * (1.0_rk - fix_fraction(jfix)) * 1.25_rk
 
-         do i = 1, npft
-            _ADD_SOURCE_(self%id_phy_c(i), delta_c(i) / rday)
-            _ADD_SOURCE_(self%id_phy_fe(i), delta_fe(i) / rday)
-            _ADD_SOURCE_(self%id_phy_ch(i), delta_chl(i) / rday)
-         end do
          ! running totals for Phase D
          din_correction = -sum(delta_prod * fix_fraction) * redfield_nc
          denitr_final = 0.0_rk
-         _ADD_SOURCE_(self%id_din, din_correction / rday)
-         _ADD_SOURCE_(self%id_po4, -sum(delta_prod) * redfield_pc / rday)
-         _ADD_SOURCE_(self%id_fer, -sum(delta_fe) / rday)
-         _ADD_SOURCE_(self%id_doc, sum(delta_doc) / rday)
-         _ADD_SOURCE_(self%id_dic, (-sum(delta_prod) - delta_prcaca) / rday)
-         _ADD_SOURCE_(self%id_oxy, (rato2c * sum(delta_prod) - delta_fix_o2) / rday)
-         _ADD_SOURCE_(self%id_tal, (alknut * sum(delta_prod) - 2.0_rk * delta_prcaca) / rday)
+         if (scale_carbon < 1.0_rk .or. scale_fe < 1.0_rk) then
+            do i = 1, npft
+               _ADD_SOURCE_(self%id_phy_c(i), delta_c(i) / rday)
+               _ADD_SOURCE_(self%id_phy_fe(i), delta_fe(i) / rday)
+               _ADD_SOURCE_(self%id_phy_ch(i), delta_chl(i) / rday)
+            end do
+            _ADD_SOURCE_(self%id_din, din_correction / rday)
+            _ADD_SOURCE_(self%id_po4, -sum(delta_prod) * redfield_pc / rday)
+            _ADD_SOURCE_(self%id_fer, -sum(delta_fe) / rday)
+            _ADD_SOURCE_(self%id_doc, sum(delta_doc) / rday)
+            _ADD_SOURCE_(self%id_dic, (-sum(delta_prod) - delta_prcaca) / rday)
+            _ADD_SOURCE_(self%id_oxy, (rato2c * sum(delta_prod) - delta_fix_o2) / rday)
+            _ADD_SOURCE_(self%id_tal, (alknut * sum(delta_prod) - 2.0_rk * delta_prcaca) / rday)
+         end if
 
          ! Phytoplankton respiration corrections, including calcite carried by coc.
          do i = 1, npft
@@ -911,13 +913,14 @@ contains
             else
                denitr_rate = 0.0_rk
             end if
+            denitr_final = denitr_final + denitr_rate * (resp_c(i) + dresp_c)
+            if (dresp_c == 0.0_rk .and. dresp_fe == 0.0_rk .and. dresp_chl == 0.0_rk) cycle
             aerobic_frac = 1.0_rk - min(max(denitr_rate / (0.8_rk * rato2c), 0.0_rk), 1.0_rk)
 
             _ADD_SOURCE_(self%id_phy_c(i), -dresp_c / rday)
             _ADD_SOURCE_(self%id_phy_fe(i), -dresp_fe / rday)
             _ADD_SOURCE_(self%id_phy_ch(i), -dresp_chl / rday)
             din_correction = din_correction + dresp_c * (redfield_nc - denitr_rate)
-            denitr_final = denitr_final + denitr_rate * (resp_c(i) + dresp_c)
             _ADD_SOURCE_(self%id_din, dresp_c * (redfield_nc - denitr_rate) / rday)
             _ADD_SOURCE_(self%id_po4, dresp_c * redfield_pc / rday)
             _ADD_SOURCE_(self%id_fer, dresp_fe / rday)
@@ -955,20 +958,31 @@ contains
             grarem_raw = grazoc_raw * (1.0_rk - zoo_mgezoo_raw(j) - zoo_unazoo(j))
             grafer_raw = grazof_raw * (1.0_rk - zoo_unazoo(j)) - zoo_ferat3(j) * growth_raw
 
-            call derive_zoo_partition(graze_final(:, j), food_fe_ratio(:, j), zoo_res_final(j), &
-               zoo_ggezoo(j), zoo_unazoo(j), zoo_ferat3(j), self%ln_fecap_ratio, grazoc_final, grazof_final, &
-               mgezoo_final, growth_final, grapoc_final, grarem_final, grafer_final)
+            raw_regen = zoo_res_raw(j) + zoo_sigzoo(j) * grarem_raw
+            final_regen = zoo_res_final(j) + zoo_sigzoo(j) * grarem_final(j)
+            dregen = final_regen - raw_regen
+            if (raw_regen > rtrn) then
+               denitr_rate = max(0.0_rk, redfield_nc - zoo_din_nonprod(j) / raw_regen)
+            else
+               denitr_rate = 0.0_rk
+            end if
+            ! nothing this predator eats or loses was limited: only its share of Phase D is left
+            if (zoo_scale(j) == 1.0_rk .and. all(graze_final(:, j) == graze_raw(:, j))) then
+               denitr_final = denitr_final + denitr_rate * raw_regen
+               cycle
+            end if
 
-            dgrowth = growth_final - growth_raw
+            dgrowth = growth_final(j) - growth_raw
             dres = zoo_res_final(j) - zoo_res_raw(j)
             dtor = zoo_tor_final(j) - zoo_tor_raw(j)
-            dgrapoc = grapoc_final - grapoc_raw
-            dgrarem = grarem_final - grarem_raw
-            dgrafer = grafer_final - grafer_raw
+            dgrapoc = grapoc_final(j) - grapoc_raw
+            dgrarem = grarem_final(j) - grarem_raw
+            dgrafer = grafer_final(j) - grafer_raw
 
             _ADD_SOURCE_(self%id_zoo_c(j), (dgrowth - dres - dtor) / rday)
             do i = 1, nfood
                dgraze = graze_final(i, j) - graze_raw(i, j)
+               if (dgraze == 0.0_rk) cycle
                select case (i)
                case (jpoc:jhoc)
                   _ADD_SOURCE_(self%id_pom_c(i), -dgraze / rday)
@@ -994,10 +1008,10 @@ contains
             else
                fec_fe_raw = grapoc_raw * zoo_ferat3(j)
             end if
-            if (grazoc_final > rtrn) then
-               fec_fe_final = grapoc_final * grazof_final / grazoc_final
+            if (grazoc_final(j) > rtrn) then
+               fec_fe_final = grapoc_final(j) * grazof_final(j) / grazoc_final(j)
             else
-               fec_fe_final = grapoc_final * zoo_ferat3(j)
+               fec_fe_final = grapoc_final(j) * zoo_ferat3(j)
             end if
             ifec = fecal_class(j)
             _ADD_SOURCE_(self%id_pom_c(ifec), dgrapoc / rday)
@@ -1009,14 +1023,6 @@ contains
                _ADD_SOURCE_(self%id_pom_fe(3), dtor * zoo_ferat3(j) / rday)
             end if
 
-            raw_regen = zoo_res_raw(j) + zoo_sigzoo(j) * grarem_raw
-            final_regen = zoo_res_final(j) + zoo_sigzoo(j) * grarem_final
-            dregen = final_regen - raw_regen
-            if (raw_regen > rtrn) then
-               denitr_rate = max(0.0_rk, redfield_nc - zoo_din_nonprod(j) / raw_regen)
-            else
-               denitr_rate = 0.0_rk
-            end if
             aerobic_frac = 1.0_rk - min(max(denitr_rate / (0.8_rk * rato2c), 0.0_rk), 1.0_rk)
 
             _ADD_SOURCE_(self%id_dic, dregen / rday)
