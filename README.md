@@ -86,8 +86,9 @@ instances:
 
 Optional PlankTOM tracers such as CFC11, DMS, N2O, CH4, preindustrial DIC and
 foraminifera remain outside the current scope. NEMO/TOP transport is supplied
-by the FABM host. The global `bgcsed` external-input balancing correction and
-the original IOM diagnostics are not reproduced.
+by the FABM host. The original IOM diagnostics are not reproduced. NEMO's
+`bgcsed`, which buries what rivers and dust add, needs sums over the whole
+ocean and is applied by the host (see Burial of river and dust inputs).
 
 ## Build
 
@@ -174,6 +175,48 @@ python tools/generate_configs.py --check
 The namelist also contains controls for DMS, N2O, C14, foraminifera,
 host-side diagnostics, sedimentary Fe release, and variable GOC sinking that
 are outside the currently implemented FABM model set.
+
+## Burial of river and dust inputs
+
+`uea/sediment_planktom` returns everything that lands to the water, so river
+and dust inputs accumulate unless the host buries as much. fabm-tmm does this
+every step, like NEMO PlankTOM `bgcsed.F90`, when its run configuration has a
+`burial` block: each group's global input is removed from its pools, the same
+fraction everywhere. A pool smaller than the demand is emptied, and the run
+log ends with what each group buried and lacked. With the rivers off only the
+first two groups apply, without their `river/` inputs; names the model does not
+have are refused.
+
+```yaml
+burial:
+  silicon:
+    inputs: {dust/si_dust_flux: 1, river/sil_river_flux: 1}
+    pools: {sediment/sed_dsi: 1}
+  organic:        # phosphorus in carbon units, C:P = 122
+    inputs: {dust/p_dust_flux: 122, river/po4_river_flux: 122, river/poc_river_flux: 1}
+    pools: {sediment/sed_poc: 1, sediment/sed_goc: 1, sediment/sed_hoc: 1}
+  nitrogen:       # 16/122 is the nitrogen in POC and HOC; sed_gon holds GOC's
+    inputs: {river/din_river_flux: 1, river/poc_river_flux: 0.13114754098360656}
+    minus: {sediment/sed_poc: 0.13114754098360656, sediment/sed_hoc: 0.13114754098360656}
+    pools: {sediment/sed_gon: 1}
+  doc:            # bottom layer; 1000 turns mol L-1 x m into mol m-2
+    inputs: {river/doc_river_flux: 1}
+    pools: {doc/c: 1000}
+  caco3:          # two alkalinity per CaCO3
+    inputs: {river/dic_river_flux: 0.5}
+    pools: {sediment/sed_cal: 1, sediment/sed_ara: 1}
+  dic:            # bottom layer; the rest of the river carbon
+    inputs: {river/dic_river_flux: 0.5, river/po4_river_flux: -122, dust/p_dust_flux: -122}
+    pools: {dic/c: 1000}
+```
+
+This differs from NEMO on purpose. The demand is what the rivers and dust add
+in that step, not an annual mean (and not 12 times the dust). Iron is not
+buried: the total iron already falls in the UVic configuration. Nitrogen
+includes the river POC nitrogen, which NEMO leaves out. DIC takes half of the
+river DIC, where NEMO takes all of it and so removes more carbon than arrives.
+Phosphorus released from sinking dust below the surface (`rn_fersub` above 0)
+is not counted.
 
 ## CaCO3 dissolution
 
