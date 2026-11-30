@@ -1647,32 +1647,63 @@ def check_macrozoo_split_conservation(library: Path) -> None:
           f"(max drift {max(drift[name] for name in names):.1e})")
 
 
+def check_macrozoo_own_biomass(library: Path) -> None:
+    """nn_morsqu 1: the loss is rn_mortor*1e6*rn_motorc**T*(c - rn_gramin)**2, rn_mortor per umol C/L, whatever the other
+    plankton are; a rate per mol C/L (2e4, as in older NEMO namelists) is refused."""
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        config = yaml.safe_load(stream)
+    parameters = config["instances"]["gel"]["parameters"]
+    parameters.update({"nn_morsqu": 1, "rn_mortor": 0.02})
+    gel_c = 2.0e-7
+
+    def gel_tor(dia_c, cru_c):
+        model = pyfabm.Model(copy.deepcopy(config), libname=str(library))
+        diagnostic = model.findDiagnosticVariable("gel/tor")
+        diagnostic.save = True
+        configure(model)
+        for path, value in (("gel/c", gel_c), ("dia/c", dia_c), ("cru/c", cru_c)):
+            model.findStateVariable(path).value = value
+        model.getRates(0.0)
+        return float(diagnostic.value)
+
+    expected = 0.02e6 * parameters["rn_motorc"] ** ENVIRONMENT["temperature"] * (gel_c - parameters["rn_gramin"]) ** 2
+    for dia_c, cru_c in ((1.0e-7, 1.0e-8), (5.0e-6, 1.0e-6)):
+        if not math.isclose(gel_tor(dia_c, cru_c), expected, rel_tol=1.0e-9):
+            raise AssertionError(f"GEL loss {gel_tor(dia_c, cru_c):.6e} with dia {dia_c}, cru {cru_c}, expected {expected:.6e}")
+    for key in ("rn_mortor", "rn_msqzoo"):
+        stale = copy.deepcopy(config)
+        stale["instances"]["gel"]["parameters"][key] = 2.0e4
+        try:
+            pyfabm.Model(stale, libname=str(library))
+        except Exception:
+            continue
+        raise AssertionError(f"{key} 2e4, a rate per mol C/L, was accepted")
+    print(f"PASS nn_morsqu 1 closure follows its own biomass only ({expected / gel_c:.2e} d-1 at {gel_c} mol C/L)")
+
+
 def check_uvic_macrozoo() -> None:
-    """The UVic setup uses the split with partner values equal to the partner's own, and ln_fecap_ratio everywhere."""
+    """The UVic setup ties GEL and CRU mortality to their own biomass (nn_morsqu 1), with no partner, and uses
+    ln_fecap_ratio everywhere."""
     with (ROOT / "testcases/fabm_tmm_uvic.yaml").open() as stream:
         instances = yaml.safe_load(stream)["instances"]
-    for name, partner in MACROZOO_PARTNERS:
-        own, other = instances[name]["parameters"], instances[partner]["parameters"]
-        if own.get("nn_morsqu") != 2:
-            raise AssertionError(f"UVic {name} nn_morsqu is {own.get('nn_morsqu')}, expected 2")
-        for key in ("rn_mortor", "rn_motorc"):
-            if own.get(f"{key}_partner") != other[key]:
-                raise AssertionError(f"UVic {name} {key}_partner {own.get(f'{key}_partner')} != {partner} {key} {other[key]}")
-        if instances[name].get("coupling", {}).get("partner_c") != f"{partner}/c":
-            raise AssertionError(f"UVic {name} partner_c must couple to {partner}/c")
-        for key, default in (("rn_gramin", None), ("rn_mokzoo", 20.0e-6)):  # the partner's loss uses the own values
-            if own.get(key, default) != other.get(key, default):
-                raise AssertionError(f"UVic {name} and {partner} {key} differ")
+    for name in ("gel", "cru"):
+        own = instances[name]["parameters"]
+        if own.get("nn_morsqu") != 1:
+            raise AssertionError(f"UVic {name} nn_morsqu is {own.get('nn_morsqu')}, expected 1")
+        if "partner_c" in instances[name].get("coupling", {}) or any(key.endswith("_partner") for key in own):
+            raise AssertionError(f"UVic {name} still names a partner")
+        if not 1.0e-3 < own["rn_mortor"] < 1.0:  # d-1 at 1 umol C/L and 0 degrees
+            raise AssertionError(f"UVic {name} squared mortality is {own['rn_mortor']} d-1 (umol C/L)-1")
     missing = [name for name in (*ZOOPLANKTON, "bgcnul") if instances[name]["parameters"].get("ln_fecap_ratio") is not True]
     if missing:
         raise AssertionError(f"UVic ln_fecap_ratio missing on {missing}")
-    print("PASS UVic GEL and CRU share the predator (nn_morsqu 2, partner values match) and use ln_fecap_ratio")
+    print("PASS UVic GEL and CRU mortality follows their own biomass (nn_morsqu 1), and ln_fecap_ratio is on")
 
 
 def check_zoo_mortality(library: Path) -> None:
-    """rn_mlnzoo and rn_msqzoo add (rn_mlnzoo*c' + rn_msqzoo*c'**2)*rn_motorc**T to each group's loss, sent where its
+    """rn_mlnzoo and rn_msqzoo add (rn_mlnzoo*c' + rn_msqzoo*1e6*c'**2)*rn_motorc**T to each group's loss, sent where its
     pellets go (with the N of GOC, the Fe, and the aragonite of pteropods) and nowhere else; both are 0 by default."""
-    linear, squared, motorc = 0.02, 5.0e3, 1.03
+    linear, squared, motorc = 0.02, 5.0e-3, 1.03
     with (ROOT / "testcases/0d_conservation/fabm.yaml").open() as stream:
         base = yaml.safe_load(stream)
     targets = {"pro": "pom_small", "pte": "pom_large", "mes": "pom_large", "gel": "pom_huge", "cru": "pom_huge"}
@@ -1704,7 +1735,7 @@ def check_zoo_mortality(library: Path) -> None:
         off, tor_off, gain_off, total = evaluate(reference, name)
         on, tor_on, gain_on, _ = evaluate(changed, name)
         c = 3.0e-7 - parameters["rn_gramin"]
-        loss = (linear * c + squared * c * c) * motorc ** ENVIRONMENT["temperature"]
+        loss = (linear * c + squared * 1.0e6 * c * c) * motorc ** ENVIRONMENT["temperature"]
         expected = {f"{name}/c": -loss, f"{target}/c": loss, f"{target}/fe": loss * parameters["ferat3"]}
         if target == "pom_large":
             expected["pom_large/n"] = loss * 16.0 / 122.0
@@ -1744,7 +1775,7 @@ def check_zoo_mortality_conservation(library: Path) -> None:
         names = [quantity.name for quantity in model.conserved_quantities]
         return dict(zip(names, np.max(np.abs((totals - reference) / reference), axis=0)))
 
-    model, _ = setup(0.02, 5.0e3, 300.0)
+    model, _ = setup(0.02, 5.0e-3, 300.0)
     _, totals = integrate(model, inventories=True)
     drift = relative(model, totals, totals[0])
 
@@ -1903,6 +1934,7 @@ def main() -> int:
     check_rembac_q10(library)
     check_rematt_separated(library)
     check_macrozoo_split(library)
+    check_macrozoo_own_biomass(library)
     check_mokzoo(library)
     check_fecap_ratio(library)
     check_macrozoo_split_conservation(library)

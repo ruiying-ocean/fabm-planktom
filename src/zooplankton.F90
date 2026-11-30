@@ -36,8 +36,11 @@
 !                  reszoo_c and rn_ggezoo the maximum efficiency (grazoc >> reszoo_c).
 !   fecal        : grapoc → pom_<target>/c; grapoc*(grazof/grazoc) → pom_<target>/fe;
 !                  if target is pom_large: grapoc*redfield_nc → pom_large/n.
-!   mortality    : tor = (rn_mlnzoo*c + rn_msqzoo*c**2)*rn_motorc**T, plus the closure
-!                  if is_macrozoo. tor and tor*ferat3 → pom_<target>/c and /fe
+!   mortality    : tor = (rn_mlnzoo*c + rn_msqzoo*1e6*c**2)*rn_motorc**T, plus the closure
+!                  if is_macrozoo (nn_morsqu 1: rn_mortor*1e6*rn_motorc**T*c**2; with
+!                  the 1e6, squared rates are per umol C L-1; NEMO namelists from before
+!                  its own 1e6, 2026-11-30, are per mol C L-1).
+!                  tor and tor*ferat3 → pom_<target>/c and /fe
 !                  (pom_huge if is_macrozoo); if target is pom_large, also
 !                  tor*redfield_nc → pom_large/n.
 !   CaCO3        : on grazing coc, (1-rn_discal)*rn_coccal*graze_coc → cal,
@@ -251,14 +254,14 @@ contains
 
       call self%get_parameter(self%rn_mlnzoo, 'rn_mlnzoo', 'd-1', &
          'linear mortality rate, added to any closure', default=0.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%rn_msqzoo, 'rn_msqzoo', 'd-1 (mol C L-1)-1', &
-         'squared mortality rate, added to any closure', default=0.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_msqzoo, 'rn_msqzoo', 'd-1 (umol C L-1)-1', &
+         'squared mortality rate, added to any closure', default=0.0_rk, minimum=0.0_rk, maximum=100.0_rk)
       call self%get_parameter(self%rn_motorc, 'rn_motorc', '', &
          'mortality temperature factor', default=1.0184_rk, minimum=0.0_rk)
       if (self%is_macrozoo) then
          call self%get_parameter(self%rn_mortor, 'rn_mortor', &
-            'd-1 (mol C L-1)^(nn_morsqu-1)', &
-            'closure mortality rate constant', default=0.01_rk, minimum=0.0_rk)
+            'd-1, or d-1 (umol C L-1)-1 with nn_morsqu 1', &
+            'closure mortality rate constant', default=0.01_rk, minimum=0.0_rk, maximum=100.0_rk)
          call self%get_parameter(self%rn_mokzoo, 'rn_mokzoo', 'mol C L-1', &
             'half-saturation of the implicit predator feeding on this group (NEMO zmokcru, zmokgel)', &
             default=20.0e-6_rk, minimum=0.0_rk)
@@ -618,7 +621,7 @@ contains
          cmp_self = max(c - self%rn_gramin, 0.0_rk)
          if (self%is_macrozoo) then
             if (self%nn_morsqu == 1) then
-               tor = self%rn_mortor * (self%rn_motorc ** temp) * cmp_self ** 2
+               tor = self%rn_mortor * 1.0e6_rk * (self%rn_motorc ** temp) * cmp_self ** 2
             else
                _GET_(self%id_total_phy_c, total_phy_c)
                _GET_(self%id_total_zoo_c, total_zoo_c)
@@ -642,7 +645,7 @@ contains
 
          ! ---- Linear and squared mortality (the power is costly, so only when used) ----
          if (self%rn_mlnzoo + self%rn_msqzoo > 0.0_rk) &
-            tor = tor + (self%rn_mlnzoo + self%rn_msqzoo * cmp_self) * cmp_self * self%rn_motorc ** temp
+            tor = tor + (self%rn_mlnzoo + self%rn_msqzoo * 1.0e6_rk * cmp_self) * cmp_self * self%rn_motorc ** temp
 
          ! ---- Denitrification split (matches phytoplankton.F90 formula) ----
          nitrfac = max(-0.5_rk, (self%rn_denno3 - oxy) / (2.0_rk * self%rn_denno3 + oxy))

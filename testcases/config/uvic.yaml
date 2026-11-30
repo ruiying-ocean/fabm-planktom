@@ -142,48 +142,39 @@ instances:
       rn_coccal: *coccal
       rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0,0,0,0,1,0.5,0.1,0,1,0.1
       rn_bmspft: *bmspft
-  # GEL and CRU share one implicit predator whose intake follows total plankton
-  # biomass (the nn_morsqu 0 form) but is split by rn_mortor*rn_motorc**T*c**2, so
-  # the more common group is eaten more and a rare one recovers (kill-the-winner).
-  # Without that, whichever gained the upper hand excluded the other: in 5-year
-  # UVic tests (2026-10-17) lowering CRU rn_grkzoo took CRU from 0 to 0.075 Pg C
-  # and GEL from 0.025 to 0.007. Each instance holds its partner's values too.
+  # GEL and CRU die in proportion to their own biomass squared (nn_morsqu 1), so a rare
+  # group is spared and neither excludes the other. rn_mortor is d-1 at 1 umol C/L;
+  # NEMO namelists from before its own 1e6 (2026-11-30) have it per mol C/L. In local 10-year UVic
+  # runs (2026-11-30) GEL 0.045 and CRU 0.0125 raised the area where both exceed
+  # 0.1 mg C m-3 from 17.6 to 21.5 %, with GEL 21 % lower and CRU 15 % higher than
+  # the total-plankton predator (nn_morsqu 2). The rates below are estimated
+  # from those runs to keep the nn_morsqu 2 mortality south of 45S, and have not been run.
   # ln_fecap_ratio: with NEMO's absolute minfer floor on the Fe cap, a group below
   # about 2e-8 mol C/L assimilates at ~0.002 instead of ~0.3 and cannot regrow.
   gel:
-    coupling:
-      partner_c: cru/c
     parameters:
       rn_denno3: *denno3
-      nn_morsqu: 2
+      nn_morsqu: *morsqu
       ln_fecap_ratio: *fecap
       rn_holexp: *holexp
       rn_grkzoo: 1.65e-05
       rn_ggezoo: 0.35
       rn_unazoo: 0.3
-      rn_mortor: &morgel 0.03
-      rn_motorc: &motgel 1.0184
-      rn_mortor_partner: &morcru 0.015
-      rn_motorc_partner: &motcru 1.1161
+      rn_mortor: 0.02
       rn_coccal: *coccal
       rn_prfzoo: 0.1,0.1,0,0.1,0.5,0.7,1,0,0.1,0.2,0.2,0.2,0.1,0.2,0.1
       rn_bmspft: *bmspft
   cru:
-    coupling:
-      partner_c: gel/c
     parameters:
       rn_denno3: *denno3
-      nn_morsqu: 2
+      nn_morsqu: *morsqu
       ln_fecap_ratio: *fecap
       rn_holexp: *holexp
       # PRFE 2e-05: CRU could not cover its respiration on the low-iron food of
       # rn_rhfphy 5 and died out
       rn_grkzoo: 1.0e-05
       rn_unazoo: 0.3
-      rn_mortor: *morcru
-      rn_motorc: *motcru
-      rn_mortor_partner: *morgel
-      rn_motorc_partner: *motgel
+      rn_mortor: 0.015
       rn_coccal: *coccal
       rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0.5,0.4,0.1,0,1,1,0.3,0.1,1,0.1
       rn_bmspft: *bmspft
