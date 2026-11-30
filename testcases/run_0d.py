@@ -22,7 +22,7 @@ environment = {
     "surface_air_pressure": 101325.0,
     "pressure": 0.0,
     "density": 1025.0,
-    "maximum_time_step": 7200.0,
+    "maximum_time_step": 300.0,
 }
 for name, value in environment.items():
     if name in model.dependencies:

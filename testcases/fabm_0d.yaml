@@ -390,7 +390,10 @@ instances:
       has_cal: true
       has_ara: true
       has_si: true
-      ws: 50.0
+      ws: 10.0
+      rn_sisgoc: 0.0303
+      rn_siegoc: 0.6923
+      rn_snkmax: 150.0
       initial_c: 0.1e-6
       initial_n: 1.3115e-8
       initial_fe: 2.0e-13

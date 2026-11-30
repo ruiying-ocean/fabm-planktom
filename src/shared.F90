@@ -21,13 +21,6 @@ module uea_shared
              total_iron_nonproduction_tendency, &
              mixed_layer_thickness_defined_by_vertical_tracer_diffusivity
 
-   ! HOC (huge particulate organic carbon) sinks at 150 m/d. The original FABM
-   ! port had to drop it because operator-split bio + upwind advection plus
-   ! FABMOS check_state(repair=True) manufactured mass at high ws; with the
-   ! uea/pom CFL cap (rn_cfl_safety * dz / dt) that failure mode is now
-   ! prevented at source. On coarse-dt hosts (e.g. GENIE TMM nphys=36) the
-   ! cap silently slows HOC toward GOC speed; reduce the host transport
-   ! timestep if the HOC class needs to sink faster.
    ! Compact index layout used only by the legacy numerical kernels below the
    ! FABM submodels. State ownership and community size no longer depend on it.
    integer, parameter :: ntracer = 19

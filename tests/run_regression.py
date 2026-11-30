@@ -344,6 +344,9 @@ def check_namelist_translation() -> None:
     check("sediment", "rn_remdsi", namelist["rn_remdsi"][0])
     check("pom_small", "ws", namelist["rn_snkpoc"][0])
     check("pom_huge", "ws", namelist["rn_snkhoc"][0])
+    check("pom_large", "ws", namelist["rn_snkpoc"][0])  # NEMO's lower limit, dnsmin
+    for field in ("rn_sisgoc", "rn_siegoc", "rn_snkmax"):
+        check("pom_large", field, namelist[field][0])
     print(f"PASS {checked} namelist-derived bindings match the canonical FABM translation")
 
 
@@ -828,6 +831,8 @@ def check_pom_column_limiter(library: Path) -> None:
     still_config = copy.deepcopy(sink_config)
     for name in ("pom_small", "pom_large", "pom_huge"):
         still_config["instances"][name]["parameters"]["ws"] = 0.0
+    for name in ("rn_sisgoc", "rn_siegoc", "rn_snkmax"):
+        del still_config["instances"]["pom_large"]["parameters"][name]
 
     sink = pyfabm.Model(sink_config, libname=str(library))
     still = pyfabm.Model(still_config, libname=str(library))
@@ -906,10 +911,69 @@ def check_pom_column_limiter(library: Path) -> None:
     )
 
 
+def check_implicit_sinking(library: Path) -> None:
+    """Backward Euler: each particle leaves at its speed times the concentration at the end of the step.
+
+    The large particle and everything it carries sink at NEMO's density-dependent speed (bgcsnk.F90:74-105),
+    the small and the huge one at a constant speed.
+    """
+    pools = {
+        "pom_small": {"c": "poc", "fe": "sfe"},
+        "pom_large": {"c": "goc", "n": "gon", "fe": "bfe", "cal": "cal", "ara": "ara", "si": "dsi"},
+        "pom_huge": {"c": "hoc", "fe": "ufe"},
+    }
+    # (GOC, calcite, aragonite, opal) in mol L-1, degC and speed in m d-1 from NEMO's formula with rn_sisgoc 0.0303,
+    # rn_siegoc 0.6923, rn_snkpoc 10, rn_snkmax 150 and the UNESCO EOS-80 check values 1027.67547 (5 degC) and
+    # 1023.34306 kg m-3 (25 degC) at S 35 and the surface
+    cases = {
+        "organic": ((1.0e-7, 0.0, 0.0, 0.0), 5.0, 56.001845),
+        "warm organic": ((1.0e-7, 0.0, 0.0, 0.0), 25.0, 59.172478),
+        "ballasted": ((1.0e-7, 2.0e-8, 1.0e-8, 5.0e-8), 5.0, 78.171671),
+        "calcite": ((1.0e-9, 1.0e-7, 0.0, 0.0), 5.0, 150.0),
+        "trace": ((1.0e-19, 0.0, 0.0, 0.0), 5.0, 10.0),
+    }
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        config = yaml.safe_load(stream)
+    for name in ("rn_grabac", "rn_remdsi", "rn_lyscal", "rn_lysara"):
+        config["instances"]["sediment"]["parameters"][name] = 0.0
+    for label, ((goc, cal, ara, si), temperature, large_speed) in cases.items():
+        speeds = {"pom_small": 10.0, "pom_large": large_speed, "pom_huge": 150.0}
+        concentrations = {
+            "pom_small": {"c": 1.0e-7, "fe": 2.0e-13},
+            "pom_large": {"c": goc, "n": goc * 16.0 / 122.0, "fe": goc * 2.0e-6, "cal": cal, "ara": ara, "si": si},
+            "pom_huge": {"c": 1.0e-7, "fe": 2.0e-13},
+        }
+        # at 28800 s, 150 m d-1 crosses five 10 m cells in a step
+        for dt in (60.0, 28800.0):
+            model = pyfabm.Model(config, libname=str(library))
+            configure(model, maximum_time_step=dt)
+            model.dependencies["temperature"].value = temperature
+            for variable in model.state_variables:
+                instance, name = variable.path.split("/", 1)
+                if instance in PHYTOPLANKTON + ZOOPLANKTON + ("doc", "bacteria", "sediment"):
+                    variable.value = 0.0
+                elif instance in pools:
+                    variable.value = concentrations[instance][name]
+            rates = dict(zip((variable.path for variable in model.state_variables), model.getRates(0.0)))
+            for instance, elements in pools.items():
+                for element, pool in elements.items():
+                    start = concentrations[instance][element]
+                    if start == 0.0:
+                        continue
+                    end = start + dt * rates[f"{instance}/{element}"]
+                    found = rates[f"sediment/sed_{pool}"] / (1000.0 * end) * 86400.0
+                    if not np.isclose(found, speeds[instance], rtol=1.0e-5):
+                        raise AssertionError(
+                            f"{label}, {dt:g} s: {pool} leaves at {found:.4f} m d-1 times its end-of-step "
+                            f"concentration, expected {speeds[instance]:.4f}"
+                        )
+    print("PASS particles sink implicitly, the large one with its load at NEMO's ballasted speed (10 to 150 m d-1)")
+
+
 def run_reference(library: Path):
     config = ROOT / "testcases/fabm_0d.yaml"
     model = pyfabm.Model(str(config), libname=str(library))
-    configure(model)
+    configure(model, maximum_time_step=300.0)  # the step that integrate takes
     history, _ = integrate(model)
     return model, history
 
@@ -1825,6 +1889,7 @@ def main() -> int:
     check_grazing_vector_validation(library)
     check_bgcnul(library)
     check_pom_column_limiter(library)
+    check_implicit_sinking(library)
     check_reference(library)
     check_conservation(library)
     check_positivity_limiter(library)

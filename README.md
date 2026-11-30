@@ -174,7 +174,7 @@ python tools/generate_configs.py --check
 ```
 
 The namelist also contains controls for DMS, N2O, C14, foraminifera,
-host-side diagnostics, sedimentary Fe release, and variable GOC sinking that
+host-side diagnostics and sedimentary Fe release that
 are outside the currently implemented FABM model set.
 
 ## Burial of river and dust inputs
@@ -293,9 +293,12 @@ for the UVic matrices. Its river instance is off (`use: false` in
 `testcases/config/uvic.yaml`); remove that line to read the UVic river
 forcing, and the runner skips that forcing while it is off. These let the host provide wind,
 ice, shortwave radiation and atmospheric pressure, and expose the external
-flux dependencies. POM uses a top-down CFL-limited sinking sweep. For every
-enabled particle element, the outgoing interface flux is also capped against
-the finalized local biological tendency and incoming particle flux. The exact
+flux dependencies. POM sinks by a top-down backward-Euler sweep over
+`maximum_time_step`, which must be the step the host takes. The large particle
+and everything it carries sink at NEMO's density-dependent speed (`rn_sisgoc`,
+`rn_siegoc`, `rn_snkmax`; `ws` is the minimum), POC and HOC at the constant `ws`.
+For every enabled particle element, the outgoing interface flux is also capped
+so that the pool keeps its configured floor. The exact
 bottom outflow is passed to both sediment deposition and its same-step
 remineralisation cap.
 
@@ -385,7 +388,7 @@ cover Fe-rich particles in all three size classes and require closed-system
 Fe conservation at the same tolerance as C/P/Si.
 
 This is not yet a line-for-line NEMO reproduction. Important differences
-include constant rather than ballast-dependent particle sinking, aggregation
+include implicit rather than CFL-limited explicit particle sinking, aggregation
 turbulence from the mixed-layer depth where the host has no diffusivity (TMM;
 `rn_turbmin` below it), omitted sea-ice-enhanced crustacean
 recruitment, and several deliberate element-conservation corrections. Remaining `bgcnul` parity work includes

@@ -2,8 +2,10 @@
 
 ! Particulate organic matter module mirroring the PISCES pom layout
 ! (see ~/FABM-PISCES/src/pom.F90). Owns the particle state, applies a
-! top-down upwind sinking sweep, and deposits at the bed from the exact same
-! limited column flux. Optional pools are toggled
+! top-down implicit upwind sinking sweep, and deposits at the bed from the exact
+! same column flux. The speed is the constant ws, or NEMO PlankTOM's
+! density-dependent speed (bgcsnk.F90) when rn_sisgoc is set. Departs from NEMO
+! in being implicit, which needs no CFL limit on the speed. Optional pools are toggled
 ! through has_n/has_fe/has_cal/has_ara/has_si so the same type can be
 ! instantiated as a "small" particle (c+fe) or as a "large" particle
 ! (c+n+fe+cal+ara+si). Source-minus-sink for these pools comes from the
@@ -13,7 +15,9 @@
 module uea_pom
 
    use fabm_types
-   use uea_shared, only: rday, redfield_nc, redfield_pc
+   use uea_shared, only: rday, rtrn, redfield_nc, redfield_pc, &
+      moworg, mowco3, mwsio2, rhoorg, rhoco3, rhsio2
+   use mrho, only: rho
 
    implicit none
 
@@ -28,6 +32,7 @@ module uea_pom
       type (type_horizontal_diagnostic_variable_id) :: id_bottom_fe_flux, id_bottom_cal_flux
       type (type_horizontal_diagnostic_variable_id) :: id_bottom_ara_flux, id_bottom_si_flux
 
+      type (type_dependency_id) :: id_tem, id_sal
       type (type_dependency_id) :: id_e3t_n, id_local_c_tendency, id_local_n_tendency
       type (type_dependency_id) :: id_local_fe_tendency, id_local_cal_tendency
       type (type_dependency_id) :: id_local_ara_tendency, id_local_si_tendency
@@ -35,7 +40,7 @@ module uea_pom
 
       logical  :: has_n, has_fe, has_cal, has_ara, has_si
       real(rk) :: ws
-      real(rk) :: cfl_safety
+      real(rk) :: rn_sisgoc, rn_siegoc, rn_snkmax
       real(rk) :: default_max_dt
       real(rk) :: c_floor, n_floor, fe_floor, cal_floor, ara_floor, si_floor
    contains
@@ -59,9 +64,16 @@ contains
       call self%get_parameter(self%has_ara, 'has_ara', '', 'include aragonite pool',         default=.false.)
       call self%get_parameter(self%has_si,  'has_si',  '', 'include detrital silica pool',   default=.false.)
 
-      call self%get_parameter(self%ws, 'ws', 'm d-1', 'sinking velocity', default=10.0_rk, minimum=0.0_rk)
-      call self%get_parameter(self%cfl_safety, 'cfl_safety', '1', &
-         'CFL safety factor for the bottom-flux velocity cap', default=0.99_rk, minimum=0.0_rk, maximum=1.0_rk)
+      call self%get_parameter(self%ws, 'ws', 'm d-1', &
+         'sinking velocity (the minimum one if rn_sisgoc > 0)', default=10.0_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_sisgoc, 'rn_sisgoc', 'm d-1 (g m-3)^(-rn_siegoc)', &
+         'scale of the density-dependent sinking velocity (0: constant velocity ws)', default=0.0_rk, minimum=0.0_rk)
+      if (self%rn_sisgoc > 0.0_rk) then
+         call self%get_parameter(self%rn_siegoc, 'rn_siegoc', '-', &
+            'exponent of the density-dependent sinking velocity')
+         call self%get_parameter(self%rn_snkmax, 'rn_snkmax', 'm d-1', &
+            'maximum sinking velocity', minimum=0.0_rk)
+      end if
       call self%get_parameter(self%default_max_dt, 'default_max_dt', 's', &
          'fallback dt used when the host does not supply standard_variables%maximum_time_step', &
          default=86400.0_rk, minimum=0.0_rk)
@@ -180,6 +192,10 @@ contains
 
       call self%register_dependency(self%id_e3t_n, standard_variables%cell_thickness)
       call self%register_dependency(self%id_max_dt, standard_variables%maximum_time_step)
+      if (self%rn_sisgoc > 0.0_rk) then
+         call self%register_dependency(self%id_tem, standard_variables%temperature)
+         call self%register_dependency(self%id_sal, standard_variables%practical_salinity)
+      end if
       call self%register_dependency(self%id_local_c_tendency, 'local_c_tendency', &
          'mol C L-1 d-1', 'local carbon tendency excluding sinking', required=.false.)
       if (self%has_n) call self%register_dependency(self%id_local_n_tendency, 'local_n_tendency', &
@@ -195,7 +211,9 @@ contains
    end subroutine initialize
 
    subroutine do_column(self, _ARGUMENTS_DO_COLUMN_)
-      ! Top-down upwind sinking. The full advection divergence (inflow from
+      ! Top-down upwind sinking, backward Euler over the host's time step. Each
+      ! cell depends only on the one above, so one sweep solves it exactly. The
+      ! full advection divergence (inflow from
       ! above minus outflow to below) is applied per cell as a source. The
       ! bottom cell's outflow is also added directly to the sediment pools
       ! after the sweep. This uses the exact same flux for water-column loss
@@ -204,7 +222,7 @@ contains
       _DECLARE_ARGUMENTS_DO_COLUMN_
 
       real(rk), parameter :: vol_to_area = 1000.0_rk  ! mol L-1 -> mol m-3
-      real(rk) :: e3t_n, max_dt, ws_eff
+      real(rk) :: e3t_n, max_dt, ws, tem, sal
       real(rk) :: local_c_tendency, local_n_tendency, local_fe_tendency
       real(rk) :: local_cal_tendency, local_ara_tendency, local_si_tendency
       real(rk) :: c, n, fe, cal, ara, si
@@ -229,14 +247,26 @@ contains
       _DOWNWARD_LOOP_BEGIN_
          _GET_(self%id_e3t_n, e3t_n)
          e3t_n = max(e3t_n, 1.0e-3_rk)
-         ws_eff = min(self%cfl_safety * e3t_n / max_dt, self%ws / rday)
 
          _GET_(self%id_c, c)
+         cal = 0.0_rk
+         ara = 0.0_rk
+         si = 0.0_rk
+         if (self%has_cal) _GET_(self%id_cal, cal)
+         if (self%has_ara) _GET_(self%id_ara, ara)
+         if (self%has_si)  _GET_(self%id_si, si)
+         ws = self%ws / rday
+         if (self%rn_sisgoc > 0.0_rk) then
+            _GET_(self%id_tem, tem)
+            _GET_(self%id_sal, sal)
+            ws = ballasted_velocity(self, c, cal, ara, si, rho(sal, tem, 0.0_rk)) / rday
+         end if
+
          local_c_tendency = 0.0_rk
          if (_AVAILABLE_(self%id_local_c_tendency)) &
             _GET_(self%id_local_c_tendency, local_c_tendency)
-         flux_out_c = limited_outgoing_flux(c, self%c_floor, local_c_tendency, &
-            flux_in_c, e3t_n, max_dt, ws_eff)
+         flux_out_c = implicit_outgoing_flux(c, self%c_floor, local_c_tendency, &
+            flux_in_c, e3t_n, max_dt, ws)
          _ADD_SOURCE_(self%id_c, (flux_in_c - flux_out_c) / e3t_n)
          _SET_DIAGNOSTIC_(self%id_c_flux, flux_out_c * vol_to_area)
          flux_in_c = flux_out_c
@@ -246,8 +276,8 @@ contains
             local_n_tendency = 0.0_rk
             if (_AVAILABLE_(self%id_local_n_tendency)) &
                _GET_(self%id_local_n_tendency, local_n_tendency)
-            flux_out_n = limited_outgoing_flux(n, self%n_floor, local_n_tendency, &
-               flux_in_n, e3t_n, max_dt, ws_eff)
+            flux_out_n = implicit_outgoing_flux(n, self%n_floor, local_n_tendency, &
+               flux_in_n, e3t_n, max_dt, ws)
             _ADD_SOURCE_(self%id_n, (flux_in_n - flux_out_n) / e3t_n)
             flux_in_n = flux_out_n
          end if
@@ -256,38 +286,35 @@ contains
             local_fe_tendency = 0.0_rk
             if (_AVAILABLE_(self%id_local_fe_tendency)) &
                _GET_(self%id_local_fe_tendency, local_fe_tendency)
-            flux_out_fe = limited_outgoing_flux(fe, self%fe_floor, local_fe_tendency, &
-               flux_in_fe, e3t_n, max_dt, ws_eff)
+            flux_out_fe = implicit_outgoing_flux(fe, self%fe_floor, local_fe_tendency, &
+               flux_in_fe, e3t_n, max_dt, ws)
             _ADD_SOURCE_(self%id_fe, (flux_in_fe - flux_out_fe) / e3t_n)
             flux_in_fe = flux_out_fe
          end if
          if (self%has_cal) then
-            _GET_(self%id_cal, cal)
             local_cal_tendency = 0.0_rk
             if (_AVAILABLE_(self%id_local_cal_tendency)) &
                _GET_(self%id_local_cal_tendency, local_cal_tendency)
-            flux_out_cal = limited_outgoing_flux(cal, self%cal_floor, local_cal_tendency, &
-               flux_in_cal, e3t_n, max_dt, ws_eff)
+            flux_out_cal = implicit_outgoing_flux(cal, self%cal_floor, local_cal_tendency, &
+               flux_in_cal, e3t_n, max_dt, ws)
             _ADD_SOURCE_(self%id_cal, (flux_in_cal - flux_out_cal) / e3t_n)
             flux_in_cal = flux_out_cal
          end if
          if (self%has_ara) then
-            _GET_(self%id_ara, ara)
             local_ara_tendency = 0.0_rk
             if (_AVAILABLE_(self%id_local_ara_tendency)) &
                _GET_(self%id_local_ara_tendency, local_ara_tendency)
-            flux_out_ara = limited_outgoing_flux(ara, self%ara_floor, local_ara_tendency, &
-               flux_in_ara, e3t_n, max_dt, ws_eff)
+            flux_out_ara = implicit_outgoing_flux(ara, self%ara_floor, local_ara_tendency, &
+               flux_in_ara, e3t_n, max_dt, ws)
             _ADD_SOURCE_(self%id_ara, (flux_in_ara - flux_out_ara) / e3t_n)
             flux_in_ara = flux_out_ara
          end if
          if (self%has_si) then
-            _GET_(self%id_si, si)
             local_si_tendency = 0.0_rk
             if (_AVAILABLE_(self%id_local_si_tendency)) &
                _GET_(self%id_local_si_tendency, local_si_tendency)
-            flux_out_si = limited_outgoing_flux(si, self%si_floor, local_si_tendency, &
-               flux_in_si, e3t_n, max_dt, ws_eff)
+            flux_out_si = implicit_outgoing_flux(si, self%si_floor, local_si_tendency, &
+               flux_in_si, e3t_n, max_dt, ws)
             _ADD_SOURCE_(self%id_si, (flux_in_si - flux_out_si) / e3t_n)
             flux_in_si = flux_out_si
          end if
@@ -307,14 +334,32 @@ contains
       if (self%has_si)  _ADD_BOTTOM_SOURCE_(self%id_bsi,  flux_in_si * vol_to_area)
    end subroutine do_column
 
-   pure real(rk) function limited_outgoing_flux(concentration, floor, local_tendency, &
+   pure real(rk) function ballasted_velocity(self, goc, cal, ara, si, density)
+      ! Sinking velocity (m d-1) from the excess density of the particle over
+      ! seawater, NEMO PlankTOM bgcsnk.F90. The particle concentrations are in
+      ! mol L-1, density in kg m-3 at the surface (NEMO's rhop).
+      class (type_uea_pom), intent(in) :: self
+      real(rk), intent(in) :: goc, cal, ara, si, density
+
+      real(rk) :: excess
+
+      excess = (goc * moworg + (cal + ara) * mowco3 + si * mwsio2) * 1.0e6_rk &
+         / max(goc * moworg / rhoorg + (cal + ara) * mowco3 / rhoco3 + si * mwsio2 / rhsio2, rtrn) &
+         - density * 1000.0_rk
+      ballasted_velocity = min(max(self%rn_sisgoc * max(excess, 0.0_rk)**self%rn_siegoc, self%ws), self%rn_snkmax)
+   end function ballasted_velocity
+
+   pure real(rk) function implicit_outgoing_flux(concentration, floor, local_tendency, &
       incoming_flux, thickness, max_dt, velocity)
       real(rk), intent(in) :: concentration, floor, local_tendency
       real(rk), intent(in) :: incoming_flux, thickness, max_dt, velocity
 
-      limited_outgoing_flux = min(velocity * max(concentration, 0.0_rk), &
-         max(0.0_rk, incoming_flux + thickness * ((concentration - floor) / max_dt &
-         + local_tendency / rday)))
-   end function limited_outgoing_flux
+      real(rk) :: available
+
+      ! what the cell would hold at the end of the step if nothing left it
+      available = max(concentration + max_dt * (local_tendency / rday + incoming_flux / thickness), 0.0_rk)
+      implicit_outgoing_flux = min(velocity * available / (1.0_rk + velocity * max_dt / thickness), &
+         max(0.0_rk, (available - floor) * thickness / max_dt))
+   end function implicit_outgoing_flux
 
 end module uea_pom
