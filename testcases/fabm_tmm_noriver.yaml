@@ -270,6 +270,7 @@ instances:
       rn_prfzoo: 0.15,0.15,0.15,1,0,0,0,0,0,0.1,0.1,0.5,0.3,0.1,1
       rn_bmspft: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
       ln_fecap_ratio: true
+      rn_mlnzoo: 0.005
     initialization:
       c: 5.0e-08
   pte:
@@ -283,22 +284,23 @@ instances:
       rn_holexp: 2.0
       rn_gramin: 1.0e-10
       rn_denno3: 2.5e-06
-      rn_grazoo: 1.2
-      rn_grkzoo: 2.0e-05
+      rn_grazoo: 0.72
+      rn_grkzoo: 1.0e-05
       rn_ggezoo: 0.2
       rn_sigzoo: 0.68
       rn_unazoo: 0.3
       rn_reszoo: 0.015
-      rn_retzoo: 1.0748
-      rn_mutpft: 15.0
-      rn_mudpft: 25.05
+      rn_retzoo: 1.085
+      rn_mutpft: 20.0
+      rn_mudpft: 25.0
       rn_pteara: 0.52
       rn_disara: 0.75
       rn_coccal: 0.6
       rn_discal: 0.75
-      rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0,0.2,0,0,0.6,0.7,0.7,0.5,1,0.1
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.3,0,0.1,0,0,0.1,0.5,1,1,0.3,0.1
       rn_bmspft: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
       ln_fecap_ratio: true
+      rn_mlnzoo: 0.003
     initialization:
       c: 5.0e-08
   mes:
@@ -326,6 +328,7 @@ instances:
       rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0,0,0,0,1,0.5,0.1,0,1,0.1
       rn_bmspft: 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
       ln_fecap_ratio: true
+      rn_mlnzoo: 0.005
     initialization:
       c: 5.0e-08
   gel:

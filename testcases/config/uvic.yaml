@@ -102,6 +102,8 @@ instances:
       rn_grkzoo: 8.9e-06
       rn_ggezoo: 0.35
       rn_unazoo: 0.2
+      # Linear mortality, absent in NEMO; PTE is set separately below
+      rn_mlnzoo: &mlnzoo 0.005
       rn_coccal: *coccal
       rn_prfzoo: 0.15,0.15,0.15,1,0,0,0,0,0,0.1,0.1,0.5,0.3,0.1,1
       rn_bmspft: &bmspft 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
@@ -113,9 +115,18 @@ instances:
       rn_holexp: *holexp
       rn_ggezoo: 0.2
       rn_unazoo: 0.3
-      rn_mutpft: 15.0
+      # Niche, diet, half-saturation, grazing, respiration slope and mortality set so
+      # pteropods live in warm water (Knecht et al., 2023), where the PRFE set left almost
+      # none (local 3-year UVic run u3, 2026-11-30). Still almost absent from
+      # the subtropical gyres, and too high at the equator and south of 50S
+      rn_mutpft: 20.0
+      rn_mudpft: 25.0
+      rn_grazoo: 0.72
+      rn_grkzoo: 1.0e-05
+      rn_retzoo: 1.085
+      rn_mlnzoo: 0.003
       rn_coccal: *coccal
-      rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0,0.2,0,0,0.6,0.7,0.7,0.5,1,0.1
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.3,0,0.1,0,0,0.1,0.5,1,1,0.3,0.1
       rn_bmspft: *bmspft
   mes:
     parameters:
@@ -127,6 +138,7 @@ instances:
       rn_unazoo: 0.3
       rn_reszoo: 0.008
       rn_retzoo: 1.0887
+      rn_mlnzoo: *mlnzoo
       rn_coccal: *coccal
       rn_prfzoo: 0.1,0.1,0.1,0.1,0.5,0,0,0,0,1,0.5,0.1,0,1,0.1
       rn_bmspft: *bmspft
