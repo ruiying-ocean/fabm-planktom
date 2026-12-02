@@ -1,0 +1,244 @@
+# NEMO PlankTOM6 legacy parameter set, ../../namelist.trc.sms_tom6_legacy (pre-d68552d
+# code of ~/models/PlankTOM6), on the port's processes, for the TMM with the rivers off.
+#
+# TOM6 has DIA, COC, PIC, PRO, MES, bacteria and two particle classes. The other
+# instances start empty, nothing eats them and nothing feeds HOC, so they stay at zero.
+#
+# nn_tgfunc 1: phytoplankton growth, grazing and bacterial uptake are rn_mu0pft*Q10**(T/10),
+# written here as eppley_t_scale with rn_mutpft 0, eppley_bp Q10**0.1 and the rate set to
+# rn_mu0pft. NEMO ignores rn_mumpft, rn_grazoo and rn_grabac in that mode.
+#
+# Left as the port does it: iron chemistry, ballast sinking, aggregation, the dust Fe
+# profile (NEMO spreads the surface total over depth) and zooplankton mortality, which
+# goes to each group's pellet pool (NEMO sends PRO and MES mortality to GOC).
+instances:
+  dust:
+    parameters:
+      rn_fersol: 0.01
+      rn_fersub: 0.0
+      rn_silsol: 0.075
+      # TOM6 adds no dust phosphate
+      rn_psol: 0.0
+  optics:
+    parameters:
+      rn_ekwgrn: 0.0232
+      rn_ekwred: 0.225
+      rn_kgrphy_dia: 0.0118
+      rn_krdphy_dia: 0.0056
+      rn_kgrphy_coc: 0.0257
+      rn_krdphy_coc: 0.0098
+      rn_kgrphy_pic: 0.0696
+      rn_krdphy_pic: 0.0197
+  dia:
+    parameters:
+      eppley_t_scale: true
+      eppley_bp: &bpphy 1.0651622954916389    # Q10 1.88
+      rn_mutpft: 0.0
+      rn_mumpft: 0.8
+      rn_kmnphy: 0.2e-6
+      rn_kmpphy: 4.918032786885245e-10        # 6.0e-8 C-equivalent / 122
+      rn_kmfphy: 10.0e-9
+      rn_rhfphy: 29.0
+      rn_qmaphy: 20.0e-6
+      rn_qmiphy: 4.0e-6
+      rn_qopphy: 8.6e-6
+      rn_alpphy: 1.2e-6
+      rn_thmphy: 0.60
+      rn_resphy: 0.12
+      rn_docphy: 0.05
+      rn_domphy: 0.45
+      rn_denno3: &denno3 10.0e-6
+      rn_bsidia: 0.13
+      rn_sildia: 2.0e-6
+      rn_ferbsi: 1.0
+      rn_silbsi: 4.0
+      rn_kmsbsi: 100.0e-6
+  coc:
+    parameters:
+      eppley_t_scale: true
+      eppley_bp: *bpphy
+      rn_mutpft: 0.0
+      rn_mumpft: 0.6
+      rn_kmnphy: 0.2e-6
+      rn_kmpphy: 7.377049180327869e-10        # 9.0e-8 / 122
+      rn_kmfphy: 5.0e-9
+      rn_rhfphy: 29.0
+      rn_qmaphy: 20.0e-6
+      rn_qmiphy: 4.0e-6
+      rn_qopphy: 8.6e-6
+      rn_alpphy: 1.0e-6
+      rn_thmphy: 0.5
+      rn_resphy: 0.15
+      rn_docphy: 0.05
+      rn_domphy: 0.45
+      rn_denno3: *denno3
+      rn_coccal: &coccal 0.25
+      rn_discal: &discal 0.75
+  pic:
+    parameters:
+      eppley_t_scale: true
+      eppley_bp: *bpphy
+      rn_mutpft: 0.0
+      rn_mumpft: 0.6
+      rn_kmnphy: 0.05e-6
+      rn_kmpphy: 8.19672131147541e-11         # 1.0e-8 / 122
+      rn_kmfphy: 1.0e-9
+      rn_rhfphy: 29.0
+      rn_qmaphy: 20.0e-6
+      rn_qmiphy: 4.0e-6
+      rn_qopphy: 8.6e-6
+      rn_alpphy: 1.0e-6
+      rn_thmphy: 0.3
+      rn_resphy: 0.15
+      rn_docphy: 0.05
+      rn_domphy: 0.45
+      rn_denno3: *denno3
+  mix:
+    initialization: {c: 0.0, fe: 0.0, ch: 0.0}
+  pha:
+    initialization: {c: 0.0, fe: 0.0, ch: 0.0}
+  fix:
+    initialization: {c: 0.0, fe: 0.0, ch: 0.0}
+  # Food order: POC, GOC, HOC, BAC, PRO, PTE, MES, GEL, CRU, DIA, MIX, COC, PIC, PHA, FIX.
+  # rn_bmspft: the namelist gives six values for NEMO's eight (POC GOC BAC PRO MES DIA
+  # COC PIC), so COC and PIC are left at zero, which NEMO then uses.
+  # rn_msqzoo: rn_morpro 0.05 and rn_mormes 0.10 are per mol C/L in the pre-d68552d code,
+  # here per umol C/L, so divided by 1e6; with rn_motpro and rn_motmes 1 there is no T factor.
+  pro:
+    parameters:
+      fecal_size_class: 0
+      eppley_t_scale: true
+      eppley_bp: &bpzoo 1.0717734625362931    # Q10 2.0
+      rn_mutpft: 0.0
+      rn_grazoo: 0.46
+      rn_grkzoo: 8.9e-6
+      rn_holexp: 2.0
+      rn_gramin: 1.0e-10
+      rn_ggezoo: 0.29
+      rn_sigzoo: 0.66
+      rn_unazoo: 0.50
+      rn_reszoo: 0.01
+      rn_retzoo: 1.0718
+      rn_mlnzoo: 0.0
+      rn_msqzoo: 0.05e-6
+      rn_motorc: 1.0
+      rn_denno3: *denno3
+      rn_coccal: *coccal
+      rn_discal: *discal
+      rn_prfzoo: 0.1,0.1,0,0.5,0,0,0,0,0,0,0,0.6,1.0,0,0
+      rn_bmspft: &bmspft 1,1,0,1,1,0,1,0,0,1,0,0,0,0,0
+  mes:
+    parameters:
+      fecal_size_class: 1
+      eppley_t_scale: true
+      eppley_bp: *bpzoo
+      rn_mutpft: 0.0
+      rn_grazoo: 0.31
+      rn_grkzoo: 8.9e-6
+      rn_holexp: 2.0
+      rn_gramin: 1.0e-10
+      rn_ggezoo: 0.3
+      rn_sigzoo: 0.68
+      rn_unazoo: 0.50
+      rn_reszoo: 0.02
+      rn_retzoo: 1.0718
+      rn_mlnzoo: 0.0
+      rn_msqzoo: 0.10e-6
+      rn_motorc: 1.0
+      rn_denno3: *denno3
+      rn_coccal: *coccal
+      rn_discal: *discal
+      rn_prfzoo: 0.1,0.1,0,0.1,1.0,0,0,0,0,0.35,0,0.35,0.1,0,0
+      rn_bmspft: *bmspft
+  pte:
+    initialization: {c: 0.0}
+  gel:
+    initialization: {c: 0.0}
+  cru:
+    initialization: {c: 0.0}
+  pom_small:
+    parameters:
+      ws: 10.0
+  pom_large:
+    parameters:
+      rn_sisgoc: 0.0303
+      rn_siegoc: 0.6923
+      rn_snkmax: 150.0
+  pom_huge:
+    parameters:
+      initial_c: 0.0
+      initial_fe: 0.0
+  caco3_dissolution:
+    parameters:
+      rn_lyoco3: 2.0
+      rn_lyscal: 0.253
+      rn_lysara: 0.253
+  iron:
+    parameters:
+      rn_sedfer: 1.0e-11
+      rn_scofer: 3.0e-3
+      rn_scmfer: 0.0
+      rn_ligfrn: 0.8e-9
+      rn_ligfrs: 0.5e-9
+      rn_ligdpn: 100.0
+      rn_ligdps: 300.0
+      rn_liglat: 40.0
+      # TOM6 loses all scavenged iron
+      rn_scaveff: 0.0
+  aggregation:
+    parameters:
+      rn_ag1poc: 1.2e4
+      rn_ag2poc: 1.0e4
+      rn_ag3poc: 140.0
+      rn_ag4poc: 150.0
+      rn_ag5doc: 180.0
+      rn_ag6doc: 3.9e3
+      rn_ag7doc: 1.0e3
+      # As in uvic.yaml: TMM has no diffusivity, so NEMO's background factor below the mixed layer
+      rn_turbmin: 0.024
+  bacteria:
+    parameters:
+      eppley_t_scale: true
+      eppley_bp: *bpzoo
+      rn_mutbac: 0.0
+      rn_grabac: &mu0bac 0.66
+      rn_ggebac: 0.21
+      rn_ggtbac: 0.0
+      rn_kmobac: &kmobac 40.0e-6
+      rn_kmfbac: 2.5e-9
+      rn_resbac: 0.008
+      rn_retbac: 1.1
+      rn_rembac: &rembac 0.1e-6
+      rn_q10rembac: 1.0
+      rn_rematt: 0.0
+      rn_gbadoc: 0.088
+      rn_gbapoc: 12.0
+      rn_gbagoc: 8.0
+      rn_gbahoc: 0.0
+      rn_gbagon: 11.42
+      rn_bmsdet_doc: 5.1
+      rn_bmsdet_poc: 0.35
+      rn_bmsdet_goc: 0.18
+      rn_bmsdet_hoc: 0.0
+      rn_denno3: *denno3
+  silica_dissolution:
+    parameters:
+      rn_remdsi: &remdsi 0.05
+  sediment:
+    parameters:
+      eppley_t_scale: true
+      eppley_bp: *bpzoo
+      rn_mutbac: 0.0
+      rn_grabac: *mu0bac
+      rn_rembac: *rembac
+      rn_kmobac: *kmobac
+      # NEMO's sediment uses the preferences after the rn_bmsdet rescaling (x 0.92465),
+      # which this model does not apply itself
+      rn_gbapoc: 11.095782420181315
+      rn_gbagoc: 7.3971882801208775
+      rn_gbahoc: 0.0
+      rn_gbagon: 10.559486269872552
+      rn_remdsi: *remdsi
+      rn_lyoco3: 2.0
+      rn_lyscal: 0.253
+      rn_lysara: 0.253

@@ -34,6 +34,7 @@ CONFIGS = (
     ROOT / "testcases/fabm.yaml",
     ROOT / "testcases/fabm_tmm.yaml",
     ROOT / "testcases/fabm_tmm_uvic.yaml",
+    ROOT / "testcases/fabm_tmm_tom6_legacy.yaml",
     ROOT / "testcases/fabm_0d.yaml",
     ROOT / "testcases/0d_conservation/fabm.yaml",
 )
@@ -1302,6 +1303,38 @@ def check_rembac_q10(library: Path) -> None:
     print("PASS rn_q10rembac doubles the particle floor per 10 degC and leaves DOC uptake alone")
 
 
+def check_eppley_q10(library: Path) -> None:
+    """eppley_t_scale with rn_mut* 0 and bp = Q10**0.1 is PlankTOM6 nn_tgfunc 1: rate = mu0*Q10**(T/10)."""
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        config = yaml.safe_load(stream)
+    instances = config["instances"]
+    q10 = {"eppley_t_scale": True, "eppley_bp": 2.0 ** 0.1}
+    instances["pro"]["parameters"].update(q10, rn_mutpft=0.0)
+    instances["bacteria"]["parameters"].update(q10, rn_mutbac=0.0)
+    instances["sediment"]["parameters"].update(q10, rn_mutbac=0.0)
+    instances["sediment"].setdefault("initialization", {})["sed_poc"] = 1.0e-3
+    model = pyfabm.Model(config, libname=str(library))
+    graze = model.findDiagnosticVariable("pro/graze_bac")
+    remdoc = model.findDiagnosticVariable("bacteria/remdoc")
+    deposition = model.findDiagnosticVariable("pom_small/bottom_c_flux")
+    graze.save = remdoc.save = deposition.save = True
+    configure(model)
+    names = [variable.path for variable in model.state_variables]
+    rates = {}
+    for temperature in (10.0, 20.0):
+        model.dependencies["temperature"].value = temperature
+        sed_poc = model.getRates(0.0)[names.index("sediment/sed_poc")]
+        # sed_poc gains the POC deposited (implicit sinking carries the step's new POC down) and loses the remineralisation
+        rates[temperature] = (float(graze.value), float(remdoc.value), float(deposition.value) - float(sed_poc))
+    if min(rates[10.0]) <= 0.0:
+        raise AssertionError(f"the Q10 test needs grazing, DOC uptake and sediment remineralisation: {rates[10.0]}")
+    for label, low, high in zip(("PRO grazing", "bacterial DOC uptake", "sediment POC remineralisation"),
+                                rates[10.0], rates[20.0]):
+        if not math.isclose(high / low, 2.0, rel_tol=1.0e-9):
+            raise AssertionError(f"{label} 20/10 degC: {high / low:.9f}, expected 2")
+    print("PASS eppley_t_scale gives PRO grazing, bacterial uptake and sediment remineralisation a Q10 of 2")
+
+
 def check_rematt_separated(library: Path) -> None:
     """rn_rematt > 0: particles are remineralised by free-living bacteria (no floor) plus an attached term
     rn_rematt*tgf*o2fac*Q10-factor*X, first order and without food saturation."""
@@ -1932,6 +1965,7 @@ def main() -> int:
     check_coastal_iron(library)
     check_aggregation_turbulence(library)
     check_rembac_q10(library)
+    check_eppley_q10(library)
     check_rematt_separated(library)
     check_macrozoo_split(library)
     check_macrozoo_own_biomass(library)

@@ -35,6 +35,8 @@ module uea_bacteria_planktom
       type (type_diagnostic_variable_id) :: id_po4_nonproduction, id_din_nonproduction
 
       real(rk) :: rn_mutbac, rn_mudbac
+      logical  :: eppley_t_scale
+      real(rk) :: eppley_bp
       real(rk) :: rn_grabac, rn_rembac, rn_kmobac
       real(rk) :: rn_gbadoc, rn_gbapoc, rn_gbagoc, rn_gbahoc, rn_gbagon
       real(rk) :: rn_ggebac, rn_ggtbac, rn_kmfbac
@@ -127,9 +129,16 @@ contains
       call self%add_to_aggregate_variable(total_din_nonproduction_tendency, self%id_din_nonproduction)
 
       call self%get_parameter(self%rn_mutbac, 'rn_mutbac', 'degree_Celsius', &
-         'optimum temperature for bacterial growth', default=15.20_rk)
+         'optimum temperature for bacterial growth (Gaussian peak; also Eppley anchor where tgf=1)', &
+         default=15.20_rk)
       call self%get_parameter(self%rn_mudbac, 'rn_mudbac', 'degree_Celsius', &
-         'temperature window width for bacterial growth', default=30.5_rk)
+         'temperature window width for bacterial growth (Gaussian only)', default=30.5_rk)
+      call self%get_parameter(self%eppley_t_scale, 'eppley_t_scale', '', &
+         'use Eppley T-scaling tgf = bp^(T-rn_mutbac) instead of the PlankTOM Gaussian; with ' // &
+         'rn_mutbac 0 and bp = Q10^0.1 it is NEMO PlankTOM6 nn_tgfunc 1 (rn_grabac is then mu0)', &
+         default=.false.)
+      call self%get_parameter(self%eppley_bp, 'eppley_bp', '', &
+         'Eppley temperature-sensitivity base (1.066 ~ Q10 of 2)', default=1.066_rk, minimum=1.0_rk)
       call self%get_parameter(self%rn_grabac, 'rn_grabac', 'd-1', &
          'maximum bacterial grazing rate', default=4.76_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_rembac, 'rn_rembac', 'mol C L-1', &
@@ -236,7 +245,11 @@ contains
          oxy = max(oxy, 0.0_rk)
          bac = max(bac, 0.0_rk)
 
-         tgf_bac = exp(-((temp - self%rn_mutbac) ** 2) / max(self%rn_mudbac ** 2, rtrn))
+         if (self%eppley_t_scale) then
+            tgf_bac = self%eppley_bp ** (temp - self%rn_mutbac)
+         else
+            tgf_bac = exp(-((temp - self%rn_mutbac) ** 2) / max(self%rn_mudbac ** 2, rtrn))
+         end if
 
          call bacterial_remineralisation(doc, poc, goc, hoc, sfe, bfe, ufe, gon, fer, oxy, bac, &
             temp, tgf_bac, self%ferat3, self%rn_grabac, self%rn_rembac, self%rn_kmobac, &

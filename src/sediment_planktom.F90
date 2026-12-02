@@ -51,6 +51,8 @@ module uea_sediment_planktom
       type (type_global_dependency_id) :: id_max_dt
 
       real(rk) :: rn_mutbac, rn_mudbac
+      logical  :: eppley_t_scale
+      real(rk) :: eppley_bp
       real(rk) :: rn_grabac, rn_rembac, rn_kmobac
       real(rk) :: rn_gbapoc, rn_gbagoc, rn_gbahoc, rn_gbagon
       real(rk) :: rn_remdsi
@@ -198,7 +200,12 @@ contains
       call self%get_parameter(self%rn_mutbac, 'rn_mutbac', 'degree_Celsius', &
          'optimum temperature for sediment bacterial remineralisation', default=15.20_rk)
       call self%get_parameter(self%rn_mudbac, 'rn_mudbac', 'degree_Celsius', &
-         'temperature window width for sediment bacterial remineralisation', default=30.5_rk)
+         'temperature window width for sediment bacterial remineralisation (Gaussian only)', default=30.5_rk)
+      call self%get_parameter(self%eppley_t_scale, 'eppley_t_scale', '', &
+         'use Eppley T-scaling tgf = bp^(T-rn_mutbac) instead of the PlankTOM Gaussian ' // &
+         '(must match bacteria)', default=.false.)
+      call self%get_parameter(self%eppley_bp, 'eppley_bp', '', &
+         'Eppley temperature-sensitivity base (1.066 ~ Q10 of 2)', default=1.066_rk, minimum=1.0_rk)
       call self%get_parameter(self%rn_grabac, 'rn_grabac', 'd-1', &
          'maximum bacterial grazing rate', default=4.76_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_rembac, 'rn_rembac', 'mol C L-1', &
@@ -246,7 +253,7 @@ contains
 
       real(rk) :: tr(ntracer), sed(ntracer), sed_conc(ntracer), rem(ntracer)
       real(rk) :: dep_area(ntracer), sediment_source(ntracer)
-      real(rk) :: temp, h, max_dt, omega_cal, omega_ara
+      real(rk) :: temp, h, max_dt, omega_cal, omega_ara, tgf_bac
       real(rk) :: ws_poc_eff, ws_goc_eff, ws_hoc_eff
       real(rk) :: sil_flux, po4_flux, oxy_flux, din_flux, fer_flux, dic_flux, tal_flux
 
@@ -341,8 +348,13 @@ contains
          if (_AVAILABLE_HORIZONTAL_(self%id_dep_ara)) &
             _GET_HORIZONTAL_(self%id_dep_ara, dep_area(jpara))
 
+         if (self%eppley_t_scale) then
+            tgf_bac = self%eppley_bp ** (temp - self%rn_mutbac)
+         else
+            tgf_bac = exp(-((temp - self%rn_mutbac) ** 2) / max(self%rn_mudbac ** 2, rtrn))
+         end if
          call sediment_remineralisation(tr, sed_conc, temp, omega_cal, omega_ara, &
-            self%rn_mutbac, self%rn_mudbac, self%rn_grabac, self%rn_rembac, self%rn_kmobac, &
+            tgf_bac, self%rn_grabac, self%rn_rembac, self%rn_kmobac, &
             self%rn_gbapoc, self%rn_gbagoc, self%rn_gbahoc, self%rn_gbagon, &
             self%rn_remdsi, self%rn_lyscal, self%rn_lysara, self%rn_lyoco3, rem)
 

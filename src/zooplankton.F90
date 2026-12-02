@@ -130,6 +130,8 @@ module uea_zooplankton
       real(rk) :: rn_mortor_partner, rn_motorc_partner   ! the partner's own values (nn_morsqu 2)
       real(rk) :: rn_mokzoo                     ! half-saturation of the implicit predator (nn_morsqu 0, 2)
       real(rk) :: rn_mutpft, rn_mudpft
+      logical  :: eppley_t_scale
+      real(rk) :: eppley_bp
       real(rk) :: rn_denno3
       ! Aragonite (produces_aragonite only)
       real(rk) :: rn_pteara, rn_disara
@@ -245,9 +247,15 @@ contains
       call self%get_parameter(self%rn_retzoo, 'rn_retzoo', '', &
          'temperature factor for basal respiration', default=1.0887_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_mutpft, 'rn_mutpft', 'degree_Celsius', &
-         'optimum temperature for grazing', default=24.0_rk)
+         'optimum temperature for grazing (Gaussian peak; also Eppley anchor where tgf=1)', default=24.0_rk)
       call self%get_parameter(self%rn_mudpft, 'rn_mudpft', 'degree_Celsius', &
-         'temperature growth window width', default=20.0_rk, minimum=rtrn)
+         'temperature growth window width (Gaussian only)', default=20.0_rk, minimum=rtrn)
+      call self%get_parameter(self%eppley_t_scale, 'eppley_t_scale', '', &
+         'use Eppley T-scaling tgf = bp^(T-rn_mutpft) instead of the PlankTOM Gaussian; with ' // &
+         'rn_mutpft 0 and bp = Q10^0.1 it is NEMO PlankTOM6 nn_tgfunc 1 (rn_grazoo is then mu0)', &
+         default=.false.)
+      call self%get_parameter(self%eppley_bp, 'eppley_bp', '', &
+         'Eppley temperature-sensitivity base (1.066 ~ Q10 of 2)', default=1.066_rk, minimum=1.0_rk)
       call self%get_parameter(self%rn_denno3, 'rn_denno3', 'mol O2 L-1', &
          'oxygen dependence of denitrification', &
          default=10.0e-6_rk, minimum=0.0_rk)
@@ -546,8 +554,12 @@ contains
          po4 = max(po4, 0.0_rk)
          fer = max(fer, 0.0_rk)
 
-         ! ---- T factor for grazing (matches uea_grazing tgf(1 + iz) formula) ----
-         tgf = exp(-((temp - self%rn_mutpft) ** 2) / max(self%rn_mudpft ** 2, rtrn))
+         ! ---- T factor for grazing: PlankTOM Gaussian, or Eppley anchored at rn_mutpft ----
+         if (self%eppley_t_scale) then
+            tgf = self%eppley_bp ** (temp - self%rn_mutpft)
+         else
+            tgf = exp(-((temp - self%rn_mutpft) ** 2) / max(self%rn_mudpft ** 2, rtrn))
+         end if
 
          ! ---- Grazing kernel ----
          cmp_food = max(food - self%rn_gramin, 0.0_rk)

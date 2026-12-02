@@ -18,20 +18,19 @@ module uea_sediment
 contains
 
    subroutine sediment_remineralisation(tr, sed_conc, temp, omega_cal, omega_ara, &
-      rn_mutbac, rn_mudbac, rn_grabac, rn_rembac, rn_kmobac, rn_gbapoc, rn_gbagoc, rn_gbahoc, &
+      tgf_bac, rn_grabac, rn_rembac, rn_kmobac, rn_gbapoc, rn_gbagoc, rn_gbahoc, &
       rn_gbagon, rn_remdsi, rn_lyscal, rn_lysara, rn_lyoco3, rem)
       real(rk), intent(in)  :: tr(ntracer), sed_conc(ntracer)
-      real(rk), intent(in)  :: temp, omega_cal, omega_ara, rn_mutbac, rn_mudbac
+      real(rk), intent(in)  :: temp, omega_cal, omega_ara, tgf_bac
       real(rk), intent(in)  :: rn_grabac, rn_rembac, rn_kmobac, rn_gbapoc, rn_gbagoc, rn_gbahoc, rn_gbagon
       real(rk), intent(in)  :: rn_remdsi, rn_lyscal, rn_lysara, rn_lyoco3
       real(rk), intent(out) :: rem(ntracer)
 
-      real(rk) :: tgf_bac, o2fac, remik, zdenom
+      real(rk) :: o2fac, remik, zdenom
       real(rk) :: zsi_eq, zsi_sat, si_remin_rate
 
       rem = 0.0_rk
 
-      tgf_bac = exp(-((temp - rn_mutbac) ** 2) / max(rn_mudbac ** 2, rtrn))
       o2fac = (tr(jpoxy) + 3.0e-6_rk) / (10.0e-6_rk + tr(jpoxy) + rtrn)
       remik = rn_grabac * tgf_bac * o2fac * max(tr(jpbac), rn_rembac)
       zdenom = rn_kmobac + rn_gbapoc * sed_conc(jppoc) + rn_gbagoc * sed_conc(jpgoc) &
