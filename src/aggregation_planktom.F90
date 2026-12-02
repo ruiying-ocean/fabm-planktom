@@ -8,7 +8,7 @@
 module uea_aggregation_planktom
 
    use fabm_types
-   use uea_shared,    only: ntracer, jpdoc, jpsfe, jppoc, jpgoc, rday, redfield_nc, &
+   use uea_shared,    only: ntracer, jpdoc, jpsfe, jppoc, jpgoc, rday, rtrn, redfield_nc, &
                             mixed_layer_thickness_defined_by_vertical_tracer_diffusivity
    use uea_particles, only: particle_aggregation
 
@@ -20,7 +20,7 @@ module uea_aggregation_planktom
       type (type_state_variable_id) :: id_doc, id_poc, id_goc, id_gon, id_sfe, id_bfe
 
       type (type_diagnostic_variable_id) :: id_xagg, id_xaggfe, id_xaggdoc, id_xaggdoc2
-      type (type_dependency_id)          :: id_avt, id_depth
+      type (type_dependency_id)          :: id_avt, id_depth, id_dz
       type (type_surface_dependency_id)  :: id_mld
 
       real(rk) :: rn_turbf, rn_turbmin
@@ -63,12 +63,14 @@ contains
          'DOC->GOC aggregation rate')
 
       ! NEMO scales the turbulent terms by min(avt/5e-4, 1) (bgcsnk.F90:125-149). TMM has no
-      ! diffusivity, so the turbocline depth stands in for it there, as in PISCES (p4zbio).
+      ! diffusivity, so the turbocline depth stands in for it there, as in PISCES (p4zbio):
+      ! 1 above it and rn_turbmin below, averaged over the cell.
       call self%register_dependency(self%id_avt, type_interior_standard_variable( &
          name='vertical_tracer_diffusivity', units='m2 s-1'), required=.false.)
       call self%register_dependency(self%id_mld, mixed_layer_thickness_defined_by_vertical_tracer_diffusivity, &
          required=.false.)
       call self%register_dependency(self%id_depth, standard_variables%depth)
+      call self%register_dependency(self%id_dz, standard_variables%cell_thickness)
 
       call self%get_parameter(self%rn_turbf, 'rn_turbf', '-', &
          'turbulence factor without host diffusivity or mixed-layer depth', default=1.0_rk, minimum=0.0_rk)
@@ -95,7 +97,7 @@ contains
       class (type_uea_aggregation_planktom), intent(in) :: self
       _DECLARE_ARGUMENTS_DO_
 
-      real(rk) :: doc, poc, goc, sfe, avt, mld, depth, turbf
+      real(rk) :: doc, poc, goc, sfe, avt, mld, depth, dz, above, turbf
       real(rk) :: tr_local(ntracer)
       real(rk) :: xagg, xaggfe, xaggdoc, xaggdoc2
 
@@ -118,8 +120,11 @@ contains
          elseif (_AVAILABLE_HORIZONTAL_(self%id_mld)) then
             _GET_SURFACE_(self%id_mld, mld)
             _GET_(self%id_depth, depth)
-            ! uea/turbocline puts mld on a cell face: a cell is above it when its centre is
-            turbf = merge(1.0_rk, self%rn_turbmin, depth < mld)
+            _GET_(self%id_dz, dz)
+            ! the fraction of the cell above the turbocline is turbulent: 0 or 1 when uea/turbocline
+            ! puts mld on a cell face, as NEMO does (p4zbio: gdepw(jk+1) <= hmld)
+            above = max(0.0_rk, min(1.0_rk, (mld - depth) / max(dz, rtrn) + 0.5_rk))
+            turbf = above + (1.0_rk - above) * self%rn_turbmin
          else
             turbf = self%rn_turbf
          end if
