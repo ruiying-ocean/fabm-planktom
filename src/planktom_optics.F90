@@ -19,6 +19,7 @@ module uea_planktom_optics
       type (type_dependency_id)          :: id_e3t_n
       type (type_dependency_id)          :: id_chl(nphy)
       type (type_surface_dependency_id)  :: id_qsr
+      type (type_horizontal_dependency_id) :: id_ice
       type (type_diagnostic_variable_id) :: id_etot
 
       real(rk) :: parlux               ! per-band surface PAR fraction = (1 - rn_abs) / 2
@@ -74,6 +75,7 @@ contains
 
       call self%register_dependency(self%id_e3t_n, standard_variables%cell_thickness)
       call self%register_dependency(self%id_qsr, standard_variables%surface_downwelling_shortwave_flux)
+      call self%register_horizontal_dependency(self%id_ice, standard_variables%ice_area_fraction, required=.false.)
 
       call self%register_diagnostic_variable(self%id_etot, 'etot', 'W m-2', &
          'PAR at mid-cell (Manizza 2-band)', source=source_do_column)
@@ -84,9 +86,16 @@ contains
       _DECLARE_ARGUMENTS_DO_COLUMN_
 
       integer  :: i
-      real(rk) :: qsr, eliblu, elired, etot, e3t_n, ekg, ekr, chl
+      real(rk) :: qsr, eliblu, elired, etot, e3t_n, ekg, ekr, chl, fice
 
       _GET_SURFACE_(self%id_qsr, qsr)
+      ! Only the open water fraction is lit, as in NEMO, whose qsr reaching PlankTOM is already
+      ! the ocean's share. A host whose shortwave already has the ice taken out must not provide
+      ! ice_area_fraction here.
+      if (_AVAILABLE_HORIZONTAL_(self%id_ice)) then
+         _GET_HORIZONTAL_(self%id_ice, fice)
+         qsr = qsr * (1.0_rk - fice)
+      end if
 
       eliblu = self%parlux * qsr
       elired = self%parlux * qsr
