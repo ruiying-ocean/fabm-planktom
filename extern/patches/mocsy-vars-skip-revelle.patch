@@ -1,0 +1,37 @@
+Applied by src/CMakeLists.txt to a build-tree copy of extern/mocsy/src/vars.f90 (mocsy v2.4.1).
+vars_sprac, which vars and flxco2 both call, computes the Revelle factor by a
+centred difference that costs two extra pH solves per call; fabm-planktom never
+reads it. pH, the carbonate species, the saturation states and pCO2 come from
+the first solve, which is unchanged.
+
+--- a/vars.f90
++++ b/vars.f90
+@@ -658,25 +658,9 @@
+         OmegaA(i) = SGLE(dOmegaA)
+         OmegaC(i) = SGLE(dOmegaC)
+ 
+-!       Compute Revelle factor numerically (derivative using centered-difference scheme)
+-        DO j=1,2
+-           minusplus = (-1)**j
+-           dx = 0.1 * 1e-6         ! Numerical tests found for DIC that optimal dx = 0.1 umol/kg (0.1e-6 mol/kg)
+-           dicdel(j) = tc + DBLE(minusplus)*dx/2.0d0
+-           CALL varsolver(dph, dpco2, dfco2, dco2, dhco3, dco3, dOmegaA, dOmegaC, &
+-                tempis90, s, ta, dicdel(j), pt, sit,                         &
+-                aBt(1), aSt(1), aFt(1),                                      &
+-                aK0(1), aK1(1), aK2(1), aKb(1), aKw(1), aKs(1), aKf(1),      &
+-                aKspc(1), aKspa(1), aK1p(1), aK2p(1), aK3p(1), aKsi(1),      & 
+-                Patmd, prb, drho, opGAS                        )
+-            pco2del(j) = dpco2
+-        END DO
+-       !Classic finite centered difference formula for derivative (2nd order accurate)
+-        Rf = (pco2del(2) - pco2del(1)) / (dicdel(2) - dicdel(1))       ! dpCO2/dDIC
+-       !Rf = (pco2del(2) - pco2del(1)) / (dx)                          ! dpCO2/dDIC (same as just above)
+-        Rf = Rf * tc / dpco2                                           ! R = (dpCO2/dDIC) * (DIC/pCO2)
+-
+-        BetaD(i) = SGLE(Rf)
++!       fabm-planktom: the Revelle factor is not computed. Its centred difference took
++!       two extra pH solves per call, and nothing in the model reads it.
++        BetaD(i) = 1.e20_rx
+ 
+      ELSE
+ 

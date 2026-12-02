@@ -43,6 +43,21 @@ execute_process(COMMAND ${M4_EXECUTABLE} -DUSE_PRECISION=2 ${MOCSY_DIR}/singledo
                 OUTPUT_FILE ${CMAKE_CURRENT_BINARY_DIR}/singledouble.f90
                 COMMAND_ERROR_IS_FATAL ANY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${MOCSY_DIR}/singledouble.m4)
+# vars.f90 compiles from a patched copy that skips the unused Revelle factor and
+# its two extra pH solves per call (see the patch header).
+find_program(PATCH_EXECUTABLE patch REQUIRED)
+set(MOCSY_VARS_PATCH ${CMAKE_CURRENT_SOURCE_DIR}/../extern/patches/mocsy-vars-skip-revelle.patch)
+set(MOCSY_VARS_TMP ${CMAKE_CURRENT_BINARY_DIR}/mocsy_vars_patched.tmp)
+file(REMOVE ${MOCSY_VARS_TMP})
+configure_file(${MOCSY_DIR}/vars.f90 ${MOCSY_VARS_TMP} COPYONLY)
+execute_process(COMMAND ${PATCH_EXECUTABLE} -s -t -i ${MOCSY_VARS_PATCH} ${MOCSY_VARS_TMP}
+                RESULT_VARIABLE MOCSY_PATCH_RESULT)
+if(NOT MOCSY_PATCH_RESULT EQUAL 0)
+  message(FATAL_ERROR "${MOCSY_VARS_PATCH} does not apply to ${MOCSY_DIR}/vars.f90")
+endif()
+# rewritten only when the patched text changes, so a reconfigure does not force a rebuild
+configure_file(${MOCSY_VARS_TMP} ${CMAKE_CURRENT_BINARY_DIR}/vars.f90 COPYONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${MOCSY_VARS_PATCH})
 set(MOCSY_SOURCES
     ${CMAKE_CURRENT_BINARY_DIR}/singledouble.f90
     ${MOCSY_DIR}/GSW/gsw_mod_kinds.f90
@@ -87,7 +102,7 @@ set(MOCSY_SOURCES
     ${MOCSY_DIR}/depth2press.f90
     ${MOCSY_DIR}/constants.f90
     ${MOCSY_DIR}/varsolver.f90
-    ${MOCSY_DIR}/vars.f90
+    ${CMAKE_CURRENT_BINARY_DIR}/vars.f90
     ${MOCSY_DIR}/derivauto.f90
     ${MOCSY_DIR}/derivnum.f90
     ${MOCSY_DIR}/errors.f90

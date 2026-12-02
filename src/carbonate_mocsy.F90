@@ -12,7 +12,9 @@
 ! Munhoven's (2013) bracketed SolveSAPHE, converts potential or conservative
 ! temperature to in situ, counts Si and P alkalinity, and is used here with
 ! constants valid down to 0 degC: Millero (2010) K1 and K2, Dickson and Riley
-! (1979) Kf and Lee et al. (2010) total boron.
+! (1979) Kf and Lee et al. (2010) total boron. mocsy's vars.f90 is compiled with
+! its Revelle factor removed (extern/patches/mocsy-vars-skip-revelle.patch), which
+! saves two pH solves per call; vars and flxco2 return it as 1e20.
 
 module uea_carbonate_mocsy
 
