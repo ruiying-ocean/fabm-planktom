@@ -51,7 +51,7 @@ The full configuration contains the original 43 pelagic state variables plus
 | `uea/caco3_dissolution_planktom` | Calcite and aragonite dissolution |
 | `uea/sediment_planktom` | Benthic pools and sediment remineralisation |
 | `uea/planktom_optics` | Two-band, PFT-resolved light attenuation |
-| `uea/turbocline` | Mixed-layer depth from vertical diffusivity |
+| `uea/turbocline` | Turbocline depth as NEMO's `zdfmxl`: top face of the first cell 0.2 degC from the surface cell |
 | `uea/dust` / `uea/river` | Optional external dust and river inputs |
 
 Each biological PFT owns its state and applies its own source-minus-sink
@@ -390,7 +390,7 @@ Fe conservation at the same tolerance as C/P/Si.
 This is not yet a line-for-line NEMO reproduction. Important differences
 include implicit rather than CFL-limited explicit particle sinking, aggregation
 turbulence from the mixed-layer depth where the host has no diffusivity (TMM;
-`rn_turbmin` below it), omitted sea-ice-enhanced crustacean
+`rn_turbmin` in cells below it, as PISCES `p4zbio`), omitted sea-ice-enhanced crustacean
 recruitment, and several deliberate element-conservation corrections. Remaining `bgcnul` parity work includes
 same-step surface inputs and joint bacterial/chemical Fe priorities. These
 should be treated as science-parity work, separate from the completed

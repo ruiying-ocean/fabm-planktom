@@ -63,7 +63,7 @@ contains
          'DOC->GOC aggregation rate')
 
       ! NEMO scales the turbulent terms by min(avt/5e-4, 1) (bgcsnk.F90:125-149). TMM has no
-      ! diffusivity, so the mixed-layer depth stands in for it there.
+      ! diffusivity, so the turbocline depth stands in for it there, as in PISCES (p4zbio).
       call self%register_dependency(self%id_avt, type_interior_standard_variable( &
          name='vertical_tracer_diffusivity', units='m2 s-1'), required=.false.)
       call self%register_dependency(self%id_mld, mixed_layer_thickness_defined_by_vertical_tracer_diffusivity, &
@@ -118,7 +118,8 @@ contains
          elseif (_AVAILABLE_HORIZONTAL_(self%id_mld)) then
             _GET_SURFACE_(self%id_mld, mld)
             _GET_(self%id_depth, depth)
-            turbf = merge(1.0_rk, self%rn_turbmin, depth <= mld)
+            ! uea/turbocline puts mld on a cell face: a cell is above it when its centre is
+            turbf = merge(1.0_rk, self%rn_turbmin, depth < mld)
          else
             turbf = self%rn_turbf
          end if

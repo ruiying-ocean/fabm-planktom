@@ -1,6 +1,7 @@
 #include "fabm_driver.h"
 
-! Based on NEMO's OCE/ZDF/zdfmxl.F90 and the FABM-PISCES turbocline module.
+! Turbocline depth as NEMO 5.0.2 OCE/ZDF/zdfmxl.F90 (zdf_mxl_turb) defines it, with a
+! temperature criterion in place of the diffusivity one.
 
 module uea_planktom_turbocline
 
@@ -13,7 +14,7 @@ module uea_planktom_turbocline
 
    type, extends(type_base_model), public :: type_uea_planktom_turbocline
       type (type_surface_diagnostic_variable_id) :: id_hmld
-      type (type_dependency_id)                  :: id_gdept_n, id_temp
+      type (type_dependency_id)                  :: id_gdept_n, id_e3t, id_temp
       type (type_bottom_dependency_id)           :: id_bdepth
       real(rk) :: dt_c, minh
    contains
@@ -36,11 +37,14 @@ contains
       ! diffusivity *after* the FABM column routines run, so the dependency
       ! always returns stale/zero values and the diagnostic collapsed to ~minh.
       call self%get_parameter(self%dt_c, 'dt_c', 'degC', 'temperature offset from surface defining MLD', default=0.2_rk)
-      call self%get_parameter(self%minh, 'minh', 'm', 'minimum MLD thickness', default=10._rk)
+      call self%get_parameter(self%minh, 'minh', 'm', &
+         'reference depth: the turbocline is no shallower than the first cell face below it (NEMO nlb10)', &
+         default=10._rk)
 
       call self%register_diagnostic_variable(self%id_hmld, 'hmld', 'm', 'turbocline depth', &
          standard_variable=mixed_layer_thickness_defined_by_vertical_tracer_diffusivity, source=source_do_column)
       call self%register_dependency(self%id_gdept_n, standard_variables%depth)
+      call self%register_dependency(self%id_e3t, standard_variables%cell_thickness)
       call self%register_dependency(self%id_bdepth, standard_variables%bottom_depth)
       call self%register_dependency(self%id_temp, standard_variables%temperature)
    end subroutine initialize
@@ -49,12 +53,16 @@ contains
       class (type_uea_planktom_turbocline), intent(in) :: self
       _DECLARE_ARGUMENTS_DO_COLUMN_
 
-      real(rk) :: temp, gdept_n, h, t_surf
+      real(rk) :: temp, gdept_n, e3t, h, t_surf, top
       logical  :: first, found
 
-      ! Walk downward from surface; record T_surf on the first iteration, then
-      ! find the first deeper cell with |T - T_surf| > dt_c (and depth > minh).
-      ! If no such cell exists (column uniformly mixed), MLD = full bottom depth.
+      ! NEMO puts hmld on the top face of the shallowest level at or below the first face
+      ! deeper than ~10 m (nlb10) whose diffusivity is under avt_c, and on the bottom when
+      ! there is none. Here a cell is under the turbocline when its temperature differs from
+      ! the surface cell's by more than dt_c. hmld thus always lies on a cell face, so a cell
+      ! is above it exactly when its centre is (NEMO p4zbio: gdepw(jk+1) <= hmld). The face
+      ! tolerance is a tenth of the cell, where NEMO takes a tenth of the thinnest layer.
+      ! This module used to return the centre of that cell, which counted it as mixed.
       _GET_BOTTOM_(self%id_bdepth, h)
       first = .true.
       found = .false.
@@ -62,12 +70,14 @@ contains
       _DOWNWARD_LOOP_BEGIN_
          _GET_(self%id_temp, temp)
          _GET_(self%id_gdept_n, gdept_n)
+         _GET_(self%id_e3t, e3t)
          if (first) then
             t_surf = temp
             first  = .false.
          else if (.not. found) then
-            if (abs(temp - t_surf) > self%dt_c .and. gdept_n > self%minh) then
-               h     = gdept_n
+            top = gdept_n - 0.5_rk * e3t
+            if (top > self%minh - 0.1_rk * e3t .and. abs(temp - t_surf) > self%dt_c) then
+               h     = top
                found = .true.
             end if
          end if
