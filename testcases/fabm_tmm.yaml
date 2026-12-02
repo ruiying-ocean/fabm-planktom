@@ -1,6 +1,10 @@
 instances:
   dust:
     model: uea/dust
+  daylight:
+    model: uea/daylight
+    parameters:
+      year_days: 360.0
   turbocline:
     model: uea/turbocline
   optics:

@@ -52,6 +52,7 @@ The full configuration contains the original 43 pelagic state variables plus
 | `uea/sediment_planktom` | Benthic pools and sediment remineralisation |
 | `uea/planktom_optics` | Two-band, PFT-resolved light attenuation |
 | `uea/turbocline` | Turbocline depth as NEMO's `zdfmxl`: top face of the first cell 0.2 degC from the surface cell |
+| `uea/daylight` | Day length and the light over a day, for hosts whose shortwave is a 24-h mean (see Daily-mean light) |
 | `uea/dust` / `uea/river` | Optional external dust and river inputs |
 
 Each biological PFT owns its state and applies its own source-minus-sink
@@ -176,6 +177,21 @@ python tools/generate_configs.py --check
 The namelist also contains controls for DMS, N2O, C14, foraminifera,
 host-side diagnostics and sedimentary Fe release that
 are outside the currently implemented FABM model set.
+
+## Daily-mean light
+
+The TMM, like NEMO PlankTOM with `ln_dm2dc` off, supplies shortwave as a 24-h
+mean, and the saturating light response applied to that mean overstates growth
+wherever light saturates. Configurations for such hosts add the
+`testcases/config/daily_mean_light.yaml` overlay, which adds a `uea/daylight`
+instance. It spreads the daily mean over the day as NEMO `sbcdcy` does, in
+proportion to the cosine of the solar zenith angle, and every phytoplankton
+instance then takes growth and chlorophyll synthesis as their daily means
+(10-point quadrature gathered at dawn and dusk). Set `year_days` to the host's
+year length; the TMM overlay sets 360. Leave the overlay out where the host
+resolves the diurnal cycle (GOTM computing shortwave from the sun's position,
+hourly forcing, NEMO with `ln_dm2dc`), or the day would be counted twice.
+Without a `uea/daylight` instance phytoplankton use `par` as it is.
 
 ## Burial of river and dust inputs
 

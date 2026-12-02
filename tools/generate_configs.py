@@ -16,11 +16,11 @@ TESTCASES = ROOT / "testcases"
 OVERLAYS = TESTCASES / "config"
 SPECS = {
     "fabm.yaml": ("full.yaml",),
-    "fabm_tmm.yaml": ("full.yaml", "tmm.yaml"),
-    "fabm_tmm_uvic.yaml": ("full.yaml", "tmm.yaml", "uvic.yaml"),
-    "fabm_tmm_noriver.yaml": ("full.yaml", "tmm.yaml", "uvic.yaml", "noriver.yaml"),
-    "fabm_tmm_closed.yaml": ("full.yaml", "tmm.yaml", "uvic.yaml", "noriver.yaml", "closed.yaml"),
-    "fabm_tmm_tom6_legacy.yaml": ("full.yaml", "tmm.yaml", "tom6_legacy.yaml"),
+    "fabm_tmm.yaml": ("full.yaml", "daily_mean_light.yaml", "tmm.yaml"),
+    "fabm_tmm_uvic.yaml": ("full.yaml", "daily_mean_light.yaml", "tmm.yaml", "uvic.yaml"),
+    "fabm_tmm_noriver.yaml": ("full.yaml", "daily_mean_light.yaml", "tmm.yaml", "uvic.yaml", "noriver.yaml"),
+    "fabm_tmm_closed.yaml": ("full.yaml", "daily_mean_light.yaml", "tmm.yaml", "uvic.yaml", "noriver.yaml", "closed.yaml"),
+    "fabm_tmm_tom6_legacy.yaml": ("full.yaml", "daily_mean_light.yaml", "tmm.yaml", "tom6_legacy.yaml"),
 }
 
 

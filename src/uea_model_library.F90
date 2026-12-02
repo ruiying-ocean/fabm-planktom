@@ -6,6 +6,7 @@ module uea_model_library
    use uea_planktom_optics
    use uea_planktom_river
    use uea_planktom_turbocline
+   use uea_daylight
    use uea_pom
    use uea_iron_planktom
    use uea_carbonate_planktom
@@ -44,6 +45,7 @@ contains
          case ('planktom_optics', 'optics'); allocate(type_uea_planktom_optics::model)
          case ('planktom_river', 'river'); allocate(type_uea_planktom_river::model)
          case ('planktom_turbocline', 'turbocline'); allocate(type_uea_planktom_turbocline::model)
+         case ('daylight'); allocate(type_uea_daylight::model)
          case ('pom'); allocate(type_uea_pom::model)
          case ('iron_planktom'); allocate(type_uea_iron_planktom::model)
          case ('carbonate_planktom');        allocate(type_uea_carbonate_planktom::model)

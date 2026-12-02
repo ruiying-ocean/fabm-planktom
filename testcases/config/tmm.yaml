@@ -7,3 +7,6 @@ instances:
     parameters:
       # uea/dust supplies atmospheric Fe (rn_fersol); the namelist has no constant source
       iron_source: 0.0
+  daylight:
+    parameters:
+      year_days: 360.0   # both prepared circulations (UVic, MITgcm 2.8) have 360-day years

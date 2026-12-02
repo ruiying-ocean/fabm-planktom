@@ -1,0 +1,9 @@
+# For hosts whose shortwave is a 24-h mean (the TMM; fabmos with daily or monthly forcing).
+# Phytoplankton then average growth and chlorophyll synthesis over a day whose light follows
+# the cosine of the solar zenith angle, as NEMO sbcdcy (ln_dm2dc) spreads daily-mean shortwave.
+# Leave it out where the host resolves the diurnal cycle, or the day is counted twice.
+instances:
+  daylight:
+    model: uea/daylight
+    parameters:
+      year_days: 365.0   # the host's calendar sets the solar declination

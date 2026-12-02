@@ -39,6 +39,13 @@
 ! computed and applied by zooplankton instances through state dependencies.
 ! nitrfac is computed locally from OXY using the same formula as the other
 ! biological submodels.
+!
+! Daily-mean light: when a uea/daylight instance is present (hosts whose
+! shortwave is a 24-h mean), growth and chlorophyll synthesis are the daily means
+! of their values at each moment of a day whose light follows the cosine of the
+! solar zenith angle (NEMO sbcdcy, ln_dm2dc). Applying the saturating light
+! response to the 24-h mean instead overstates growth wherever light saturates
+! (up to 1/day fraction). Without uea/daylight, par is taken as it is.
 
 module uea_phytoplankton
 
@@ -47,7 +54,8 @@ module uea_phytoplankton
    use uea_shared, only: total_chlorophyll, total_phyto_carbon, &
                          total_po4_nonproduction_tendency, total_din_nonproduction_tendency, &
                          total_iron_nonproduction_tendency, &
-                         redfield_nc, redfield_pc, rato2c, alknut, rday, rtrn
+                         redfield_nc, redfield_pc, rato2c, alknut, rday, rtrn, &
+                         ndiurnal, diurnal_w, daylight_fraction, daylight_relative_light
 
    implicit none
 
@@ -58,6 +66,7 @@ module uea_phytoplankton
       type (type_state_variable_id) :: id_din, id_po4, id_sil, id_fer, id_doc, id_dic, id_tal, id_oxy
       type (type_state_variable_id) :: id_dsi, id_cal
       type (type_dependency_id)     :: id_temp, id_par
+      type (type_surface_dependency_id) :: id_dayfrac, id_light(ndiurnal)
       type (type_diagnostic_variable_id) :: id_diag_growth_c, id_diag_resp_c, id_diag_xlim
       type (type_diagnostic_variable_id) :: id_diag_growth_fe, id_diag_growth_chl
       type (type_diagnostic_variable_id) :: id_diag_docphy, id_diag_fix_from_din
@@ -92,6 +101,8 @@ contains
    subroutine initialize(self, configunit)
       class (type_uea_phytoplankton), intent(inout), target :: self
       integer,                        intent(in)            :: configunit
+
+      integer :: i
 
       call self%register_implemented_routines((/source_do/))
 
@@ -242,6 +253,11 @@ contains
       call self%register_dependency(self%id_temp, standard_variables%temperature, required=.false.)
       call self%register_dependency(self%id_par, 'par', 'W m-2', &
          'photosynthetically active radiation (typically uea/planktom_optics etot)', required=.false.)
+      ! from uea/daylight, if the configuration has one
+      call self%register_dependency(self%id_dayfrac, daylight_fraction, required=.false.)
+      do i = 1, ndiurnal
+         call self%register_dependency(self%id_light(i), daylight_relative_light(i), required=.false.)
+      end do
 
       ! Diagnostics
       call self%register_diagnostic_variable(self%id_diag_growth_c,   'growth_c',   'mol C L-1 d-1',  'gross carbon fixation rate')
@@ -292,6 +308,8 @@ contains
       real(rk) :: nitrfac, aerobic_frac, denitr_rate
       real(rk) :: prcaca, loscal_resp, discal
       real(rk) :: dy_din, dy_po4, dy_fer, dy_dic, dy_oxy, dy_tal
+      real(rk) :: dayfrac, sday(ndiurnal), xnode, xsum, chlsum
+      integer  :: i
 
       real(rk), parameter :: pi = 3.141592653589793_rk
 
@@ -368,9 +386,28 @@ contains
          pcmax  = self%rn_mumpft * (1.0_rk + self%rn_resphy)
          pctnut = pcmax * xlimpft * tgf
          perfrm = self%rn_alpphy * quota_chl * 4.6_rk * par * rday
-         xlim8  = 1.0_rk - exp(-perfrm / (pctnut + rtrn))
-         pcphot = pctnut * xlim8
-         rhochl = self%rn_thmphy * pcphot / (perfrm + rtrn)
+         if (_AVAILABLE_HORIZONTAL_(self%id_dayfrac)) then
+            ! Daily means over the day's light, sday times par at each node: the light factor,
+            ! and chlorophyll synthesis rhochl*pcphot = thmphy*pcphot**2/perfrm (Geider).
+            _GET_SURFACE_(self%id_dayfrac, dayfrac)
+            do i = 1, ndiurnal
+               _GET_SURFACE_(self%id_light(i), sday(i))
+            end do
+            xsum   = 0.0_rk
+            chlsum = 0.0_rk
+            do i = 1, ndiurnal
+               xnode  = 1.0_rk - exp(-perfrm * sday(i) / (pctnut + rtrn))
+               xsum   = xsum + diurnal_w(i) * xnode
+               chlsum = chlsum + diurnal_w(i) * xnode * xnode / (perfrm * sday(i) + rtrn)
+            end do
+            xlim8  = dayfrac * xsum
+            pcphot = pctnut * xlim8
+            rhochl = self%rn_thmphy * pctnut * chlsum / (xsum + rtrn)
+         else
+            xlim8  = 1.0_rk - exp(-perfrm / (pctnut + rtrn))
+            pcphot = pctnut * xlim8
+            rhochl = self%rn_thmphy * pcphot / (perfrm + rtrn)
+         end if
 
          growth_c   = pcphot * c
          growth_fe  = self%rn_mumpft * (1.0_rk + self%rn_resphy) * xlim1 &

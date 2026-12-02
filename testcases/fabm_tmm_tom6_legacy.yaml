@@ -6,6 +6,10 @@ instances:
       rn_fersub: 0.0
       rn_silsol: 0.075
       rn_psol: 0.0
+  daylight:
+    model: uea/daylight
+    parameters:
+      year_days: 360.0
   turbocline:
     model: uea/turbocline
   optics:

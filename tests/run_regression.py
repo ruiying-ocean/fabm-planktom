@@ -1335,6 +1335,66 @@ def check_eppley_q10(library: Path) -> None:
     print("PASS eppley_t_scale gives PRO grazing, bacterial uptake and sediment remineralisation a Q10 of 2")
 
 
+def check_daylight(library: Path) -> None:
+    """With a uea/daylight instance, phytoplankton growth and chlorophyll synthesis are daily means over
+    NEMO sbcdcy's cos-zenith day. The reference recovers r = perfrm/pctnut from the run without it
+    and integrates with scipy."""
+    from scipy.integrate import quad
+    from scipy.optimize import brentq
+
+    with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
+        config = yaml.safe_load(stream)
+    thmphy = float(config["instances"]["dia"]["parameters"]["rn_thmphy"])
+
+    def rates(diurnal, latitude=50.0, yday=0.0):
+        cfg = copy.deepcopy(config)
+        if diurnal:
+            cfg["instances"] = {"daylight": {"model": "uea/daylight", "parameters": {"year_days": 360.0}},
+                                **cfg["instances"]}
+        model = pyfabm.Model(cfg, libname=str(library))
+        if diurnal:
+            model.dependencies["number_of_days_since_start_of_the_year"].value = yday
+        names = ["dia/growth_c", "dia/growth_chl"] + (["daylight/day_fraction"] if diurnal else [])
+        found = [model.findDiagnosticVariable(name) for name in names]
+        for variable in found:
+            variable.save = True
+        configure(model)
+        if diurnal:
+            model.dependencies["latitude"].value = latitude
+        model.getRates(0.0)
+        return [float(variable.value) for variable in found]
+
+    def day(latitude, yday):
+        dec = math.radians(-23.5) * math.cos(2 * math.pi * (math.floor(yday) + 12) / 360.0)
+        a = math.sin(math.radians(latitude)) * math.sin(dec)
+        b = math.cos(math.radians(latitude)) * math.cos(dec)
+        h = math.pi if a >= b else 0.0 if a <= -b else math.acos(-a / b)
+        return a, b, h, (a * h + b * math.sin(h)) / math.pi
+
+    growth_off, chl_off = rates(False)
+    r = brentq(lambda x: -math.expm1(-x) / x - chl_off / growth_off / thmphy, 1e-9, 1e3)
+    capacity = growth_off / -math.expm1(-r)              # pctnut * c
+    if not 0.2 < r < 50:
+        raise AssertionError(f"the diurnal test needs moderate light saturation, r = {r}")
+    for latitude, yday in ((50.0, 171.0), (0.0, 80.0), (80.0, 171.0), (80.0, 351.0)):
+        a, b, h, mean = day(latitude, yday)
+        growth_on, chl_on, dayfrac = rates(True, latitude, yday)
+        if not math.isclose(dayfrac, h / math.pi, rel_tol=1e-12, abs_tol=1e-15):
+            raise AssertionError(f"day fraction at {latitude} N day {yday}: {dayfrac}, expected {h / math.pi}")
+        if h == 0.0:
+            if growth_on != 0.0 or chl_on != 0.0:
+                raise AssertionError(f"polar night {latitude} N day {yday}: growth {growth_on}, chl {chl_on}")
+            continue
+        light = lambda x: (a + b * math.cos(x)) / mean
+        xday = quad(lambda x: -math.expm1(-r * light(x)), 0.0, h, limit=200)[0]
+        chlday = quad(lambda x: math.expm1(-r * light(x)) ** 2 / (r * light(x)), 0.0, h, limit=200)[0]
+        expected = (capacity * xday / math.pi, thmphy * chlday / xday)
+        for label, value, ref in (("growth", growth_on, expected[0]), ("chl:growth", chl_on / growth_on, expected[1])):
+            if not math.isclose(value, ref, rel_tol=2.0e-3):
+                raise AssertionError(f"{label} at {latitude} N day {yday}: {value:.6g}, expected {ref:.6g}")
+    print(f"PASS uea/daylight: phytoplankton growth is the daily mean over NEMO's cos-zenith day (r = {r:.2f}, polar night zero)")
+
+
 def check_rematt_separated(library: Path) -> None:
     """rn_rematt > 0: particles are remineralised by free-living bacteria (no floor) plus an attached term
     rn_rematt*tgf*o2fac*Q10-factor*X, first order and without food saturation."""
@@ -1966,6 +2026,7 @@ def main() -> int:
     check_aggregation_turbulence(library)
     check_rembac_q10(library)
     check_eppley_q10(library)
+    check_daylight(library)
     check_rematt_separated(library)
     check_macrozoo_split(library)
     check_macrozoo_own_biomass(library)

@@ -20,6 +20,7 @@ module uea_shared
              total_po4_nonproduction_tendency, total_din_nonproduction_tendency, &
              total_iron_nonproduction_tendency, &
              mixed_layer_thickness_defined_by_vertical_tracer_diffusivity
+   public :: ndiurnal, diurnal_y, diurnal_w, daylight_fraction, daylight_relative_light
 
    ! Compact index layout used only by the legacy numerical kernels below the
    ! FABM submodels. State ownership and community size no longer depend on it.
@@ -77,5 +78,34 @@ module uea_shared
 
    type (type_surface_standard_variable), parameter :: mixed_layer_thickness_defined_by_vertical_tracer_diffusivity = &
       type_surface_standard_variable(name='mixed_layer_thickness_defined_by_vertical_tracer_diffusivity', units='m')
+
+   ! Daily-mean light (uea/daylight -> phytoplankton). Gauss-Legendre in u on (0,1), 10 nodes,
+   ! mapped to the half day (noon to sunset) as h/H = 1 - (1-u)**3, so the nodes gather at dawn
+   ! and dusk where light-limited growth and chlorophyll synthesis change fastest. The weights sum
+   ! to 1. Against a fine integral: light factor within 2e-4, chlorophyll synthesis within 1e-2.
+   integer,  parameter :: ndiurnal = 10
+   real(rk), parameter :: diurnal_y(ndiurnal) = (/ &
+      3.86317760640314534e-2_rk, 1.89056142716069076e-1_rk, 4.07920693313997385e-1_rk, &
+      6.31864222295284494e-1_rk, 8.10448336247225676e-1_rk, 9.22928987147361157e-1_rk, &
+      9.77262101965381325e-1_rk, 9.95881285563802510e-1_rk, 9.99692885993470393e-1_rk, &
+      9.99997779219692018e-1_rk /)
+   real(rk), parameter :: diurnal_w(ndiurnal) = (/ &
+      9.74145091565442184e-2_rk, 1.94947778806493277e-1_rk, 2.31718046755330698e-1_rk, &
+      2.07465532948918313e-1_rk, 1.46274766281882712e-1_rk, 8.02808058706808714e-2_rk, &
+      3.24170990370501177e-2_rk, 8.44399028955004384e-3_rk, 1.02044792787514245e-3_rk, &
+      1.70229256741167286e-5_rk /)
+   type (type_surface_standard_variable), parameter :: daylight_fraction = &
+      type_surface_standard_variable(name='uea_daylight_day_fraction', units='1')
+   type (type_surface_standard_variable), parameter :: daylight_relative_light(ndiurnal) = (/ &
+      type_surface_standard_variable(name='uea_daylight_relative_light_01', units='1'),&
+      type_surface_standard_variable(name='uea_daylight_relative_light_02', units='1'),&
+      type_surface_standard_variable(name='uea_daylight_relative_light_03', units='1'),&
+      type_surface_standard_variable(name='uea_daylight_relative_light_04', units='1'),&
+      type_surface_standard_variable(name='uea_daylight_relative_light_05', units='1'),&
+      type_surface_standard_variable(name='uea_daylight_relative_light_06', units='1'),&
+      type_surface_standard_variable(name='uea_daylight_relative_light_07', units='1'),&
+      type_surface_standard_variable(name='uea_daylight_relative_light_08', units='1'),&
+      type_surface_standard_variable(name='uea_daylight_relative_light_09', units='1'),&
+      type_surface_standard_variable(name='uea_daylight_relative_light_10', units='1') /)
 
 end module uea_shared
