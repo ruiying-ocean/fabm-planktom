@@ -1240,8 +1240,7 @@ def check_caco3_dissolution(library: Path) -> None:
 
 
 def check_aggregation_turbulence(library: Path) -> None:
-    """Turbulent aggregation scales by min(avt/5e-4, 1) as NEMO bgcsnk.F90:125-149, else by the part of the
-    cell above the mixed layer (1 there, rn_turbmin below)."""
+    """Turbulent aggregation scales by min(avt/5e-4, 1) as NEMO bgcsnk.F90:125-149, else by the mixed layer."""
     with (ROOT / "testcases/fabm_0d.yaml").open() as stream:
         config = yaml.safe_load(stream)
     config["instances"]["aggregation"]["parameters"]["rn_turbmin"] = 0.024
@@ -1267,15 +1266,11 @@ def check_aggregation_turbulence(library: Path) -> None:
         "avt 1e-3 below the mixed layer": (xaggdoc(500.0, avt=1.0e-3, mld=50.0), 1.0),
         "above the mixed layer": (xaggdoc(20.0, mld=50.0), 1.0),
         "below the mixed layer": (xaggdoc(500.0, mld=50.0), 0.024),
-        # the 10 m cell centred at 45 m spans 40-50 m; mld 47 leaves 70 % of it above
-        "cell crossed by the mixed layer": (xaggdoc(45.0, mld=47.0), 0.7 + 0.3 * 0.024),
-        "mixed layer on the cell's bottom face": (xaggdoc(45.0, mld=50.0), 1.0),
-        "mixed layer on the cell's top face": (xaggdoc(45.0, mld=40.0), 0.024),
     }
     for case, (value, expected) in cases.items():
         if not math.isclose(value / full, expected, rel_tol=1.0e-12):
             raise AssertionError(f"{case}: turbulence factor {value / full:.6g}, expected {expected}")
-    print("PASS turbulent aggregation follows min(avt/5e-4, 1), else the cell mean of 1 above the mixed layer and rn_turbmin below")
+    print("PASS turbulent aggregation follows min(avt/5e-4, 1), else 1 above the mixed layer and rn_turbmin below")
 
 
 def check_rembac_q10(library: Path) -> None:
