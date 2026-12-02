@@ -82,7 +82,7 @@ module uea_phytoplankton
       real(rk) :: eppley_bp
       real(rk) :: rn_kmnphy, rn_kmpphy, rn_kmfphy, rn_rhfphy
       real(rk) :: rn_qmaphy, rn_qmiphy, rn_qopphy
-      real(rk) :: rn_mumpft, rn_resphy, rn_docphy, rn_domphy
+      real(rk) :: rn_mumpft, rn_resphy, rn_docphy, rn_domphy, rn_gramin
       real(rk) :: rn_alpphy, rn_thmphy
       real(rk) :: rn_denno3
       ! diatom-only
@@ -148,6 +148,8 @@ contains
          'maximum specific growth rate', default=1.27_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_resphy, 'rn_resphy', '', &
          'respiration fraction', default=0.15_rk, minimum=0.0_rk)
+      call self%get_parameter(self%rn_gramin, 'rn_gramin', 'mol C L-1', &
+         'biomass below which there is no respiration', default=1.0e-10_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_docphy, 'rn_docphy', '', &
          'baseline DOC exudation fraction', default=0.05_rk, minimum=0.0_rk)
       call self%get_parameter(self%rn_domphy, 'rn_domphy', '', &
@@ -415,7 +417,8 @@ contains
          growth_chl = rhochl * growth_c
          docpro     = self%rn_docphy + (1.0_rk - xlimpft) * self%rn_domphy
          docphy     = growth_c * docpro
-         resphy_c   = self%rn_resphy * self%rn_mumpft * tgf * c
+         ! NEMO bgclos.F90 respires only the biomass above rn_gramin, which protects rare PFTs from extinction
+         resphy_c   = self%rn_resphy * self%rn_mumpft * tgf * max(c - self%rn_gramin, 0.0_rk)
          resphy_fe  = resphy_c * fe / (c + rtrn)
          resphy_chl = resphy_c * ch / (c + rtrn)
 
