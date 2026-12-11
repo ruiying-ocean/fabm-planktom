@@ -175,16 +175,29 @@ are outside the currently implemented FABM model set.
 
 The TMM, like NEMO PlankTOM with `ln_dm2dc` off, supplies shortwave as a 24-h
 mean, and the saturating light response applied to that mean overstates growth
-wherever light saturates. Configurations for such hosts add the
-`testcases/config/daily_mean_light.yaml` overlay, which adds a `uea/daylight`
-instance. It spreads the daily mean over the day as NEMO `sbcdcy` does, in
+wherever light saturates. The `testcases/config/daily_mean_light.yaml`
+overlay corrects for this by adding a `uea/daylight` instance. It is off in
+every generated configuration, to match NEMO PlankTOM, and must be added to
+opt in. It spreads the daily mean over the day as NEMO `sbcdcy` does, in
 proportion to the cosine of the solar zenith angle, and every phytoplankton
 instance then takes growth and chlorophyll synthesis as their daily means
 (10-point quadrature gathered at dawn and dusk). Set `year_days` to the host's
-year length; the TMM overlay sets 360. Leave the overlay out where the host
+year length: 360 for the TMM's prepared circulations. Leave the overlay out where the host
 resolves the diurnal cycle (GOTM computing shortwave from the sun's position,
 hourly forcing, NEMO with `ln_dm2dc`), or the day would be counted twice.
 Without a `uea/daylight` instance phytoplankton use `par` as it is.
+
+## NEMO 5 PISCES aggregation (optional)
+
+`uea/aggregation_planktom` defaults to NEMO PlankTOM's `bgcsnk.F90` scheme,
+where all DOC can aggregate and every DOC term needs turbulence. NEMO 5.0.2
+PISCES (`p4zagg.F90`) lets only a colloidal part of DOC aggregate
+(`rn_hmwdoc`, 0.3) and adds DOC aggregation by Brownian motion and
+differential settling (`rn_ag8doc` to `rn_ag11doc`). These terms default to
+off, so existing configurations are unchanged. Applied last over any
+configuration, the `testcases/config/aggregation_nemo5.yaml` overlay sets all
+of `p4zagg`'s constants, together with `p4zbio`'s factor of 0.01 below the
+turbocline. That file also maps each parameter to its `p4zagg` term.
 
 ## Burial of river and dust inputs
 
