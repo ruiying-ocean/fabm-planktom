@@ -10,6 +10,7 @@ testcases/complexity_*/
 testcases/baseline_*.npz
 testcases/**/output.nc
 testcases/**/run.log
+testcases/**/restart.nc
 testcases/**/*.bak
 .DS_Store
 docs/superpowers/

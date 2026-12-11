@@ -1,0 +1,550 @@
+instances:
+  turbocline:
+    model: uea/turbocline
+  optics:
+    model: uea/planktom_optics
+  ice:
+    model: surface_constant
+    parameters:
+      standard_name: ice_area_fraction
+      value: 0.0
+  atmospheric_co2:
+    model: surface_constant
+    parameters:
+      standard_name: mole_fraction_of_carbon_dioxide_in_air
+      value: 278.0
+  tal:
+    model: uea/tracer
+    parameters:
+      has_alkalinity: true
+    initialization:
+      tal: 0.0024
+  oxy:
+    model: uea/tracer
+    parameters:
+      has_oxygen: true
+    initialization:
+      oxy: 0.0002
+  dic:
+    model: uea/tracer
+    parameters:
+      has_carbon: true
+      is_dic: true
+    initialization:
+      c: 0.0023
+  din:
+    model: uea/tracer
+    parameters:
+      has_nitrogen: true
+    initialization:
+      n: 5.0e-06
+  sil:
+    model: uea/tracer
+    parameters:
+      has_silicon: true
+    initialization:
+      si: 5.0e-06
+  po4:
+    model: uea/tracer
+    parameters:
+      has_phosphorus: true
+    initialization:
+      p: 4.0e-07
+  fer:
+    model: uea/tracer
+    parameters:
+      has_iron: true
+    initialization:
+      fe: 5.0e-10
+  doc:
+    model: uea/tracer
+    parameters:
+      has_carbon: true
+      has_nitrogen: true
+      has_phosphorus: true
+    initialization:
+      c: 3.0e-06
+  dia:
+    model: uea/phytoplankton
+    parameters:
+      diatom: true
+      default_temperature: 14.0
+      default_par: 35.0
+      rn_mumpft: 1.67
+      rn_kmnphy: 2.0e-07
+      rn_kmpphy: 4.918032786885246e-10
+      rn_kmfphy: 1.0e-08
+      rn_rhfphy: 29.0
+      rn_qmaphy: 2.0e-05
+      rn_qmiphy: 4.0e-06
+      rn_qopphy: 8.6e-06
+      rn_alpphy: 1.0e-06
+      rn_thmphy: 0.6
+      rn_resphy: 0.12
+      rn_docphy: 0.05
+      rn_domphy: 0.45
+      rn_mutpft: 24.6
+      rn_mudpft: 26.1
+      rn_denno3: 1.0e-05
+      rn_bsidia: 0.13
+      rn_sildia: 2.0e-06
+      rn_ferbsi: 1.0
+      rn_silbsi: 4.0
+      rn_kmsbsi: 0.0001
+    initialization:
+      c: 5.0e-08
+      fe: 4.3e-13
+      ch: 3.0e-08
+      si: 6.5e-09
+    coupling:
+      par: optics/etot
+  mix:
+    model: uea/phytoplankton
+    parameters:
+      default_temperature: 14.0
+      default_par: 35.0
+      rn_mumpft: 1.27
+      rn_kmnphy: 2.0e-07
+      rn_kmpphy: 9.836065573770492e-10
+      rn_kmfphy: 1.0e-08
+      rn_rhfphy: 29.0
+      rn_qmaphy: 2.0e-05
+      rn_qmiphy: 4.0e-06
+      rn_qopphy: 8.6e-06
+      rn_alpphy: 1.0e-06
+      rn_thmphy: 0.45
+      rn_resphy: 0.15
+      rn_docphy: 0.05
+      rn_domphy: 0.45
+      rn_mutpft: 24.2
+      rn_mudpft: 16.9
+      rn_denno3: 1.0e-05
+    initialization:
+      c: 5.0e-08
+      fe: 4.3e-13
+      ch: 2.25e-08
+    coupling:
+      par: optics/etot
+  coc:
+    model: uea/phytoplankton
+    parameters:
+      calcify: true
+      default_temperature: 14.0
+      default_par: 35.0
+      rn_mumpft: 1.27
+      rn_kmnphy: 2.0e-07
+      rn_kmpphy: 7.377049180327869e-10
+      rn_kmfphy: 5.0e-09
+      rn_rhfphy: 29.0
+      rn_qmaphy: 2.0e-05
+      rn_qmiphy: 4.0e-06
+      rn_qopphy: 8.6e-06
+      rn_alpphy: 1.0e-06
+      rn_thmphy: 0.35
+      rn_resphy: 0.15
+      rn_docphy: 0.05
+      rn_domphy: 0.45
+      rn_mutpft: 20.3
+      rn_mudpft: 10.7
+      rn_denno3: 1.0e-05
+      rn_coccal: 1.0
+      rn_discal: 0.75
+    initialization:
+      c: 5.0e-08
+      fe: 4.3e-13
+      ch: 1.75e-08
+    coupling:
+      par: optics/etot
+  pic:
+    model: uea/phytoplankton
+    parameters:
+      default_temperature: 14.0
+      default_par: 35.0
+      rn_mumpft: 1.43
+      rn_kmnphy: 1.5e-07
+      rn_kmpphy: 4.918032786885246e-10
+      rn_kmfphy: 5.0e-09
+      rn_rhfphy: 29.0
+      rn_qmaphy: 2.0e-05
+      rn_qmiphy: 4.0e-06
+      rn_qopphy: 8.6e-06
+      rn_alpphy: 1.0e-06
+      rn_thmphy: 0.2
+      rn_resphy: 0.15
+      rn_docphy: 0.05
+      rn_domphy: 0.45
+      rn_mutpft: 27.7
+      rn_mudpft: 23.2
+      rn_denno3: 1.0e-05
+    initialization:
+      c: 5.0e-08
+      fe: 4.3e-13
+      ch: 1.0e-08
+    coupling:
+      par: optics/etot
+  pha:
+    model: uea/phytoplankton
+    parameters:
+      default_temperature: 14.0
+      default_par: 35.0
+      rn_mumpft: 1.81
+      rn_kmnphy: 2.0e-07
+      rn_kmpphy: 3.278688524590164e-09
+      rn_kmfphy: 1.5e-08
+      rn_rhfphy: 29.0
+      rn_qmaphy: 2.0e-05
+      rn_qmiphy: 4.0e-06
+      rn_qopphy: 8.6e-06
+      rn_alpphy: 1.0e-06
+      rn_thmphy: 0.6
+      rn_resphy: 0.15
+      rn_docphy: 0.05
+      rn_domphy: 0.45
+      rn_mutpft: 15.0
+      rn_mudpft: 20.0
+      rn_denno3: 1.0e-05
+    initialization:
+      c: 5.0e-08
+      fe: 4.3e-13
+      ch: 3.0e-08
+    coupling:
+      par: optics/etot
+  fix:
+    model: uea/phytoplankton
+    parameters:
+      is_n2_fixer: true
+      default_temperature: 14.0
+      default_par: 35.0
+      rn_mumpft: 0.26
+      rn_kmnphy: 1.3e-06
+      rn_kmpphy: 2.0491803278688525e-09
+      rn_kmfphy: 1.5e-08
+      rn_rhfphy: 29.0
+      rn_qmaphy: 2.0e-05
+      rn_qmiphy: 4.0e-06
+      rn_qopphy: 8.6e-06
+      rn_alpphy: 1.0e-06
+      rn_thmphy: 0.2
+      rn_resphy: 0.15
+      rn_docphy: 0.05
+      rn_domphy: 0.45
+      rn_mutpft: 27.8
+      rn_mudpft: 8.0
+      rn_denno3: 1.0e-05
+      rn_munfix: 0.56
+    initialization:
+      c: 5.0e-08
+      fe: 4.3e-13
+      ch: 1.0e-08
+    coupling:
+      par: optics/etot
+  bgcnul:
+    model: uea/bgcnul
+    parameters:
+      default_maximum_time_step: 7200.0
+  pro:
+    model: uea/zooplankton
+    parameters:
+      is_macrozoo: false
+      produces_aragonite: false
+      fecal_size_class: 0
+      nn_morsqu: 0
+      ferat3: 2.0e-06
+      rn_holexp: 1.0
+      rn_gramin: 1.0e-10
+      rn_denno3: 1.0e-05
+      rn_grazoo: 3.86
+      rn_grkzoo: 8.0e-06
+      rn_ggezoo: 0.29
+      rn_sigzoo: 0.66
+      rn_unazoo: 0.5
+      rn_reszoo: 0.008
+      rn_retzoo: 1.0897
+      rn_mutpft: 16.7
+      rn_mudpft: 14.1
+      rn_coccal: 1.0
+      rn_discal: 0.75
+      rn_prfzoo: 0.1,0.1,0.1,1.0,0.0,0.0,0.0,0.0,0.0,0.3,0.3,1.0,0.3,0.3,0.1
+      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
+    initialization:
+      c: 5.0e-08
+  pte:
+    model: uea/zooplankton
+    parameters:
+      is_macrozoo: false
+      produces_aragonite: true
+      fecal_size_class: 1
+      nn_morsqu: 0
+      ferat3: 2.0e-06
+      rn_holexp: 1.0
+      rn_gramin: 1.0e-10
+      rn_denno3: 1.0e-05
+      rn_grazoo: 1.2
+      rn_grkzoo: 2.0e-05
+      rn_ggezoo: 0.25
+      rn_sigzoo: 0.68
+      rn_unazoo: 0.5
+      rn_reszoo: 0.015
+      rn_retzoo: 1.0748
+      rn_mutpft: 3.0
+      rn_mudpft: 25.05
+      rn_pteara: 0.52
+      rn_disara: 0.75
+      rn_coccal: 1.0
+      rn_discal: 0.75
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.0,0.0,0.0,0.0,0.0,1.0,0.7,0.0,0.1,1.0,0.1
+      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
+    initialization:
+      c: 5.0e-08
+  mes:
+    model: uea/zooplankton
+    parameters:
+      is_macrozoo: false
+      produces_aragonite: false
+      fecal_size_class: 1
+      nn_morsqu: 0
+      ferat3: 2.0e-06
+      rn_holexp: 1.0
+      rn_gramin: 1.0e-10
+      rn_denno3: 1.0e-05
+      rn_grazoo: 2.84
+      rn_grkzoo: 2.0e-05
+      rn_ggezoo: 0.25
+      rn_sigzoo: 0.68
+      rn_unazoo: 0.5
+      rn_reszoo: 0.015
+      rn_retzoo: 1.095
+      rn_mutpft: 28.4
+      rn_mudpft: 22.7
+      rn_coccal: 1.0
+      rn_discal: 0.75
+      rn_prfzoo: 0.1,0.1,0.1,0.1,1.0,0.0,0.0,0.0,0.0,1.0,0.7,0.0,0.1,1.0,0.1
+      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
+    initialization:
+      c: 5.0e-08
+  gel:
+    model: uea/zooplankton
+    parameters:
+      is_macrozoo: true
+      produces_aragonite: false
+      fecal_size_class: 2
+      nn_morsqu: 0
+      ferat3: 2.0e-06
+      rn_holexp: 1.0
+      rn_gramin: 1.0e-10
+      rn_denno3: 1.0e-05
+      rn_grazoo: 1.2
+      rn_grkzoo: 1.5e-05
+      rn_ggezoo: 0.3
+      rn_sigzoo: 0.7
+      rn_unazoo: 0.5
+      rn_reszoo: 0.0293
+      rn_retzoo: 1.0654
+      rn_mutpft: 26.6
+      rn_mudpft: 24.6
+      rn_mortor: 0.03
+      rn_motorc: 1.0184
+      rn_coccal: 1.0
+      rn_discal: 0.75
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.0,3.0,3.0,0.0,0.0,0.1,0.1,0.0,0.1,0.1,0.1
+      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
+    initialization:
+      c: 5.0e-08
+  cru:
+    model: uea/zooplankton
+    parameters:
+      is_macrozoo: true
+      produces_aragonite: false
+      fecal_size_class: 2
+      nn_morsqu: 0
+      ferat3: 2.0e-06
+      rn_holexp: 1.0
+      rn_gramin: 1.0e-10
+      rn_denno3: 1.0e-05
+      rn_grazoo: 0.53
+      rn_grkzoo: 1.5e-05
+      rn_ggezoo: 0.3
+      rn_sigzoo: 0.7
+      rn_unazoo: 0.5
+      rn_reszoo: 0.0121
+      rn_retzoo: 1.0942
+      rn_mutpft: 16.9
+      rn_mudpft: 15.8
+      rn_mortor: 0.015
+      rn_motorc: 1.1161
+      rn_coccal: 1.0
+      rn_discal: 0.75
+      rn_prfzoo: 0.1,0.1,0.1,0.1,0.0,0.1,0.1,0.0,0.0,1.0,0.7,0.1,0.1,1.0,0.1
+      rn_bmspft: 0.30,0.30,0.03,0.30,0.24,0.049,0.16,0.15,0.22,0.11,0.13,0.13,0.25,0.13,0.03
+    initialization:
+      c: 5.0e-08
+  pom_small:
+    model: uea/pom
+    parameters:
+      has_n: false
+      has_fe: true
+      has_cal: false
+      has_ara: false
+      has_si: false
+      ws: 10.0
+      initial_c: 5.0e-07
+      initial_fe: 1.0e-12
+    coupling:
+      local_c_tendency: bgcnul/poc_local_tendency
+      local_fe_tendency: bgcnul/sfe_local_tendency
+      bc: sediment/sed_poc
+      bfe: sediment/sed_sfe
+  pom_large:
+    model: uea/pom
+    parameters:
+      has_n: true
+      has_fe: true
+      has_cal: true
+      has_ara: true
+      has_si: true
+      ws: 10.0
+      rn_sisgoc: 0.0303
+      rn_siegoc: 0.6923
+      rn_snkmax: 150.0
+      initial_c: 1.0e-07
+      initial_n: 1.3115e-08
+      initial_fe: 2.0e-13
+      initial_cal: 0.0
+      initial_ara: 0.0
+      initial_si: 5.0e-07
+      si_floor: 1.0e-10
+    coupling:
+      local_c_tendency: bgcnul/goc_local_tendency
+      local_n_tendency: bgcnul/gon_local_tendency
+      local_fe_tendency: bgcnul/bfe_local_tendency
+      local_cal_tendency: bgcnul/cal_local_tendency
+      local_ara_tendency: bgcnul/ara_local_tendency
+      local_si_tendency: bgcnul/dsi_local_tendency
+      bc: sediment/sed_goc
+      bn: sediment/sed_gon
+      bfe: sediment/sed_bfe
+      bcal: sediment/sed_cal
+      bara: sediment/sed_ara
+      bsi: sediment/sed_dsi
+  pom_huge:
+    model: uea/pom
+    parameters:
+      has_n: false
+      has_fe: true
+      ws: 150.0
+      c_floor: 1.0e-10
+      fe_floor: 1.0e-15
+      initial_c: 5.0e-08
+      initial_fe: 1.0e-13
+    coupling:
+      local_c_tendency: bgcnul/hoc_local_tendency
+      local_fe_tendency: bgcnul/ufe_local_tendency
+      bc: sediment/sed_hoc
+      bfe: sediment/sed_ufe
+  carbonate:
+    model: uea/carbonate_mocsy
+    parameters:
+      temperature_type: Tpot
+      default_temperature: 14.0
+      default_salinity: 35.0
+      default_pressure: 0.0
+      default_wind_speed: 0.0
+      default_ice_fraction: 0.0
+      atmospheric_pco2: 278.0
+      default_atm_pressure: 101325.0
+  oxygen:
+    model: uea/oxygen_planktom
+    parameters:
+      default_temperature: 14.0
+      default_salinity: 35.0
+      default_wind_speed: 0.0
+      default_ice_fraction: 0.0
+      atmospheric_o2_fraction: 0.20946
+      default_atm_pressure: 101325.0
+  caco3_dissolution:
+    model: uea/caco3_dissolution_planktom
+    parameters:
+      rn_lyoco3: 2.0
+      rn_lyscal: 0.253
+      rn_lysara: 0.253
+  iron:
+    model: uea/iron_planktom
+    parameters:
+      default_maximum_time_step: 7200.0
+      iron_source: 1.2e-08
+      rn_sedfer: 1.0e-11
+      rn_scofer: 0.003
+      rn_scmfer: 0.0
+      rn_ligfrn: 8.0e-10
+      rn_ligfrs: 5.0e-10
+      rn_ligdpn: 100.0
+      rn_ligdps: 300.0
+      rn_liglat: 40.0
+      rn_ligmin: 0.0
+      rn_scaveff: 0.0
+  aggregation:
+    model: uea/aggregation_planktom
+    parameters:
+      rn_turbf: 1.0
+      rn_ag1poc: 1.2e4
+      rn_ag2poc: 1.0e4
+      rn_ag3poc: 140.0
+      rn_ag4poc: 150.0
+      rn_ag5doc: 180.0
+      rn_ag6doc: 3.9e3
+      rn_ag7doc: 1.0e3
+  bacteria:
+    model: uea/bacteria_planktom
+    parameters:
+      rn_mutbac: 15.2
+      rn_mudbac: 30.5
+      rn_grabac: 4.76
+      rn_ggebac: 0.21
+      rn_ggtbac: 0.0
+      rn_kmobac: 4.5e-05
+      rn_kmfbac: 2.5e-09
+      rn_resbac: 0.008
+      rn_retbac: 1.1
+      rn_rembac: 6.5e-07
+      rn_gbadoc: 0.088
+      rn_gbapoc: 8.76
+      rn_gbagoc: 8.76
+      rn_gbahoc: 8.76
+      rn_gbagon: 11.42
+      rn_bmsdet_doc: 5.1
+      rn_bmsdet_poc: 0.2
+      rn_bmsdet_goc: 0.2
+      rn_bmsdet_hoc: 0.2
+      ferat3: 2.0e-06
+      rn_denno3: 1.0e-05
+      default_temperature: 14.0
+    initialization:
+      bac: 5.0e-07
+  silica_dissolution:
+    model: uea/silica_dissolution_planktom
+    parameters:
+      rn_remdsi: 0.2
+      default_temperature: 14.0
+  sediment:
+    model: uea/sediment_planktom
+    parameters:
+      rn_mutbac: 15.2
+      rn_mudbac: 30.5
+      rn_grabac: 4.76
+      rn_rembac: 6.5e-07
+      rn_kmobac: 4.5e-05
+      rn_gbapoc: 8.76
+      rn_gbagoc: 8.76
+      rn_gbahoc: 8.76
+      rn_gbagon: 11.42
+      rn_remdsi: 0.2
+      rn_lyoco3: 2.0
+      rn_lyscal: 0.253
+      rn_lysara: 0.253
+      rn_snkpoc: 10.0
+      rn_snkgoc: 50.0
+      rn_snkhoc: 150.0
+      rn_gramin: 1.0e-10
+      default_temperature: 14.0
+      default_bottom_cell_thickness: 1.0
+      default_maximum_time_step: 7200.0

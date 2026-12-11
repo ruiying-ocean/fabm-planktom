@@ -288,6 +288,43 @@ cell as a fraction of cell area (`bathy` in NEMO's `bathy.orca.nc`). Without
 that input there is no release. The amount is available as the diagnostic
 `iron/sedfer`.
 
+## Running in GOTM
+
+`testcases/gotm` is a 500 m water column in the subtropical North Atlantic
+(32° N, 64° W) for the General Ocean Turbulence Model. It needs no forcing
+files. The weather is constant, shortwave follows the sun from the date,
+latitude and cloud cover, and Kondo's bulk formulae exchange heat with the
+atmosphere, so the column stratifies in summer and mixes to about 110 m in
+winter. The plankton bloom in spring.
+
+Build GOTM 6 with this repository as an extra FABM institute, using the FABM
+copy that comes with GOTM:
+
+```sh
+git clone --recurse-submodules --branch v6.0.8 https://github.com/gotm-model/code.git gotm
+cmake -S gotm -B build-gotm \
+  -DFABM_EXTRA_INSTITUTES=uea \
+  -DFABM_UEA_BASE=/path/to/fabm-planktom
+cmake --build build-gotm
+```
+
+On macOS with Homebrew NetCDF, set `LIBRARY_PATH=/opt/homebrew/lib` if the
+link step cannot find `netcdf`. Then run in the testcase folder:
+
+```sh
+cd testcases/gotm
+/path/to/build-gotm/gotm
+```
+
+One year takes a few seconds and writes daily means of every variable to
+`output.nc`. `gotm.yaml` has configuration version 6, for the GOTM 6 release.
+GOTM's development branch reads version 7: change the `version` line, nothing
+else differs. `fabm.yaml` is generated from the 0-D graph by
+`tools/generate_configs.py` with `testcases/config/gotm.yaml`, which lets GOTM
+supply the wind speed. GOTM resolves the diurnal cycle, so the daily-mean
+light overlay does not apply. All tracers start uniform with depth, from the
+values in the 0-D graph.
+
 ## Using fabmos/TMM
 
 The conda-installed `fabmos` libraries normally do not contain this external

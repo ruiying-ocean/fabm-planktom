@@ -16,6 +16,7 @@ TESTCASES = ROOT / "testcases"
 OVERLAYS = TESTCASES / "config"
 SPECS = {
     "fabm.yaml": ("full.yaml",),
+    "gotm/fabm.yaml": ("full.yaml", "gotm.yaml"),
     "fabm_tmm.yaml": ("full.yaml", "daily_mean_light.yaml", "tmm.yaml"),
     "fabm_tmm_uvic.yaml": ("full.yaml", "daily_mean_light.yaml", "tmm.yaml", "uvic.yaml"),
     "fabm_tmm_noriver.yaml": ("full.yaml", "daily_mean_light.yaml", "tmm.yaml", "uvic.yaml", "noriver.yaml"),

@@ -1,0 +1,6 @@
+# For GOTM (testcases/gotm). GOTM supplies wind speed from u10 and v10, so the constant
+# wind of the 0-D graph is removed. Temperature, salinity, density, pressure, depth, cell
+# thickness, shortwave and diffusivity also come from GOTM. GOTM resolves the diurnal cycle,
+# so leave daily_mean_light.yaml out.
+instances:
+  wind:
