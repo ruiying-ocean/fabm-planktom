@@ -30,7 +30,7 @@
 #   FINAL_YEARS    5    further years with monthly means
 #
 # Once, beforehand: install fabmos with this repository as its UEA institute into
-# that environment (README, "Using fabmos/TMM"). The fabmos version must have the
+# that environment (docs/technical_notes.md, "Transport matrices (fabmos runner)"). The fabmos version must have the
 # conservative tracer repair; the runner refuses to start otherwise.
 [ -r /etc/profile ] && . /etc/profile
 REPO=${SLURM_SUBMIT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}
