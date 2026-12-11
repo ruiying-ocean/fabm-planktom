@@ -12,3 +12,4 @@ testcases/**/output.nc
 testcases/**/run.log
 testcases/**/*.bak
 .DS_Store
+docs/superpowers/
