@@ -412,7 +412,7 @@ contains
       real(rk) :: phy_mask(npft), resp_scale_c(npft), resp_scale_fe(npft), resp_scale_chl(npft)
       real(rk) :: zoo_scale(nzoo), zoo_loss(nzoo), zoo_growth(nzoo)
       real(rk) :: delta_c(npft), delta_fe(npft), delta_chl(npft), delta_doc(npft)
-      real(rk) :: delta_prod(npft), delta_prcaca, delta_fix_o2
+      real(rk) :: delta_prod(npft), delta_prcaca, delta_fix_n2
 
       real(rk) :: graze_raw(nfood, nzoo), graze_phy(nfood, nzoo)
       real(rk) :: graze_zoo(nfood, nzoo), graze_final(nfood, nzoo)
@@ -895,8 +895,7 @@ contains
          delta_doc = docphy * (scale_phy_doc - 1.0_rk)
          delta_prod = delta_c + delta_doc
          delta_prcaca = coc_prcaca * (scale_carbon - 1.0_rk)
-         delta_fix_o2 = delta_prod(jfix) * redfield_nc &
-                      * (1.0_rk - fix_fraction(jfix)) * 1.25_rk
+         delta_fix_n2 = delta_prod(jfix) * redfield_nc * (1.0_rk - fix_fraction(jfix))
 
          ! running totals for Phase D
          din_correction = -sum(delta_prod * fix_fraction) * redfield_nc
@@ -912,8 +911,8 @@ contains
             _ADD_SOURCE_(self%id_fer, -sum(delta_fe) / rday)
             _ADD_SOURCE_(self%id_doc, sum(delta_doc) / rday)
             _ADD_SOURCE_(self%id_dic, (-sum(delta_prod) - delta_prcaca) / rday)
-            _ADD_SOURCE_(self%id_oxy, (rato2c * sum(delta_prod) - delta_fix_o2) / rday)
-            _ADD_SOURCE_(self%id_tal, (alknut * sum(delta_prod) - 2.0_rk * delta_prcaca) / rday)
+            _ADD_SOURCE_(self%id_oxy, (rato2c * sum(delta_prod) - 1.25_rk * delta_fix_n2) / rday)
+            _ADD_SOURCE_(self%id_tal, (alknut * sum(delta_prod) - delta_fix_n2 - 2.0_rk * delta_prcaca) / rday)
          end if
 
          ! Phytoplankton respiration corrections, including calcite carried by coc.
