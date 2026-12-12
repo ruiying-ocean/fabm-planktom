@@ -441,3 +441,7 @@ process (diagnostic `scale_denit`). Where O2 and nitrate are both used up, the
 rest of the respiration still runs, as sulfate reduction would, and releases
 DIC and PO4 without consuming O2 or nitrate and without an alkalinity credit. NEMO PlankTOM
 stops all respiration there instead.
+
+Nitrogen that the fixers take from N2 adds no alkalinity, because no nitrate is
+taken up. NEMO PlankTOM's `main` branch counts it as nitrate uptake
+(`bgcbio.F90`), which adds one alkalinity per N fixed.

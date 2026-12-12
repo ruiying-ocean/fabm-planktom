@@ -13,7 +13,8 @@
 !                 calcite fluxes to CAL/DIC/TAL. Grazing-driven dissolution
 !                 is handled by each zooplankton instance.
 !   is_n2_fixer   relax DIN limitation by rn_munfix; subtract the corresponding
-!                 fix_from_din-weighted O2 sink (PlankTOM bgcbio.F90:175).
+!                 fix_from_din-weighted O2 sink (PlankTOM bgcbio.F90:175) and
+!                 the alkalinity of nitrate that was not taken up.
 !
 ! Per-instance state: c (mol C L-1), fe (mol Fe L-1), ch (g Chl L-1)
 !                     + si (mol Si L-1) for diatom instances.
@@ -33,7 +34,8 @@
 !               +(1-rn_discal)*loscal_resp on CAL,
 !               +rn_discal*loscal_resp on DIC, +2*rn_discal*loscal_resp on TAL
 !   diatom:     +bsi_resp_loss on DSi
-!   N2-fixer:   -phy_prod*redfield_nc*(1-fix_from_din)*1.25 on Oxy
+!   N2-fixer:   -phy_prod*redfield_nc*(1-fix_from_din)*1.25 on Oxy,
+!               -phy_prod*redfield_nc*(1-fix_from_din) on TAL
 !
 ! Grazing on phyto biomass (and grazing-driven BSi/CaCO3 dissolution) is
 ! computed and applied by zooplankton instances through state dependencies.
@@ -480,6 +482,8 @@ contains
             ! Extra O2 sink for the N2-fixed fraction (PlankTOM bgcbio.F90:175 - the
             ! 1.25 factor is rato2c-equivalent for the N reduction NH3 -> NO3).
             dy_oxy = dy_oxy - phy_prod * redfield_nc * (1.0_rk - fix_from_din) * 1.25_rk
+            ! alknut counts all nitrogen as nitrate, but N2 adds no alkalinity
+            dy_tal = dy_tal - phy_prod * redfield_nc * (1.0_rk - fix_from_din)
          end if
 
          ! ---- Implicit CaCO3 (calcify only) ----

@@ -1201,6 +1201,47 @@ def check_denitrification_cap(library: Path) -> None:
     print(f"PASS denitrification is capped at the DIN present (lowest DIN {lowest:.2e} mol L-1 over 10 anoxic days)")
 
 
+def check_n2_fixation_alkalinity(library: Path) -> None:
+    """Nitrogen fixed from N2 adds no alkalinity, also where bgcnul cuts the fixers' growth."""
+    model = pyfabm.Model(str(ROOT / "testcases/0d_conservation/fabm.yaml"), libname=str(library))
+    scale_po4 = model.findDiagnosticVariable("bgcnul/scale_po4")
+    scale_po4.save = True
+    configure(model)
+    index = {variable.path: i for i, variable in enumerate(model.state_variables)}
+    nitrogen = [quantity.name for quantity in model.conserved_quantities].index("total_nitrogen")
+    # Alkalinity falls by one per NO3 released, 7 per PO4 (with sulfate) and two per CaCO3 formed.
+    # CaCO3 follows from DIC and PO4; GON - 16/122 GOC takes out the variable N:C of large particles.
+    weights = {
+        "tal/tal": 1.0, "din/n": 1.0, "po4/p": 7.0 + 2.0 * 122.0, "dic/c": -2.0,
+        "pom_large/n": 1.0, "pom_large/c": -16.0 / 122.0,
+    }
+    ample = model.state.copy()
+    cut = ample.copy()
+    for path, i in index.items():
+        if path.split("/", 1)[0] in PHYTOPLANKTON:
+            cut[i] *= 1.0e4
+    for path, value in {"din/n": 1.0e-6, "po4/p": 1.0e-7, "fer/fe": 1.0e-9, "sil/si": 1.0e-3}.items():
+        cut[index[path]] = value
+
+    worst = 0.0
+    for label, state, limited in (("ample nutrients", ample, False), ("growth cut by bgcnul", cut, True)):
+        model.state[:] = state
+        rates = model.getRates(0.0).copy() * 86400.0
+        if (float(scale_po4.value) < 1.0) != limited:
+            raise AssertionError(f"{label}: scale_po4 is {float(scale_po4.value):.3g}")
+        before = model.get_conserved_quantities()[nitrogen]
+        model.state[:] = state + rates
+        model.getRates(0.0)
+        fixed = (model.get_conserved_quantities()[nitrogen] - before) / (1.0e6 * ENVIRONMENT["cell_thickness"])
+        unexplained = sum(weight * rates[index[path]] for path, weight in weights.items())
+        if fixed <= 0.0 or abs(unexplained) > 1.0e-6 * fixed:
+            raise AssertionError(
+                f"{label}: {unexplained:.3e} mol L-1 d-1 of alkalinity without a source, with {fixed:.3e} of N2 fixed"
+            )
+        worst = max(worst, abs(unexplained) / fixed)
+    print(f"PASS nitrogen fixed from N2 adds no alkalinity, with and without bgcnul's cut ({worst:.0e} per N fixed)")
+
+
 def check_caco3_dissolution(library: Path) -> None:
     """CaCO3 dissolves at k*C*(1-omega)**n in the water column and the sediment."""
     with (ROOT / "testcases/0d_conservation/fabm.yaml").open() as stream:
@@ -2020,6 +2061,7 @@ def main() -> int:
     check_scavenging_retention(library)
     check_iron_floor(library)
     check_denitrification_cap(library)
+    check_n2_fixation_alkalinity(library)
     check_caco3_dissolution(library)
     check_carbonate_mocsy(library)
     check_coastal_iron(library)
