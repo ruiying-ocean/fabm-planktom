@@ -1,12 +1,15 @@
 # FABM-PlankTOM
 
-PlankTOM is a global ocean biogeochemistry model built around plankton
-functional types: groups of plankton that play different roles in the ocean's
-carbon and nutrient cycles. This repository rewrites PlankTOM12 for
-[FABM](https://fabm.net), the Framework for Aquatic Biogeochemical Models, so
-the same model runs in any ocean model that supports FABM, from a single water
-column to a global ocean. The NEMO version of PlankTOM is the reference;
-where this port differs, it says so.
+FABM-PlankTOM is a port of PlankTOM ocean biogeochemistry model for [FABM](https://fabm.net), the Framework for Aquatic
+Biogeochemical Models. The same model can then run in any ocean host model that
+supports FABM, from a single water column to the global ocean.
+
+PlankTOM was originally written for the NEMO ocean model. This version tries to follow the NEMO
+code closely, apart from the deliberate changes listed under
+[Differences from NEMO PlankTOM](#differences-from-nemo-planktom).
+
+The model is under active development: parameters and results can still
+change.
 
 ## What the model includes
 
@@ -18,11 +21,15 @@ where this port differs, it says so.
 - **Nutrient and carbon cycles:** carbon, nitrogen, phosphorus, silicon, iron
   and oxygen, with alkalinity and carbonate chemistry from
   [mocsy](https://github.com/jamesorr/mocsy).
+- **Light** in two wavebands, shaded by the chlorophyll of each phytoplankton
+  type.
 - **Sinking particles** in three sizes, with aggregation, the dissolution of
   calcium carbonate and opal, and a simple sediment.
 - **Optional inputs** from dust and rivers.
 
 Each part is a separate FABM model, so a configuration can leave parts out.
+The optional tracers of the NEMO version, such as DMS, nitrous oxide, methane,
+CFCs and foraminifera, are not included.
 
 ## Get the code
 
@@ -34,12 +41,19 @@ mocsy is a git submodule. If you cloned without `--recurse-submodules`, run
 `git submodule update --init`. Building needs a Fortran compiler, CMake 3.19 or
 later and `m4`.
 
-FABM hosts build this repository as an extra institute named `uea`. Add these
-two options when you configure the host with CMake:
+## Build it into a FABM host
+
+FABM groups models into institutes, and the ocean model that runs them is
+called the host. This repository provides an institute named `uea`, after the
+University of East Anglia. Add these two options when you configure the host
+with CMake:
 
 ```sh
 -DFABM_EXTRA_INSTITUTES=uea -DFABM_UEA_BASE=/path/to/fabm-planktom
 ```
+
+The model is tested in the two hosts below and in FABM's own Python driver.
+Other FABM hosts build it the same way.
 
 ## Try it in a water column
 
@@ -65,7 +79,8 @@ A year takes a few seconds and writes daily means of every variable to
 ## Run it in a global ocean
 
 [fabm-tmm](https://github.com/ruiying-ocean/fabm-tmm) runs FABM models on
-ocean transport matrices. Install it with
+transport matrices: the ocean circulation of a global model, computed in
+advance, which makes runs of centuries affordable. Install it with
 `FABMTMM_INSTITUTES="uea=/path/to/fabm-planktom"` set, and use
 `testcases/fabm_tmm.yaml`, or `testcases/fabm_tmm_uvic.yaml` for the UVic
 circulation.
@@ -74,8 +89,9 @@ circulation.
 
 The model is set up in YAML files under `testcases/`.
 `testcases/fabm_0d.yaml` holds the full model and its parameters, translated
-from the NEMO namelist `namelist.trc.sms`. The files for each host are
-generated from it, together with the small overlays in `testcases/config`:
+from the NEMO parameter file `namelist.trc.sms` in this repository. The files
+for each host are generated from it, together with the small overlays in
+`testcases/config`:
 
 ```sh
 python tools/generate_configs.py
@@ -86,28 +102,45 @@ Change a parameter in `fabm_0d.yaml` or an overlay, not in a generated file.
 ## Tests
 
 `tests/run_regression.py` runs the model in a box and checks it against a
-stored 30-day reference, checks that carbon, phosphorus, silicon and iron are
+stored 30-day run, checks that carbon, phosphorus, silicon and iron are
 conserved, and tests many processes on their own. The
 [technical notes](docs/technical_notes.md#regression-suite) explain how to
 build what it needs.
 
 ## Differences from NEMO PlankTOM
 
-The port follows NEMO PlankTOM closely, with some deliberate changes, among
-them:
+The main deliberate changes are:
 
 - carbonate chemistry from mocsy instead of the older OCMIP-style code;
 - implicit sinking of particles, which stays stable at long time steps;
 - iron scavenged by calcite and opal stays on the sinking particles;
 - calcium carbonate dissolves at the rate the formula intends (in NEMO it
-  effectively never dissolves).
+  effectively never dissolves);
+- nitrogen that the nitrogen fixers take from N2 adds no alkalinity.
 
-[docs/technical_notes.md](docs/technical_notes.md) describes these and the
-rest of the model in detail: its layout, the light, aggregation, burial,
-carbonate and iron schemes, and how each host is set up.
+The [technical notes](docs/technical_notes.md#scientific-provenance-and-limitations)
+list the smaller changes and the parts of the NEMO version that are not yet
+reproduced.
 
-## License
+## Documentation
 
-FABM-PlankTOM is distributed under the [CeCILL v2.0 license](LICENSE), the
-license of NEMO, from which this port derives. mocsy (`extern/mocsy`) keeps its
-own MIT license.
+[docs/technical_notes.md](docs/technical_notes.md) describes the model in
+detail: its layout, the light, aggregation, burial, carbonate and iron schemes,
+and how each host is set up.
+
+## References
+
+- Le Quéré, C. et al. (2016). Role of zooplankton dynamics for Southern Ocean
+  phytoplankton biomass and global biogeochemical cycles. *Biogeosciences*, 13,
+  4111–4133. https://doi.org/10.5194/bg-13-4111-2016 (PlankTOM10, with ten
+  plankton types)
+- Wright, R. et al. (2021). Role of jellyfish in the plankton ecosystem revealed
+  using a global ocean biogeochemical model. *Biogeosciences*, 18, 1291–1320.
+  https://doi.org/10.5194/bg-18-1291-2021 (PlankTOM11, which adds gelatinous
+  zooplankton)
+- Bruggeman, J. and Bolding, K. (2014). A general framework for aquatic
+  biogeochemical models. *Environmental Modelling & Software*, 61, 249–265.
+  https://doi.org/10.1016/j.envsoft.2014.04.002 (FABM)
+- Orr, J. C. and Epitalon, J.-M. (2015). Improved routines to model the ocean
+  carbonate system: mocsy 2.0. *Geoscientific Model Development*, 8, 485–499.
+  https://doi.org/10.5194/gmd-8-485-2015 (mocsy)
